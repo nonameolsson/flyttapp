@@ -219,7 +219,7 @@
 <svelte:window onpagehide={settleRemoval} />
 
 <svelte:head>
-	<title>{m.places_title()} · {m.search_title()} · {m.app_name()}</title>
+	<title>{m.places_title()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 {#snippet placeFields(

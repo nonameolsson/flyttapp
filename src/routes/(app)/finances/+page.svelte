@@ -168,7 +168,7 @@
 <svelte:window onhashchange={() => void toLinked()} />
 
 <svelte:head>
-	<title>{m.finances_nav_about()} · {m.finances_title()} · {m.app_name()}</title>
+	<title>{m.finances_nav_about()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 {#snippet text(

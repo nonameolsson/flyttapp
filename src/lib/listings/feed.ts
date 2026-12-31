@@ -215,8 +215,9 @@ export function parseNewIds(value: string | null): Set<string> {
 }
 
 /**
- * The feed's three views: everything to go through, the household's own
- * listings (saved or further along), and the ones marked "not interested".
+ * The feed's three views: the homes to go through, the household's own
+ * (saved or further along; only their map, the list is På gång) and the ones
+ * marked "not interested".
  */
 export type FeedView = 'all' | 'saved' | 'not_interested';
 
@@ -249,76 +250,19 @@ export function listingView(listing: {
 }
 
 /**
- * Whether a view lists a home. One whose ad is gone stays where the household
- * follows it, as an offer usually comes after the ad is taken down, but is no
- * longer among all homes.
+ * Whether a view lists a home. Hitta has only those nobody has acted on; the
+ * others are under På gång. One whose ad is gone stays where the household
+ * follows it, as an offer usually comes after the ad is taken down.
  */
 export function inFeedView(
 	listing: { status: ListingStatusName; notInterested: boolean; removed_at?: string | null },
-	view: FeedView
+	view: FeedView,
+	/** It was new when the member came to the list, and stays while they are there. */
+	stays = false
 ): boolean {
-	if (view === 'all') return !listing.notInterested && !listing.removed_at;
+	if (view === 'all')
+		return !listing.notInterested && !listing.removed_at && (stays || listing.status === 'new');
 	return listingView(listing) === view;
-}
-
-/**
- * The groups of the saved view, in the order they need attention: what is
- * on offer, upcoming viewings, applications, listings only saved, and last
- * the ones that have ended.
- */
-export const SAVED_GROUPS = ['offered', 'viewing', 'applied', 'saved', 'closed'] as const;
-export type SavedGroup = (typeof SAVED_GROUPS)[number];
-
-export function savedGroup(status: ListingStatusName): SavedGroup | null {
-	switch (status) {
-		case 'offered':
-			return 'offered';
-		case 'viewing_booked':
-			return 'viewing';
-		case 'applied':
-			return 'applied';
-		case 'saved':
-			return 'saved';
-		case 'signed':
-		case 'rejected':
-		case 'declined':
-			return 'closed';
-		default:
-			return null;
-	}
-}
-
-/**
- * Splits saved listings into their groups, keeping the given order within a
- * group except for offers and viewings. Offers come with the nearest day to
- * answer by first, then those without a day, then those whose day has passed;
- * viewings with the soonest first (unknown ones last).
- */
-export function groupSaved<
-	T extends {
-		listing: { status: ListingStatusName; viewingAt: string | null; answerBy: string | null };
-	}
->(
-	items: readonly T[],
-	/** The reader's day today, "2027-01-15". */
-	today: string
-): { group: SavedGroup; items: T[] }[] {
-	const groups = new Map<SavedGroup, T[]>(SAVED_GROUPS.map((g) => [g, []]));
-	for (const item of items) {
-		const group = savedGroup(item.listing.status);
-		if (group) groups.get(group)!.push(item);
-	}
-	const offerOrder = ({ listing: { answerBy } }: T) =>
-		!answerBy ? '1' : answerBy >= today ? `0${answerBy}` : `2${answerBy}`;
-	groups.get('offered')!.sort((a, b) => offerOrder(a).localeCompare(offerOrder(b)));
-	groups
-		.get('viewing')!
-		.sort((a, b) =>
-			(a.listing.viewingAt ?? '\uffff').localeCompare(b.listing.viewingAt ?? '\uffff')
-		);
-	return SAVED_GROUPS.map((group) => ({ group, items: groups.get(group)! })).filter(
-		({ items: list }) => list.length > 0
-	);
 }
 
 const SOURCES: readonly ListingSourceName[] = [

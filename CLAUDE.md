@@ -46,7 +46,7 @@ the documents each member has ready (never the documents themselves;
 `application_check`, `src/lib/finance/readiness.ts`), and a one-tap
 "Underlaget som PDF" on each listing that uses the household's saved default
 summary options (`/finances/summary.pdf?listing=<id>`). Application messages (spec
-7.6) are built early too: household templates under Ekonomi > Ansökan and a
+7.6) are built early too: household templates under Vi > Ansökan and a
 message composer on each listing. Each listing also shows an estimated monthly
 cost and how many times the rent the household's income is (spec 7.2, 7.5;
 `src/lib/costs.ts`; a fact, never a verdict, and the income itself stays on the
@@ -57,14 +57,14 @@ when it was read, and an unknown landlord is said to be unknown), and a
 move-in cost (first rent with fees and the deposit read from the listing text;
 `moveInCost()` in the same file). The feed's map (spec 7.8) has places and travel times:
 own places and each search area's default places (OpenStreetMap) under
-Sökning > Platser, and walking, cycling and driving times per listing from
+Vi > Platser, and walking, cycling and driving times per listing from
 OpenRouteService (`ORS_API_KEY`), cached in `commute_time`; commute time is
 a scoring factor with per-member places, mode and target times
 (`commute_minutes()`, `loadCommute()`; a place still being looked up is
 `undefined` and marks the score incomplete, `commuteStops()` names the places). Bus and train times to own places come
 from ResRobot (`RESROBOT_API_KEY`, issue #197) as the mode `transit`. Housing queues
 (spec 7.14) are built early: each member notes their queues and renewal
-interval under Sökning > Köer and is reminded before a renewal, in the same
+interval under Vi > Köer and is reminded before a renewal, in the same
 hourly run as the listing reminders. After a viewing each member rates a
 listing on their own (spec 7.15, `listing_rating`), blind until both have
 rated (`listing_ratings()`), and the listing page shows where they agree.
@@ -136,20 +136,27 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   floor plans, left as `floorPlans` in the raw record for `src/lib/listings/floor-plans.ts`); `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the
   `ingest_listings()` database function.
-- The tabs are Bostäder (feed, `listings/`, `compare/`), Sökning, Ekonomi and
-  Inställningar (plus Admin), regrouped by the job being done. The last three
-  are sections with a section menu (`#lib/sections/SectionLayout.svelte`,
-  shared with admin), each in its own `+layout.svelte`:
-  `src/routes/(app)/search/` (Önskemål on `/search`, a member's own rent,
+- The tabs are Hitta (`/`: the feed of homes nobody has acted on), På gång
+  (`/ongoing`: those the household has, `src/lib/listings/ongoing.ts` sorts them by what
+  they ask for, `src/lib/server/ongoing.ts` loads them, scores the saved ones and counts what is due today for
+  the tab's dot; `status-actions.ts` beside it has the form actions it shares with the feed; also `compare/`, `shortlists/`) and Vi (`/us`: a list of the pages about
+  the household and the app). `src/lib/nav/tabs.ts` says which tab and section menu a page
+  belongs to, whatever its address (add a new page there); a home belongs to the tab it was opened from
+  (`home-tab.svelte.ts`). Section menus use `#lib/sections/SectionLayout.svelte`, in each
+  folder's `+layout.svelte`:
+  `src/routes/(app)/search/` (under Hitta: Önskemål on `/search`, a member's own rent,
   rooms, distance and move-in; `areas/` a list, and `areas/[id]` to add or
-  edit one; `places/` own and default places for travel times; `landlords/` suggestions;
-  `queues/` housing queues; `towns/` the town picker's API),
+  edit one; `landlords/` suggestions; `towns/` the town picker's API; but `places/`, own and
+  default places for travel times, and `queues/`, housing queues, are under Vi),
   `finances/` (Om er on `/finances`: the checklist, work and income, the
   housing reference, the combined income and the household's size; `summary/`
   Ansökan: the landlord summary, share links, introduction and message
   templates; `costs/` and `templates/` only redirect) and `settings/` (Notiser on `/settings`, `household/` members and
-  invitations, `device/`, `account/`). `household/[...rest]/+server.ts`
+  invitations, `device/`, `account/`). All pages under Vi share one menu,
+  `src/lib/us/UsSections.svelte`, on a wide screen only. `household/[...rest]/+server.ts`
   redirects the old `/household/...` addresses (`src/lib/legacy-routes.ts`).
+  A home saved in Hitta stays in the list until the member goes to another tab
+  (`acted-on.svelte.ts`, `inFeedView()`). The app opens on På gång once a day when something is due.
   Each page saves only its own preference columns:
   `parseSearchForm()` and `parseAlertForm()` in `src/lib/preferences.ts`.
 - `src/lib/area.ts`: search areas (spec 7.10) and their form;
@@ -228,7 +235,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   a rule, shows `OfferRules.svelte` and saves only on confirming (in
   `StatusChoices.svelte` and the listing page's steps: a new way to change a
   status must do the same). Its reminders go at 09:00 (`answerSendTime()`), and
-  `OfferSlip.svelte` names open offers at the top of the feed.
+  an open offer is a step on På gång.
 - `src/lib/home-changes.ts`: what a source changed about a home (issue #219,
   spec 7.2, 7.4): the wording, several changes as one (`netChanges()`), the
   feed's mark, the listing page's earlier rent and its moved dates
@@ -274,14 +281,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   landlords see) is the payload's own `photo`, and no member has one then.
 - `src/lib/theme/`: the colour schemes (Lampljus default, Grön dörr,
   Skymning, Marin) chosen per device by a `theme` cookie that
-  `hooks.server.ts` puts on `<html data-theme>`, the picker under Settings >
+  `hooks.server.ts` puts on `<html data-theme>`, the picker under Vi >
   Enhet, the house-key logo and its window light (`glow.svelte.ts`). The
   tokens per scheme are at the top of `src/app.css`; see DESIGN.md.
 - `src/lib/nav/`: the phone's shell (under 40rem, or a low touch screen;
   `PHONE_SHELL`): `top-bar.ts` gives each page
   its title and way back in the top bar (add a line for a new page; a test
   compares it with `src/routes`), `opened-from.ts` makes the arrow a real step
-  back to whatever page opened this one (`across`: a tab's own page opened from another tab, which has an arrow only then), `tab-places.ts` lets each tab open
+  back to whatever page opened this one (it keeps the tab of the page behind), `tab-places.ts` lets each tab open
   where it was left, `TabIcon.svelte` holds the icons of the tab bar at
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
@@ -403,7 +410,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   starting tasks and their dates (`suggestedDate()`, `noticeAdvice()`), what
   moves with the move-in date, the forms and the reminder text. The page is
   `src/routes/(app)/listings/[id]/move/`; `src/lib/server/move-plan.ts` picks
-  what the feed's `MoveSlip.svelte` says (plan, offer or nothing);
+  what `MoveSlip.svelte` on På gång says (plan, offer or nothing);
   `src/lib/server/move-reminders.ts` sends what `pending_move_reminders()`
   says is due, after the queue reminders, logged in `move_reminder`.
   A task's `home_of` says whose old home it is about, `assignee_id` who does it;
@@ -435,7 +442,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   often this page and the inspection ask what the other phone has done. Photos (`moving_box_photo`) share the
   viewing photos' bucket, removal queue and `PhotoQueue` (`scope: 'boxes'`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
-  aspects, the form, `agreement()` and the saved view's mark; the card is
+  aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
 - `src/lib/viewing.ts`: the page used during a viewing (issue #193, spec
   7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks and their marks, the
@@ -559,7 +566,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `CHANGELOG.md` and `src/lib/changelog/`: what the app gained, one entry per
   feature (spec 7.16), read by `entries.ts` and shown on
   `src/routes/(app)/settings/changelog/` (Nyheter); `seen.svelte.ts` marks the
-  Inställningar tab while the member has unseen entries, on any device
+  Vi tab while the member has unseen entries, on any device
   (`profile.changelog_seen`, moved only forward by `/api/changelog-seen`), and
   `pages.ts` names the pages an entry can link to (its `Page:`).
 - `src/lib/autofill/form.ts`: filling in a landlord's own form with an iPhone shortcut
@@ -595,7 +602,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   answer (no reception) keeps the page and what was typed.
 - `src/lib/shortlist.ts`: a list of homes shared by link (spec 7.3): the form
   and the wording of the public page `src/routes/homes/[token]/`. Picked in the
-  feed's saved view with the compare ticks, made and revoked on
+  list on På gång with "Välj" (only in the address, `?compare=`), made and revoked on
   `src/routes/(app)/shortlists/`. The page reads only `shared_shortlist()`: a
   field it should show is added there, never read from the tables. `previewHome()` repeats what that function picks (photo,
   ad) for the sender's preview: change both together. A link preview's fetch
@@ -985,7 +992,7 @@ repair`) rather than by editing the database. Name a new migration by the
 
 - **A feature carries its changelog entry.** A pull request that changes what
   a member can do or see adds an entry at the top of `CHANGELOG.md` (in
-  Swedish; the app shows it under Inställningar > Nyheter, spec 7.16), or
+  Swedish; the app shows it under Vi > Nyheter, spec 7.16), or
   says `Changelog: none, <why>` in its body. The `Changelog` workflow checks
   it. See `docs/agents/changelog.md`.
 

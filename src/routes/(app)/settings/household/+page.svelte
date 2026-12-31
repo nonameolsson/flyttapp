@@ -78,7 +78,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.household_title()} · {m.settings_title()} · {m.app_name()}</title>
+	<title>{m.household_title()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 <h1>{m.household_title()}</h1>

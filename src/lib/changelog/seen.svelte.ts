@@ -1,5 +1,5 @@
 // Which changelog entries the member has not seen yet (the New mark on the
-// Settings tab and the Nyheter section, spec 7.16). The newest entry seen is
+// Vi tab and the Nyheter section, spec 7.16). The newest entry seen is
 // saved on the account (profile.changelog_seen), so reading Nyheter on one
 // device clears the mark on the others. Used in the browser only.
 import { resolve } from '$app/paths';

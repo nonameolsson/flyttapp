@@ -372,7 +372,7 @@ export type PlanState = {
 	next: { id: string; due_on: string } | null;
 	/** Everything is done, or two weeks have passed since the move. */
 	over: boolean;
-	/** Still worth a place at the top of the feed when the question is answered. */
+	/** Still worth a place at the top of På gång when the question is answered. */
 	active: boolean;
 };
 

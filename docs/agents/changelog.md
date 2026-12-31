@@ -1,7 +1,7 @@
 # Writing a changelog entry
 
 `CHANGELOG.md` at the repo root says what Flyttapp gained. The household reads
-it in the app under Inställningar > Nyheter (spec 7.16), so it names what a
+it in the app under Vi > Nyheter (spec 7.16), so it names what a
 member can now do or see, never a commit list. `src/lib/changelog/entries.ts`
 is its one reader.
 
@@ -45,7 +45,7 @@ Add the entry at the top, above every other entry, under the file's intro:
 ```markdown
 ## 2026-12-20 — Added — Bostadsköer med påminnelser
 
-Skriv upp vilka bostadsköer du står i under Sökning > Köer, och få en påminnelse innan en kö måste förnyas.
+Skriv upp vilka bostadsköer du står i under Vi > Köer, och få en påminnelse innan en kö måste förnyas.
 
 Sidan visar hur länge du har stått i varje kö och när den ska förnyas härnäst. Appen räknar aldrig köpoäng.
 
@@ -81,8 +81,8 @@ both languages. Write them in Swedish, to "du" (or "ni" for the household),
 in the present tense:
 
 - Short sentences, one idea each, in everyday words and the app's own names
-  for its tabs and pages (Bostäder, Sökning > Områden, Ekonomi > Underlag,
-  Inställningar > Konto).
+  for its tabs and pages (Hitta, På gång, Sökning > Områden, Vi > Ansökan,
+  Vi > Konto).
 - Say what a member can do, not how the code does it. Name no file, function,
   table or adapter.
 - Leave out the issue's history and the design discussion.
@@ -106,7 +106,7 @@ When an entry is two of these, take the one a member would notice first.
 The (app) layout gets the entries' addresses from `+layout.server.ts`. The
 newest address a member has seen is kept on their account
 (`profile.changelog_seen`, `src/lib/changelog/seen.svelte.ts`,
-`/api/changelog-seen`); entries above it put a dot on the Inställningar tab and
+`/api/changelog-seen`); entries above it put a dot on the Vi tab and
 a count on Nyheter until the page is opened on any of the member's devices. A
 member who has never opened the page starts from the newest entry, so a first
 visit marks nothing. On the page itself the unread entries come first and in

@@ -6,12 +6,19 @@ import { layoutsAbove, pageKey, type KeptPages } from './kept-pages.ts';
  * background or the member saves data, so it stays out of the way.
  */
 
-const TABS = ['/', '/search', '/finances', '/settings'];
-const SECTIONS: Record<string, string[]> = {
-	'/search': ['areas', 'places', 'landlords', 'queues'],
-	'/finances': ['summary'],
-	'/settings': ['household', 'device', 'account']
-};
+const TABS = ['/', '/ongoing', '/us'];
+/** What each tab leads on to: its section menu, or the list on its own page. */
+const SEARCH = ['/search', '/search/areas', '/search/landlords'];
+const US = [
+	'/finances',
+	'/finances/summary',
+	'/search/places',
+	'/search/queues',
+	'/settings/household',
+	'/settings',
+	'/settings/device',
+	'/settings/account'
+];
 const ADMIN = '/admin';
 const ADMIN_SECTIONS = ['fetch', 'alerts', 'ai', 'listings', 'households', 'landlords', 'admins'];
 /** Homes fetched ahead at most between two page openings; scrolling far should not ask for them all. */
@@ -27,8 +34,14 @@ export function nextPages(pathname: string): string[] {
 		const pages = [ADMIN, ...ADMIN_SECTIONS.map((name) => `${ADMIN}/${name}`), ...TABS];
 		return pages.filter((path) => path !== pathname);
 	}
-	const tab = TABS.find((path) => path !== '/' && `${pathname}/`.startsWith(`${path}/`));
-	const sections = tab ? SECTIONS[tab].map((name) => `${tab}/${name}`) : [];
+	const sections =
+		pathname === '/'
+			? SEARCH.slice(0, 1)
+			: pathname === '/us' || US.includes(pathname)
+				? US
+				: SEARCH.includes(pathname)
+					? SEARCH
+					: [];
 	return [...TABS, ...sections].filter((path) => path !== pathname);
 }
 

@@ -181,7 +181,7 @@
 {:else}
 	<p>
 		{m.shortlist_pick_first()}
-		<a href="{resolve('/(app)')}?view=saved">{m.shortlist_pick_link()}</a>
+		<a href={resolve('/(app)/ongoing')}>{m.shortlist_pick_link()}</a>
 	</p>
 {/if}
 

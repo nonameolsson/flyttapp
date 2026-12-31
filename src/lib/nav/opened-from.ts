@@ -1,3 +1,5 @@
+import type { Tab } from './tabs.ts';
+
 /**
  * Which page each page was opened from, so that the arrow in a phone's top
  * bar leads back there, to the same place on it (top-bar.ts). Kept per entry
@@ -19,11 +21,8 @@ export type Opener = {
 	 * the member came back to the open page by its tab (tab-places.ts).
 	 */
 	steps: number;
-	/**
-	 * The page is one of another tab's own, opened by a link (the costs from a
-	 * home). Such a page has an arrow only then.
-	 */
-	across?: true;
+	/** The tab the page was in: a home opened from it stays there (tabs.ts). */
+	tab?: Tab | null;
 };
 
 /** `on`: the path of the page that was opened. */
@@ -63,13 +62,13 @@ export function openerAt(entries: Entries, index: number, path: string): Opener 
 	);
 	const entry = entries[at];
 	if (typeof entry?.path !== 'string' || entry.on !== path) return null;
-	const { name, y, steps, across } = entry;
+	const { name, y, steps, tab } = entry;
 	return {
 		path: entry.path,
 		name,
 		y,
 		steps: steps && steps + index - at,
-		...(across && { across })
+		...(tab && { tab })
 	};
 }
 
@@ -106,7 +105,10 @@ export function rememberOpened(from: Opener | null) {
  * loads the next page in full: the browser then says which page it was on,
  * and `nameOf` what that page is called.
  */
-export function rememberLoaded(nameOf: (path: string) => string | null) {
+export function rememberLoaded(
+	nameOf: (path: string) => string | null,
+	tabOf: (path: string) => Tab | null
+) {
 	const [load] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
 	// Not after a reload or a step back, nor in a new tab, which has nothing behind it.
 	if (load?.type !== 'navigate' || history.length < 2 || !document.referrer) return;
@@ -116,7 +118,13 @@ export function rememberLoaded(nameOf: (path: string) => string | null) {
 		return rememberOpened(null);
 	}
 	// The browser itself keeps how far down that page was.
-	rememberOpened({ path: from.pathname + from.search, name, y: 0, steps: 1 });
+	rememberOpened({
+		path: from.pathname + from.search,
+		name,
+		y: 0,
+		steps: 1,
+		tab: tabOf(from.pathname)
+	});
 }
 
 /** The page the open one was opened from, if any. */

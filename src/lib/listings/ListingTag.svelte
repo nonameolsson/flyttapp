@@ -74,14 +74,10 @@
 		rest?: boolean;
 		/** Without the distance from the town's centre, where one from the member is shown. */
 		hideDistance?: boolean;
-		/** Under a group heading in the saved view the title is a level deeper. */
-		headingLevel?: 'h2' | 'h3';
 		breakdownOpen?: boolean;
 		ontogglebreakdown?: () => void;
 		/** The tag swings on its hole: it was just saved. */
 		swing?: boolean;
-		/** The saved view lets the household pick tags to compare. */
-		compare?: { picked: boolean; full: boolean; onchange: () => void };
 		onsaved?: (bySwipe: boolean) => void;
 		onhidden?: (bySwipe: boolean) => void;
 		/** A hidden home was asked back into the feed. */
@@ -111,11 +107,9 @@
 		compact = false,
 		rest = false,
 		hideDistance = false,
-		headingLevel = 'h2',
 		breakdownOpen = false,
 		ontogglebreakdown = () => {},
 		swing = false,
-		compare,
 		onsaved,
 		onhidden,
 		onshown,
@@ -649,10 +643,6 @@
 				<span class="stub-score">{result.score}</span>
 			{/snippet}
 			{#snippet keys()}
-				<!-- How it is let (spec 7.2): in the stub, which has room, so no tag grows. -->
-				<span class="stub-label stub-letting">
-					{lettingTag(letting, listing.contract_type)}
-				</span>
 				{#if listing.status === 'signed'}
 					<!-- The household's own home: the tag carries its key -->
 					<svg class="stub-key" viewBox="0 0 30 12" aria-hidden="true">
@@ -696,16 +686,18 @@
 				{#if listing.image && !compact}
 					<ListingPhoto class="coupon-photo" src={listing.image} />
 				{/if}
-				<svelte:element this={headingLevel} class="coupon-heading">
+				<h2 class="coupon-heading">
 					<a class="coupon-title" href={resolve('/(app)/listings/[id]', { id: listing.id })}>
 						{name}
 					</a>
-				</svelte:element>
+				</h2>
 				{#if !compact}
 					<p class="coupon-meta">
 						{[
 							listing.area,
 							name === typeLabel[listing.type]() ? null : typeLabel[listing.type](),
+							// How it is let (spec 7.2).
+							lettingTag(letting, listing.contract_type),
 							result.distanceKm === null || hideDistance
 								? null
 								: result.distanceKm < 0.1
@@ -719,6 +711,8 @@
 						{/if}
 					</p>
 					<p class="coupon-meta">{dateLine}</p>
+				{:else}
+					<p class="coupon-meta">{lettingTag(letting, listing.contract_type)}</p>
 				{/if}
 				{#if listing.summary && !compact}
 					<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->
@@ -737,34 +731,7 @@
 				{#if note}
 					<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
 				{/if}
-				{#if compare && view === 'saved' && !listing.notInterested}
-					<!-- Beside the stamps, so that the actions below keep to one row. -->
-					<div class="stamps-row">
-						{@render stamps()}
-						<label class="compare-pick">
-							<input
-								type="checkbox"
-								checked={compare.picked}
-								disabled={!compare.picked && compare.full}
-								aria-label={m.compare_pick_of({ name })}
-								onchange={compare.onchange}
-							/>
-							<span aria-hidden="true">{m.compare_pick()}</span>
-						</label>
-						{#if compare.picked}
-							<!-- The bar with Share and Compare is far down the tab order. -->
-							<button
-								type="button"
-								class="to-picked"
-								onclick={() => document.querySelector<HTMLElement>('#compare-bar a')?.focus()}
-							>
-								{m.compare_to_picked()}
-							</button>
-						{/if}
-					</div>
-				{:else}
-					{@render stamps()}
-				{/if}
+				{@render stamps()}
 				<dl class="fact-boxes">
 					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
 						<div class:missing={box.value === null}>

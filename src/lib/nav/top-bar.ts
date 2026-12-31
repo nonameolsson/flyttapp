@@ -1,6 +1,7 @@
 import { resolve } from '$app/paths';
 import { COMPARE_PARAM } from '#lib/listings/compare.ts';
 import { filtersFromUrl } from '#lib/listings/feed.ts';
+import type { Tab } from './tabs.ts';
 import { listingName } from '#lib/listings/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -51,26 +52,53 @@ export type TopBarData = {
 	homes?: { id: string }[];
 	/** The address opens one moving box in the page. */
 	box?: boolean;
+	/** The tab the page belongs to: a home leads back to the one it was opened from. */
+	tab?: Tab | null;
+	/** Homes are being picked on På gång, as its address says. */
+	picking?: boolean;
+	/** Which of the feed's views is open, as in its address. */
+	view?: string | null;
 };
 
-const toListings = () => ({ href: resolve('/(app)'), label: m.listing_back() });
+const toFind = () => ({ href: resolve('/(app)'), label: m.listing_back() });
+const toOngoing = () => ({ href: resolve('/(app)/ongoing'), label: m.ongoing_back() });
+const toUs = () => ({ href: resolve('/(app)/us'), label: m.us_back() });
+/** Where a home leads back to when no page of the app opened it. */
+export const toHomes = (tab: Tab | null | undefined) =>
+	tab === 'ongoing' ? toOngoing() : toFind();
 const toListing = (id: string | undefined, label: string) => ({
 	href: id ? resolve('/(app)/listings/[id]', { id }) : resolve('/(app)'),
 	label
 });
 
 /**
- * A tab's sections share its name as their title: the section menu under the
- * bar says which one is open.
+ * Pages in a section menu share a title: the menu under the bar says which one
+ * is open. The pages under Vi have no menu on a phone, and say their own name.
  */
-const search = (name: string): TopBar => ({ title: m.nav_search(), name });
-const finances = (name: string): TopBar => ({ title: m.nav_finances(), name });
-const settings = (name: string): TopBar => ({ title: m.nav_settings(), name });
-const admin = (name: string): TopBar => ({ title: m.nav_admin(), name });
+const search = (name: string): TopBar => ({ title: m.search_title(), name, back: toFind() });
+const admin = (name: string): TopBar => ({ title: m.nav_admin(), name, back: toUs() });
+const us = (title: string): TopBar => ({ title, back: toUs() });
 
 const BARS: Record<string, (data: TopBarData) => TopBar> = {
-	'/(app)': () => ({ title: m.feed_title() }),
-	'/(app)/notifications': () => ({ title: m.notifications_title(), back: toListings() }),
+	'/(app)': ({ view }) =>
+		view === 'saved'
+			? { title: m.ongoing_map_title(), back: toOngoing() }
+			: view === 'not-interested'
+				? { title: m.feed_hidden_title(), back: { ...toFind(), within: true } }
+				: { title: m.nav_find() },
+	'/(app)/ongoing': ({ picking }) =>
+		picking
+			? {
+					title: m.ongoing_pick_title(),
+					back: {
+						href: resolve('/(app)/ongoing'),
+						label: m.ongoing_pick_stop(),
+						within: true
+					}
+				}
+			: { title: m.nav_ongoing() },
+	'/(app)/us': () => ({ title: m.nav_us() }),
+	'/(app)/notifications': () => ({ title: m.notifications_title(), back: toFind() }),
 	'/(app)/compare': ({ columns = [] }) => ({
 		title: m.compare_title(),
 		back: { href: compareBackHref(columns), label: m.compare_back() }
@@ -81,14 +109,14 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 	}),
 	'/(app)/landlords/[id]/vacancies': ({ landlord }) => ({
 		title: m.vacancy_page_title({ landlord: landlord?.name ?? '' }),
-		back: toListings(),
+		back: toFind(),
 		ownHeading: true
 	}),
-	'/(app)/listings/new': () => ({ title: m.new_listing_title(), back: toListings() }),
-	'/(app)/listings/ask': () => ({ title: m.ask_title(), back: toListings() }),
-	'/(app)/listings/[id]': ({ listing }) => ({
+	'/(app)/listings/new': () => ({ title: m.new_listing_title(), back: toFind() }),
+	'/(app)/listings/ask': () => ({ title: m.ask_title(), back: toFind() }),
+	'/(app)/listings/[id]': ({ listing, tab }) => ({
 		title: listing ? listingName(listing) : '',
-		back: toListings(),
+		back: toHomes(tab),
 		ownHeading: true
 	}),
 	'/(app)/listings/[id]/edit': ({ listing }) => ({
@@ -148,22 +176,22 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		back: { href: resolve('/(app)/search/areas'), label: m.area_back() },
 		ownHeading: true
 	}),
-	'/(app)/search/places': () => search(m.places_title()),
+	'/(app)/search/places': () => us(m.places_title()),
 	'/(app)/search/landlords': () => search(m.search_nav_landlords()),
-	'/(app)/search/queues': () => search(m.queues_title()),
+	'/(app)/search/queues': () => us(m.queues_title()),
 
-	'/(app)/finances': () => finances(m.finances_nav_about()),
-	'/(app)/finances/summary': () => finances(m.finances_nav_application()),
+	'/(app)/finances': () => us(m.finances_nav_about()),
+	'/(app)/finances/summary': () => us(m.finances_nav_application()),
 	'/(app)/finances/autofill': () => ({
 		title: m.autofill_title(),
 		back: { href: resolve('/(app)/finances/summary'), label: m.finances_nav_application() }
 	}),
 
-	'/(app)/settings': () => settings(m.settings_alerts_title()),
-	'/(app)/settings/household': () => settings(m.household_title()),
-	'/(app)/settings/device': () => settings(m.device_title()),
-	'/(app)/settings/account': () => settings(m.settings_nav_account()),
-	'/(app)/settings/changelog': () => settings(m.changelog_title()),
+	'/(app)/settings': () => us(m.settings_alerts_title()),
+	'/(app)/settings/household': () => us(m.household_title()),
+	'/(app)/settings/device': () => us(m.device_title()),
+	'/(app)/settings/account': () => us(m.settings_nav_account()),
+	'/(app)/settings/changelog': () => us(m.changelog_title()),
 
 	'/(app)/admin': () => admin(m.admin_nav_overview()),
 	'/(app)/admin/log': () => ({
@@ -193,19 +221,19 @@ export function pageName(
 ): string | null {
 	if (routeId === '/(app)') {
 		const { view } = filtersFromUrl(params);
-		if (view === 'saved') return m.feed_view_saved();
-		if (view === 'not_interested') return m.feed_view_not_interested();
-		return m.listing_back();
+		if (view === 'saved') return m.ongoing_map_title();
+		if (view === 'not_interested') return m.feed_hidden_title();
+		return m.nav_find();
 	}
 	const bar = topBar(routeId, data);
 	return bar?.name || bar?.title || null;
 }
 
-/** Back to the saved listings, with the compared or shared ones still picked. */
+/** Back to På gång, with the compared or shared homes still picked. */
 export function compareBackHref(columns: { id: string }[]): string {
-	const saved = `${resolve('/(app)')}?view=saved`;
-	if (columns.length === 0) return saved;
-	return `${saved}&${COMPARE_PARAM}=${columns.map((c) => c.id).join(',')}`;
+	const ongoing = resolve('/(app)/ongoing');
+	if (columns.length === 0) return ongoing;
+	return `${ongoing}?${COMPARE_PARAM}=${columns.map((c) => c.id).join(',')}`;
 }
 
 /**

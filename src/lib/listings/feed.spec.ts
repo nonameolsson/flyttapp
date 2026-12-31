@@ -6,7 +6,6 @@ import {
 	compareFeedItems,
 	filtersFromUrl,
 	filtersToUrl,
-	groupSaved,
 	hasFilters,
 	listingView,
 	inFeedView,
@@ -15,7 +14,6 @@ import {
 	panelFilterCount,
 	parseIds,
 	parseNewIds,
-	savedGroup,
 	verdict
 } from './feed.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
@@ -259,51 +257,6 @@ describe('views', () => {
 		expect(listingView({ status: 'applied', notInterested: false })).toBe('saved');
 		expect(listingView({ status: 'saved', notInterested: true })).toBe('not_interested');
 	});
-
-	it('maps every status after "new" to a saved group', () => {
-		expect(savedGroup('new')).toBeNull();
-		expect(savedGroup('viewing_booked')).toBe('viewing');
-		expect(savedGroup('signed')).toBe('closed');
-		expect(savedGroup('declined')).toBe('closed');
-	});
-
-	it('puts the offer to answer first in time at the top, and passed days last', () => {
-		const item = (id: string, answerBy: string | null) => ({
-			id,
-			listing: { status: 'offered' as const, viewingAt: null, answerBy }
-		});
-		const [group] = groupSaved(
-			[
-				item('passed', '2027-01-02'),
-				item('a', null),
-				item('b', '2027-01-20'),
-				item('c', '2027-01-14')
-			],
-			'2027-01-14'
-		);
-		expect(group.items.map((i) => i.id)).toEqual(['c', 'b', 'a', 'passed']);
-	});
-
-	it('groups saved listings by stage, viewings soonest first', () => {
-		const item = (id: string, status: ListingStatusName, viewingAt: string | null = null) => ({
-			id,
-			listing: { status, viewingAt, answerBy: null as string | null }
-		});
-		const homes = [
-			item('a', 'saved'),
-			item('b', 'viewing_booked', null),
-			item('c', 'rejected'),
-			item('d', 'viewing_booked', '2027-01-12T13:00:00Z'),
-			item('e', 'viewing_booked', '2027-01-10T13:00:00Z'),
-			item('f', 'saved')
-		];
-		const groups = groupSaved(homes, '2027-01-10');
-		expect(groups.map((g) => [g.group, g.items.map((i) => i.id)])).toEqual([
-			['viewing', ['e', 'd', 'b']],
-			['saved', ['a', 'f']],
-			['closed', ['c']]
-		]);
-	});
 });
 
 describe('inFeedView', () => {
@@ -319,8 +272,16 @@ describe('inFeedView', () => {
 		expect(inFeedView({ ...gone, status: 'new' }, 'all')).toBe(false);
 	});
 
-	it('lists a home with its ad up among all homes', () => {
-		expect(inFeedView({ status: 'applied', notInterested: false }, 'all')).toBe(true);
-		expect(inFeedView({ status: 'applied', notInterested: true }, 'all')).toBe(false);
+	it('lists the homes nobody has acted on in Hitta, and the others under På gång', () => {
+		expect(inFeedView({ status: 'new', notInterested: false }, 'all')).toBe(true);
+		expect(inFeedView({ status: 'new', notInterested: true }, 'all')).toBe(false);
+		expect(inFeedView({ status: 'applied', notInterested: false }, 'all')).toBe(false);
+		expect(inFeedView({ status: 'applied', notInterested: false }, 'saved')).toBe(true);
+	});
+
+	it('keeps a home that was new on arrival in the list while the member is there', () => {
+		expect(inFeedView({ status: 'saved', notInterested: false }, 'all', true)).toBe(true);
+		expect(inFeedView({ status: 'saved', notInterested: true }, 'all', true)).toBe(false);
+		expect(inFeedView({ ...gone, status: 'saved' }, 'all', true)).toBe(false);
 	});
 });

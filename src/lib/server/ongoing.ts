@@ -1,0 +1,224 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { lettingOf } from '#lib/letting.ts';
+import { sortOngoing, viewingOver, type OngoingHome } from '#lib/listings/ongoing.ts';
+import { currentStatus } from '#lib/listings/status.ts';
+import { isSentNote } from '#lib/messages.ts';
+import { scoreListing, type ScoringPreferences } from '#lib/scoring.ts';
+import { conditionFor } from '#lib/server/listing-condition.ts';
+import { loadCommute } from '#lib/server/places.ts';
+import type { Database, UserPreferences } from '#lib/supabase/database.types.ts';
+
+type Client = SupabaseClient<Database>;
+
+/** Far more homes than a household follows; the newest, should there be more. */
+const LIMIT = 300;
+
+/**
+ * The homes the household has acted on, for På gång (spec 7.3), also those
+ * whose ad is gone: an offer usually comes after it is taken down. Null when
+ * they could not be read.
+ */
+export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | null> {
+	const { data, error } = await supabase
+		.from('listing')
+		.select(
+			`id, title, address, type, rent_sek, rooms, closes_at, contract_type, removed_at,
+			listing_source (source),
+			listing_image (url, position),
+			listing_status!inner (status, viewing_at, answer_by, changed_at, changed_by),
+			listing_hidden (hidden_at)`
+		)
+		.is('removed_by_admin_at', null)
+		.order('first_seen_at', { ascending: false })
+		.limit(LIMIT);
+	if (error) {
+		console.error('Loading the homes under way failed', error.code, error.message);
+		return null;
+	}
+	const rows = data.flatMap((row) => {
+		const status = currentStatus(row.listing_status);
+		return !status || status.status === 'new' || row.listing_hidden ? [] : [{ row, status }];
+	});
+
+	const rated = new Set<string>();
+	const otherRated = new Set<string>();
+	const overall = new Map<string, number[]>();
+	const saidYes = new Set<string>();
+	// The viewings that are over: have they written to the landlord since?
+	const seenAt = new Map(
+		rows.flatMap(({ row, status }) =>
+			status.status === 'viewing_booked' &&
+			status.viewing_at &&
+			viewingOver({ viewingAt: status.viewing_at }, new Date())
+				? [[row.id, Date.parse(status.viewing_at)] as const]
+				: []
+		)
+	);
+	if (rows.length > 0) {
+		const [{ data: ratings, error: ratingsError }, { data: notes, error: notesError }] =
+			await Promise.all([
+				supabase.rpc('listing_ratings', { p_listings: rows.map(({ row }) => row.id) }),
+				seenAt.size > 0
+					? supabase
+							.from('listing_note')
+							.select('listing_id, body, created_at')
+							.in('listing_id', [...seenAt.keys()])
+					: { data: [], error: null }
+			]);
+		// Without them the page asks for a decision that may be made already.
+		if (notesError) console.error('Loading sent letters failed', notesError.message);
+		for (const note of notes ?? [])
+			if (isSentNote(note.body) && Date.parse(note.created_at) > seenAt.get(note.listing_id)!)
+				saidYes.add(note.listing_id);
+		// Without them the page asks for a rating that may be given already.
+		if (ratingsError) console.error('Loading ratings failed', ratingsError.message);
+		for (const rating of ratings ?? []) {
+			(rating.own ? rated : otherRated).add(rating.listing_id);
+			if (rating.overall !== null)
+				overall.set(rating.listing_id, [...(overall.get(rating.listing_id) ?? []), rating.overall]);
+		}
+	}
+
+	return rows.map(({ row, status }) => {
+		const given = overall.get(row.id) ?? [];
+		return {
+			id: row.id,
+			title: row.title,
+			address: row.address,
+			type: row.type,
+			rent_sek: row.rent_sek,
+			rooms: row.rooms,
+			closes_at: row.closes_at,
+			image: [...row.listing_image].sort((a, b) => a.position - b.position)[0]?.url ?? null,
+			byQueue:
+				lettingOf(
+					row.contract_type,
+					row.listing_source.map(({ source }) => source)
+				) === 'queue',
+			adGone: row.removed_at !== null,
+			status: status.status,
+			changedAt: status.changed_at,
+			viewingAt: status.viewing_at,
+			answerBy: status.answer_by,
+			notInterested: false,
+			rated: rated.has(row.id),
+			otherRated: otherRated.has(row.id),
+			changedBy: status.changed_by,
+			score: null,
+			saidYes: saidYes.has(row.id),
+			mean: given.length === 2 ? (given[0] + given[1]) / 2 : null
+		};
+	});
+}
+
+/**
+ * The reader's score of the saved homes, as Hitta works it out, by listing id.
+ * A nicety: without it the page lists them as they were saved.
+ */
+export async function scoreSaved(
+	supabase: Client,
+	homes: readonly OngoingHome[],
+	preferences: ScoringPreferences & Pick<UserPreferences, 'commute_mode' | 'commute_place_ids'>,
+	areas: Parameters<typeof scoreListing>[2],
+	now = new Date()
+): Promise<Record<string, number>> {
+	const ids = homes.filter(({ status }) => status === 'saved').map(({ id }) => id);
+	if (ids.length === 0) return {};
+	const [{ data, error }, commute] = await Promise.all([
+		supabase
+			.from('listing')
+			.select(
+				`id, title, description, lat, lng, rooms, size_m2, rent_sek, utilities_sek, balcony,
+				garden, build_year, renovation_year, available_from, available_to, contract_type,
+				first_seen_at,
+				listing_source (source, posted_at),
+				listing_condition (text_hash, level)`
+			)
+			.in('id', ids),
+		loadCommute(supabase, preferences, ids)
+	]);
+	if (error) {
+		console.error('Loading the saved homes to score failed', error.code, error.message);
+		return {};
+	}
+	return Object.fromEntries(
+		data.map(({ listing_source, listing_condition, ...listing }) => [
+			listing.id,
+			scoreListing(
+				{
+					...listing,
+					sources: listing_source,
+					condition: conditionFor(listing_condition, listing.title, listing.description),
+					commute: commute[listing.id] ?? null
+				},
+				preferences,
+				areas,
+				now
+			).score
+		])
+	);
+}
+
+/**
+ * How many homes have something to do today, for the mark on the tab and for
+ * opening on På gång. A nicety: 0 when it could not be read.
+ */
+export async function countDueToday(
+	supabase: Client,
+	userId: string,
+	now = new Date()
+): Promise<number> {
+	const [homes, preferences] = await Promise.all([
+		supabase
+			.from('listing')
+			.select(
+				`id, title, address, type, closes_at, contract_type, removed_at,
+				listing_source (source),
+				listing_status!inner (status, viewing_at, answer_by, changed_at),
+				listing_hidden (hidden_at)`
+			)
+			.is('removed_by_admin_at', null)
+			.order('first_seen_at', { ascending: false })
+			.limit(LIMIT),
+		supabase.from('user_preferences').select('time_zone').eq('user_id', userId).maybeSingle()
+	]);
+	if (homes.error) {
+		console.error('Counting what is due today failed', homes.error.message);
+		return 0;
+	}
+	const open = homes.data.flatMap((home): OngoingHome[] => {
+		const status = currentStatus(home.listing_status);
+		if (!status || home.listing_hidden) return [];
+		return [
+			{
+				id: home.id,
+				title: home.title,
+				address: home.address,
+				type: home.type,
+				closes_at: home.closes_at,
+				rent_sek: null,
+				rooms: null,
+				image: null,
+				byQueue:
+					lettingOf(
+						home.contract_type,
+						home.listing_source.map(({ source }) => source)
+					) === 'queue',
+				adGone: home.removed_at !== null,
+				status: status.status,
+				changedAt: status.changed_at,
+				viewingAt: status.viewing_at,
+				answerBy: status.answer_by,
+				notInterested: false,
+				rated: false,
+				otherRated: false,
+				changedBy: null,
+				score: null,
+				saidYes: false,
+				mean: null
+			}
+		];
+	});
+	const timeZone = preferences.data?.time_zone ?? 'Europe/Stockholm';
+	return sortOngoing(open, timeZone, now).todo.filter((step) => step.today).length;
+}

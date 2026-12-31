@@ -10,7 +10,7 @@ import type {
 } from '#lib/supabase/database.types.ts';
 
 /**
- * The moving plan at the top of the feed (spec 7.19): how far it has come and
+ * The moving plan at the top of På gång (spec 7.19): how far it has come and
  * what is next, the question after the move, or the offer to make one.
  */
 

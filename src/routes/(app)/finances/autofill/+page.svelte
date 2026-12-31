@@ -76,7 +76,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.autofill_title()} · {m.finances_title()} · {m.app_name()}</title>
+	<title>{m.autofill_title()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 <h1>{m.autofill_title()}</h1>

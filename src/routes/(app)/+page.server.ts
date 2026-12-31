@@ -1,11 +1,9 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { detectIncluded, incomeRatio } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { upcomingViewings } from '#lib/server/viewing.ts';
-import { loadFeedPlans, moveSlip } from '#lib/server/move-plan.ts';
-import { saveStatus } from '#lib/server/listing-changes.ts';
-import { tellOtherMember } from '#lib/server/status-notices.ts';
-import { currentStatus, parseStatusForm } from '#lib/listings/status.ts';
+import { statusActions } from '#lib/server/status-actions.ts';
+import { currentStatus } from '#lib/listings/status.ts';
 import { parseWeightsForm } from '#lib/preferences.ts';
 import { formText } from '#lib/form.ts';
 import { todayIn } from '#lib/queues.ts';
@@ -26,7 +24,27 @@ import { loadEstimates } from '#lib/server/furniture-estimate.ts';
 import { FEED_LISTING_LIMIT, parseIds } from '#lib/listings/feed.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, parent, url }) => {
+/** The day this device last opened on På gång by itself. */
+const OPENED_COOKIE = 'ongoing-opened';
+
+export const load: PageServerLoad = async ({ locals, parent, url, cookies, isDataRequest }) => {
+	// Only when the app opens, never on the way between pages: those are kept in
+	// the browser under the feed's own address (src/lib/instant/).
+	if (!isDataRequest) {
+		const params = url.searchParams;
+		// The household's own homes as a list are På gång (spec 7.3).
+		if (params.get('view') === 'saved' && params.get('layout') !== 'map') redirect(303, '/ongoing');
+		// Something is due today: the app opens there, once a day (spec 7.3).
+		const today = todayIn('Europe/Stockholm');
+		if (params.size === 0 && cookies.get(OPENED_COOKIE) !== today) {
+			const { dueToday } = await parent();
+			if (dueToday > 0) {
+				cookies.set(OPENED_COOKIE, today, { path: '/', maxAge: 86_400 });
+				// The page says why it opened there.
+				redirect(303, '/ongoing?opened=today');
+			}
+		}
+	}
 	// "Ask about the listings" (spec 7.17) is offered only when AI is on.
 	const askAvailable = aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false);
 	const feedListings = () =>
@@ -58,7 +76,6 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		money,
 		placesResult,
 		viewings,
-		movePlans,
 		furniture
 	] = await Promise.all([
 		feedListings().is('removed_at', null),
@@ -81,8 +98,6 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			.eq('hidden', false),
 		// "Time for the viewing" (spec 7.15).
 		upcomingViewings(locals.supabase),
-		// The moving plan at the top of the feed (spec 7.19).
-		loadFeedPlans(locals.supabase),
 		// Whether the household's furniture seems to have room (spec 7.21).
 		loadEstimates(locals.supabase)
 	]);
@@ -213,13 +228,6 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		places: placesResult.data ?? [],
 		viewings,
 		userId: locals.user!.id,
-		moving: moveSlip(movePlans, rows, {
-			today: todayIn(preferencesResult.data.time_zone),
-			now: new Date(),
-			askedPlanId: preferencesResult.data.search_asked_plan_id,
-			language: locale,
-			me: locals.user!.id
-		}),
 		askAvailable: aiOn,
 		/** Whether there is furniture to try, for the filter. */
 		hasFurniture: furniture.any,
@@ -260,36 +268,8 @@ export const actions: Actions = {
 		return { weightsSaved: true };
 	},
 
-	// Quick actions on a coupon, so the feed doesn't need a trip to the listing.
-	// A viewing can carry its time here too, as on the listing page.
-	status: async ({ request, locals, url }) => {
-		const form = await request.formData();
-		const id = formText(form, 'id');
-		const { data: preferences } = await locals.supabase
-			.from('user_preferences')
-			.select('time_zone')
-			.eq('user_id', locals.user!.id)
-			.single();
-		const change = parseStatusForm(form, preferences?.time_zone ?? 'Europe/Stockholm');
-		if (!id || !change) return fail(400, { actionError: true });
-		const saved = await saveStatus(locals.supabase, id, change);
-		if (!saved) return fail(500, { actionError: true });
-		tellOtherMember(url.origin, id);
-		// The slip offers to undo exactly this change.
-		return { statusSaved: id, undo: { id: saved } };
-	},
-
-	/** Takes back the member's own latest status change (spec 7.3). */
-	undoStatus: async ({ request, locals }) => {
-		const { error: undoError } = await locals.supabase.rpc('undo_listing_status', {
-			p_id: formText(await request.formData(), 'id')
-		});
-		if (undoError) {
-			console.error('Undoing a status change failed', undoError.code, undoError.message);
-			return fail(409, { undoError: true });
-		}
-		return { statusUndone: true };
-	},
+	// Quick actions on a key tag, so the feed doesn't need a trip to the listing.
+	...statusActions,
 
 	hide: async ({ request, locals }) => {
 		const id = formText(await request.formData(), 'id');

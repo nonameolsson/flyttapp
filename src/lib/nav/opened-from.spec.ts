@@ -51,7 +51,7 @@ describe('isStepUp', () => {
 		expect(isStepUp('/search/areas/b?new', '/search/areas')).toBe(true);
 	});
 
-	it('is not the way in, across or to the feed', () => {
+	it('is not the way in, inTab or to the feed', () => {
 		expect(isStepUp('/listings/a', '/listings/a/move')).toBe(false);
 		expect(isStepUp('/notifications', '/listings/a')).toBe(false);
 		expect(isStepUp('/listings/ab', '/listings/a')).toBe(false);
@@ -72,10 +72,10 @@ describe('historyIndex', () => {
 });
 
 describe('openerAt', () => {
-	it('keeps that a page was opened from another tab', () => {
-		const across = { ...home, across: true as const };
-		const entries = withOpened({}, 6, '/finances/summary', across);
-		expect(openerAt(entries, 6, '/finances/summary')).toEqual(across);
+	it('keeps the tab the page behind was in', () => {
+		const inTab = { ...home, tab: 'ongoing' as const };
+		const entries = withOpened({}, 6, '/finances/summary', inTab);
+		expect(openerAt(entries, 6, '/finances/summary')).toEqual(inTab);
 		expect(openerAt(withOpened({}, 6, '/listings/a', feed), 6, '/listings/a')).toEqual(feed);
 	});
 });

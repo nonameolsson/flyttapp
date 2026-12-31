@@ -2,6 +2,9 @@
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { homeTab } from '#lib/nav/home-tab.svelte.ts';
+	import { homeTabFor } from '#lib/nav/tabs.ts';
+	import { toHomes } from '#lib/nav/top-bar.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { noRoomAnswer, roomText } from '#lib/room-text.ts';
 	import { joinList } from '#lib/listings/search-chips.ts';
@@ -1682,12 +1685,19 @@
 	let nowCard = $state<HTMLElement>();
 	/** Beside the rows on a wide screen: taller than the window, it follows the page to its end. */
 	let sideHeight = $state(0);
+	/** Back to the list the home was opened from. */
+	let homes = $derived(toHomes(homeTab.now ?? homeTabFor(data.status?.status)));
+
 	/** "We've seen it": the viewing's row comes, with the rating in it. */
 	async function sawIt() {
 		seenIt = true;
 		await tick();
 		void visitRow?.show();
 	}
+	// "Write to the landlord" on På gång leads here (#letter).
+	onMount(() => {
+		if (location.hash === '#letter') void tick().then(() => messageFold?.show());
+	});
 	// "Rate it" on the viewing page leads here (#rating), whatever the status.
 	onMount(() => {
 		if (location.hash !== '#rating') return;
@@ -3353,7 +3363,8 @@
 					{m.now_ended({ status: statusText(status, byQueue).toLocaleLowerCase(getLocale()) })}
 				</h2>
 				<div class="now-actions">
-					<a class="button secondary" href={resolve('/(app)')}>{m.listing_to_list()}</a>
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in toHomes() -->
+					<a class="button secondary" href={homes.href}>{homes.label}</a>
 					{#if ratingPlace === 'link' && !seenIt}
 						<button type="button" class="link" onclick={sawIt}>{m.rating_seen_link()}</button>
 					{/if}
@@ -3379,7 +3390,8 @@
 			{#if fromNotifications}
 				<a class="tap" href={resolve('/(app)/notifications')}>← {m.notifications_title()}</a>
 			{:else}
-				<a class="tap" href={resolve('/(app)')}>← {m.listing_back()}</a>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in toHomes() -->
+				<a class="tap" href={homes.href}>← {homes.label}</a>
 			{/if}
 		</p>
 		<div class="name-row" class:with-photo={applicationFirst && listing.images.length > 0}>
@@ -4245,7 +4257,8 @@
 		</form>
 		{#if notice.kind === 'hidden'}
 			<!-- Nothing more to do with this one. -->
-			<a class="to-list" href={resolve('/(app)')}>{m.listing_to_list()}</a>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in toHomes() -->
+			<a class="to-list" href={homes.href}>{homes.label}</a>
 		{/if}
 		<button
 			type="button"

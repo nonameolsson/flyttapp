@@ -476,7 +476,7 @@ body {
 
 /* A phone's section menu is pinned under the bar too (SectionLayout.svelte). */
 @media (max-width: 39.99rem) and (min-height: 34.01rem) {
-	:root:has(.app-header):has(.section-nav) {
+	:root:has(.app-header):has(.section-nav:not(.wide-only)) {
 		scroll-padding-top: calc(var(--app-tabs-height) + 45px + 0.75rem);
 	}
 }
@@ -1093,7 +1093,7 @@ a {
 		text-decoration: none;
 		white-space: nowrap;
 		color: var(--color-shell-muted);
-		/* As large as five names side by side allow, when the text is set large. */
+		/* As large as the names side by side allow, when the text is set large. */
 		font-size: min(0.78rem, 4.5vw);
 		line-height: 1.2;
 		letter-spacing: 0.04em;
@@ -1157,8 +1157,8 @@ a {
 }
 
 /* The icon of the tab that opens answers the tap once, each with what it is:
-   the door swings, the pin lands, the wallet opens, the wheel turns a notch
-   and the tick is drawn (src/lib/nav/TabIcon.svelte). */
+   the glass sweeps, the tick is drawn and the one at the back steps up
+   (src/lib/nav/TabIcon.svelte). */
 @media (prefers-reduced-motion: no-preference) {
 	.tab-bar [data-arrived] .moving {
 		transform-box: fill-box;
@@ -1169,25 +1169,13 @@ a {
 		animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 	}
 
-	.tab-bar [data-arrived] .door {
-		transform-origin: left;
-		animation-name: icon-door;
+	.tab-bar [data-arrived] .glass {
+		animation-name: icon-glass;
 		animation-duration: 480ms;
 	}
 
-	.tab-bar [data-arrived] .pin {
-		animation-name: icon-pin;
-	}
-
-	.tab-bar [data-arrived] .flap {
-		transform-origin: bottom;
-		animation-name: icon-flap;
-		animation-duration: 480ms;
-	}
-
-	.tab-bar [data-arrived] .wheel {
-		transform-origin: center;
-		animation-name: icon-wheel;
+	.tab-bar [data-arrived] .other {
+		animation-name: icon-other;
 	}
 
 	.tab-bar [data-arrived] .tick {
@@ -1196,27 +1184,15 @@ a {
 	}
 }
 
-@keyframes icon-door {
+@keyframes icon-glass {
 	35% {
-		transform: scaleX(0.25);
+		transform: translate(-3px, 1px) rotate(-14deg);
 	}
 }
 
-@keyframes icon-pin {
+@keyframes icon-other {
 	from {
-		transform: translateY(-4px);
-	}
-}
-
-@keyframes icon-flap {
-	35% {
-		transform: scaleY(1.7);
-	}
-}
-
-@keyframes icon-wheel {
-	from {
-		transform: rotate(-45deg);
+		transform: translateX(-4px);
 	}
 }
 
@@ -1730,6 +1706,8 @@ li {
 	align-items: center;
 	justify-content: space-between;
 	gap: 0.5rem;
+	/* The height of its buttons, so that every tab's heading stands in the same place. */
+	min-height: 2.75rem;
 	margin-bottom: 0.75rem;
 }
 
@@ -1746,12 +1724,19 @@ li {
 }
 
 @media (max-width: 39.99rem), (max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
-	.feed-header .feed-actions {
+	.feed-header .feed-actions,
+	.feed-wishes.way-back,
+	.feed-bar:not(:has(.feed-layouts)) {
 		display: none;
 	}
 
 	.feed-header {
+		min-height: 0;
 		margin: 0;
+	}
+
+	.feed-header:has(.tools) {
+		margin-bottom: 0.75rem;
 	}
 }
 
@@ -1760,10 +1745,20 @@ li {
 		display: block;
 	}
 
-	.feed-count button.order-open {
+	/* The order at the right of the first row and the count under it: the chip for
+	   what is new, known only in the browser, then comes without moving a home. */
+	.feed-count button.link.count-toggle.order-open {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.3rem;
+		min-height: 2.75rem;
+		margin-left: auto;
+	}
+
+	.feed-count:has(.order-open) .count-line {
+		order: 1;
+		flex: 1 1 100%;
+		margin-left: 0;
 	}
 
 	.order-open::before {
@@ -1772,15 +1767,6 @@ li {
 		width: 0.6rem;
 		height: 0.6rem;
 		background: var(--chevron) no-repeat center / contain;
-	}
-
-	/* The tab above has the same number, and the link beside it the difference. */
-	.feed-count .count-text.told-by-tab {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
 	}
 
 	.feed-count .sort {
@@ -2170,11 +2156,10 @@ label.slider .muted {
 	gap: 0.4rem 0.75rem;
 	margin: 0 0 0.5rem;
 	/* A chip's height from the start: what is new is known only in the browser */
-	min-height: 2.5rem;
+	min-height: 2.75rem;
 }
 
 .feed-count,
-.feed-count .count-text,
 .fetched {
 	font-family: var(--font-label);
 	font-weight: 700;
@@ -2184,7 +2169,12 @@ label.slider .muted {
 	color: var(--color-muted);
 }
 
-.feed-count .count-text {
+/* How many, and beside it what is left out. */
+.count-line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
 	margin-left: auto;
 }
 
@@ -2224,7 +2214,7 @@ label.slider .muted {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.4rem;
-	min-height: 2.5rem;
+	min-height: 2.75rem;
 	margin: 0;
 	padding: 0.3rem 0.6rem;
 	font-family: var(--font-label);
@@ -2350,6 +2340,33 @@ label.slider .muted {
 
 .feed-bar .feed-layouts {
 	flex: 0 1 auto;
+}
+
+/* What the list goes by, in one line with the way to change it. */
+.feed-wishes {
+	flex: 1 1 12rem;
+	min-width: 0;
+	margin: 0;
+	padding-block: 0.35rem;
+	color: var(--color-muted);
+	text-wrap: pretty;
+}
+
+.feed-wishes :is(a, button) {
+	margin-left: 0.35rem;
+}
+
+.feed-wishes.way-back :is(a, button) {
+	margin-left: 0;
+}
+
+.also-ongoing a {
+	margin-left: 0.5rem;
+}
+
+.hidden-homes {
+	margin: 1rem 0 0;
+	text-align: center;
 }
 
 /* On a phone the views need little beside their words, and share out what is left */
@@ -2790,10 +2807,6 @@ button.link.search-clear {
 }
 
 /* Saved view: one group per stage, headed like a ticket section */
-.saved-group + .saved-group {
-	margin-top: 1.25rem;
-}
-
 .group-title {
 	display: flex;
 	align-items: baseline;
@@ -2809,47 +2822,6 @@ button.link.search-clear {
 
 .group-title:focus:not(:focus-visible) {
 	outline: none;
-}
-
-/* The groups in Saved, in one row that scrolls sideways when they are many */
-/* Wraps instead of scrolling: a row cut off at the edge hid the last groups. */
-.group-jumps {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.4rem;
-	margin: 0 0 0.6rem;
-}
-
-.group-jumps .chip {
-	flex: none;
-	letter-spacing: 0.04em;
-}
-
-@media (min-width: 64rem) {
-	/* Groups of one home share a row. */
-	.saved-groups {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 1.25rem 0.5rem;
-	}
-
-	/* All groups are in view at once, or nearly. */
-	.group-jumps {
-		display: none;
-	}
-
-	.saved-groups .saved-group {
-		grid-column: 1 / -1;
-		margin: 0;
-	}
-
-	.saved-groups .saved-group.single {
-		grid-column: auto;
-	}
-
-	.saved-groups .single .listings {
-		grid-template-columns: minmax(0, 1fr);
-	}
 }
 
 .group-title .view-count {
@@ -3327,14 +3299,6 @@ main:has(.tag-slot.swiping) {
 	color: var(--color-muted);
 }
 
-.stub-label.stub-letting {
-	margin-top: 0.35rem;
-	/* "Andrahand" must fit the narrow stub. */
-	font-size: 0.65rem;
-	letter-spacing: 0.02em;
-	text-align: center;
-}
-
 .stub-score {
 	font-family: var(--font-carbon);
 	font-weight: 700;
@@ -3398,12 +3362,6 @@ main:has(.tag-slot.swiping) {
    error colour: it is an estimate. */
 .coupon-meta .tight {
 	color: var(--color-text);
-}
-
-/* The day to answer an offer by stands out, as a last application day does. */
-.long-gone > summary {
-	min-height: 2.75rem;
-	cursor: pointer;
 }
 
 /* The offer's day, beside its stamp. Above the title's link, which covers the tag. */
@@ -3715,7 +3673,10 @@ main:has(.tag-slot.swiping) {
 		max-width: 70.5rem;
 	}
 
-	main:not(:has(.listings, .feed-views, .map-view, .listing-page, .compare, .fit-page)) > * {
+	main:not(
+			:has(.listings, .feed-views, .map-view, .listing-page, .compare, .fit-page, .ongoing-columns)
+		)
+		> * {
 		max-width: 44.5rem;
 	}
 
@@ -5433,37 +5394,7 @@ button.link.seat-action {
 	}
 }
 
-/* Compare (spec 7.3): pick saved listings on the feed, then open them side by side */
-.compare-pick {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.35rem;
-	min-height: 2.75rem;
-	font-family: var(--font-label);
-	font-weight: 700;
-	font-size: 0.9rem;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-	color: var(--color-muted);
-	cursor: pointer;
-}
-
-.compare-pick input {
-	width: 1.1rem;
-	height: 1.1rem;
-	margin: 0;
-	accent-color: var(--color-action);
-}
-
-.compare-pick:has(input:checked) {
-	color: var(--color-accent);
-}
-
-.compare-pick:has(input:disabled) {
-	opacity: 0.5;
-	cursor: default;
-}
-
+/* Picked homes, to compare or share (spec 7.3) */
 .compare-bar {
 	position: sticky;
 	bottom: var(--dock);
@@ -5482,19 +5413,6 @@ button.link.seat-action {
 /* A focused control is scrolled clear of the bar. */
 html:has(.compare-bar) {
 	scroll-padding-bottom: calc(var(--dock) + 8rem);
-}
-
-/* Shown when a keyboard reaches it. */
-.to-picked:not(:focus) {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	min-height: 0;
-	padding: 0;
-	margin: -1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
 }
 
 .compare-bar-actions {
@@ -5523,62 +5441,4 @@ html:has(.compare-bar) {
 
 .compare-bar button.link {
 	min-height: 2.75rem;
-}
-
-.shortlists-link {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 0 1rem;
-	margin: 0 0 0.5rem;
-}
-
-.shortlists-link p {
-	flex: 1 1 12rem;
-	margin: 0;
-}
-
-.shortlists-link a {
-	display: inline-flex;
-	align-items: center;
-	min-height: 2.75rem;
-}
-
-/* The saved view's extra Compare box can need a second line on a phone. */
-/* The stamps, and at the end of their row the tick to compare. The tick's tap
-   area is taller than a stamp: it reaches over the lines around it. */
-.stamps-row {
-	position: relative;
-	z-index: 1;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 0.5rem;
-}
-
-.stamps-row .compare-pick {
-	flex: none;
-	margin: -0.35rem 0 -0.75rem auto;
-}
-
-/* An offer's day takes its own line, so the tick stays beside the stamp and
-   does not reach over the day. */
-.stamps-row:has(.answer-day) {
-	flex-wrap: wrap;
-	row-gap: 0;
-	margin-top: 0.4rem;
-}
-
-.stamps-row:has(.answer-day) > .stamps {
-	display: contents;
-}
-
-.stamps-row:has(.answer-day) .compare-pick {
-	margin-block: -0.35rem;
-}
-
-.stamps-row:has(.answer-day) .answer-day {
-	order: 1;
-	flex-basis: 100%;
 }

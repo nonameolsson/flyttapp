@@ -1,13 +1,13 @@
 <script lang="ts">
-	import OfferSlip from '#lib/listings/OfferSlip.svelte';
 	import { todayIn } from '#lib/queues.ts';
 	import { onMount, tick, untrack } from 'svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { newOnArrival } from '#lib/listings/acted-on.svelte.ts';
+	import { wishesText } from '#lib/listings/wishes-text.ts';
 	import { homesAhead } from '#lib/instant/instant.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -30,9 +30,8 @@
 		compareFeedItems,
 		filtersFromUrl,
 		filtersToUrl,
-		groupSaved,
+		hasEnded,
 		hasFilters,
-		listingView,
 		inFeedView,
 		newSince,
 		NO_FILTERS,
@@ -42,8 +41,7 @@
 		type FeedFilters,
 		type FeedItem,
 		type FeedLayout,
-		type FeedView,
-		type SavedGroup
+		type FeedView
 	} from '#lib/listings/feed.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
 	import {
@@ -95,21 +93,12 @@
 	import { listingHasPosition } from '#lib/map/pins.ts';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
-	import {
-		COMPARE_MAX,
-		COMPARE_PARAM,
-		comparePicksToUrl,
-		parsePickedIds,
-		PICK_MAX,
-		togglePicked
-	} from '#lib/listings/compare.ts';
 	import { closeUp } from '#lib/motion/close-up.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { swipeHintDue } from '#lib/listings/swipe-hint.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
 	import QueueAskSlip from '#lib/listings/QueueAskSlip.svelte';
 	import PullToRefresh from '#lib/pull/PullToRefresh.svelte';
-	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -184,27 +173,16 @@
 	// so a slider or a new listing never makes a screen reader talk.
 	let status = $state('');
 
-	// Saved listings picked to compare side by side (two or three) or to share
-	// as a list, in the URL too, so the way back keeps them.
-	let picked = $state<string[]>(untrack(() => parsePickedIds(shownParams().get(COMPARE_PARAM))));
-	// Only what is still saved can be picked.
-	let pickedInView = $derived(
-		picked.filter((id) => listings.some((l) => l.id === id && listingView(l) === 'saved'))
-	);
-
 	let filtering = $derived(hasFilters(filters) || hasQuery(query));
 	$effect(() => {
-		const next = comparePicksToUrl(
-			queryToUrl(
-				filtersToUrl(
-					untrack(() => shownParams()),
-					filters
-				),
-				query,
-				searchedText,
-				{ by: searchBy, unused, showUnstated }
+		const next = queryToUrl(
+			filtersToUrl(
+				untrack(() => shownParams()),
+				filters
 			),
-			pickedInView
+			query,
+			searchedText,
+			{ by: searchBy, unused, showUnstated }
 		);
 		// Nothing but the filters is read here: a replace gives the page a new
 		// URL and state, and reading those would run this again and again.
@@ -216,6 +194,28 @@
 			// eslint-disable-next-line svelte/no-navigation-without-resolve
 			void replaceState(url, page.state);
 		});
+	});
+
+	// The household's own homes are a page of their own (spec 7.3): only their
+	// map is here, and its way back to a list leads there.
+	$effect(() => {
+		if (filters.view === 'saved' && filters.layout === 'list')
+			void goto(resolve('/(app)/ongoing'), { replaceState: true });
+	});
+
+	// A link or a tab to the feed from the feed itself: the page stays, and
+	// takes its filters from the new address.
+	afterNavigate(({ from, to, type }) => {
+		if (type === 'enter' || from?.route.id !== '/(app)' || !to) return;
+		const params = to.url.searchParams;
+		filters = filtersFromUrl(params);
+		query = queryFromUrl(params);
+		searchedText = searchText(params);
+		const meta = metaFromUrl(params);
+		unused = meta.unused;
+		searchBy = meta.by;
+		showUnstated = meta.showUnstated;
+		for (const id of parseNewIds(params.get('new'))) alertIds.add(id);
 	});
 
 	// The ids whose text has the search's words. The words are matched on the
@@ -544,6 +544,13 @@
 		void keepPlace();
 	}
 
+	// What the list holds: the homes nobody has acted on, those that were new when
+	// the member came here, and those of the alert that led here.
+	$effect(() => {
+		for (const { id, status } of listings) if (status === 'new') newOnArrival.add(id);
+	});
+	const stays = (id: string) => newOnArrival.has(id) || alertIds.has(id);
+
 	const now = new Date();
 	const timeZone = untrack(() => data.preferences.time_zone);
 
@@ -579,7 +586,8 @@
 	}
 
 	function inViewOf(listing: FeedItem['listing'], f: FeedFilters): boolean {
-		return inFeedView(listing, f.view);
+		if (f.view === 'saved' && hasEnded(listing.status)) return false;
+		return inFeedView(listing, f.view, stays(listing.id));
 	}
 
 	// How each listing fares in the search: a match, no match, or one that
@@ -606,10 +614,16 @@
 
 	// How many listings each view holds, whatever the source and type filters.
 	let viewCounts = $derived({
-		all: listings.filter((listing) => inFeedView(listing, 'all')).length,
-		saved: listings.filter((listing) => inFeedView(listing, 'saved')).length,
+		all: listings.filter((listing) => inFeedView(listing, 'all', stays(listing.id))).length,
+		saved: listings.filter((listing) => inFeedView(listing, 'saved') && !hasEnded(listing.status))
+			.length,
 		not_interested: listings.filter((listing) => listing.notInterested).length
 	});
+
+	/** Left out of På gång's map, as its list folds them away; it says how many. */
+	let endedCount = $derived(
+		listings.filter((listing) => inFeedView(listing, 'saved') && hasEnded(listing.status)).length
+	);
 
 	let inViewAll = $derived(filtered.filter(({ listing }) => inViewOf(listing, filters)));
 	// Listings outside a hard filter stay out of sight in the "all" view only.
@@ -636,26 +650,13 @@
 		);
 	});
 	let newCount = $derived(withinLimits.filter(({ isNew }) => isNew).length);
-	/** Offers not hidden, the nearest day to answer by first. */
-	let offers = $derived(
-		groupSaved(
-			scored.filter(({ listing }) => listing.status === 'offered' && !listing.notInterested),
-			todayIn(timeZone, now)
-		).flatMap(({ items }) =>
-			items.map(({ listing }) => ({
-				id: listing.id,
-				name: listingName(listing),
-				answerBy: listing.answerBy
-			}))
-		)
-	);
-	/** Said no to, or refused, and its ad gone for two weeks. */
-	const longGone = ({ listing }: FeedItem) =>
-		(listing.status === 'rejected' || listing.status === 'declined') &&
-		!!listing.removed_at &&
-		now.getTime() - Date.parse(listing.removed_at) > 14 * 86_400_000;
-	let savedGroups = $derived(
-		filters.view === 'saved' ? groupSaved(visible, todayIn(timeZone, now)) : []
+	// What a search also finds among the homes that are not in this list.
+	let ongoingMatches = $derived(
+		filters.view === 'all' && filtering
+			? filtered.flatMap(({ listing }) =>
+					inFeedView(listing, 'saved') && !inViewOf(listing, filters) ? [listing] : []
+				)
+			: []
 	);
 
 	// The listings the search leaves out only because they do not state a
@@ -767,54 +768,23 @@
 			.filter(({ count }) => count > 0);
 	});
 
-	const views: { view: FeedView; label: () => string }[] = [
-		{ view: 'all', label: () => m.feed_view_all() },
-		{ view: 'saved', label: () => m.feed_view_saved() },
-		{ view: 'not_interested', label: () => m.feed_view_not_interested() }
-	];
-
-	const groupLabel: Record<SavedGroup, () => string> = {
-		offered: () => m.feed_group_offered(),
-		viewing: () => m.feed_group_viewing(),
-		applied: () => m.feed_group_applied(),
-		saved: () => m.feed_group_saved(),
-		closed: () => m.feed_group_closed()
-	};
-
-	/** To a group in Saved, with the keyboard: Tab goes on from its heading. */
-	function jumpTo(group: SavedGroup) {
-		const title = document.getElementById(`group-${group}`);
-		title?.focus({ preventScroll: true });
-		title?.scrollIntoView({
-			block: 'start',
-			behavior: prefersReducedMotion.current ? 'auto' : 'smooth'
-		});
-	}
-
 	function showView(view: FeedView) {
 		filters = { ...filters, view };
+	}
+
+	/** The hidden homes, from the end of the list or the sheet: at the top of them. */
+	async function showHiddenHomes() {
+		sheet?.close();
+		showView('not_interested');
+		await tick();
+		scrollTo({ top: 0, behavior: 'instant' });
+		void keepPlace();
 	}
 
 	/** From an empty view, whose button then goes away. */
 	function showAll() {
 		showView('all');
 		void keepPlace();
-	}
-
-	/** From the slip: the view the home went to. */
-	function showSaved() {
-		notice = null;
-		showView('saved');
-		void keepPlace();
-	}
-
-	/** Nothing picked to compare: back to the first home that was. */
-	function clearPicked() {
-		const [first] = pickedInView;
-		picked = [];
-		void keepPlace(() =>
-			titleOf(first)?.closest('.coupon')?.querySelector<HTMLElement>('.compare-pick input')
-		);
 	}
 
 	const layouts: { layout: FeedLayout; label: () => string }[] = [
@@ -949,6 +919,12 @@
 		return listing !== undefined && byQueue(listing);
 	}
 
+	/** Where a home that is not hidden any more is found again. */
+	function shownText(id: string, name: string): string {
+		const status = listings.find((l) => l.id === id)?.status ?? 'new';
+		return status === 'new' ? m.feed_shown_notice({ name }) : m.feed_shown_notice_ongoing({ name });
+	}
+
 	/** Where keyboard focus was before it went into the slip. */
 	let cameFrom: Element | null = null;
 
@@ -971,7 +947,7 @@
 					: m.feed_status_notice({ name, status });
 			}
 			case 'shown':
-				return m.feed_shown_notice({ name: notice.name });
+				return shownText(notice.id, notice.name);
 			case 'hidden':
 				if (notice.offer) return m.feed_hidden_offer({ name: notice.name });
 				return notice.stake
@@ -1017,7 +993,7 @@
 		const place = wanted?.isConnected
 			? wanted
 			: (homeTitles()[0] ??
-				document.querySelector<HTMLElement>('.feed-views button[aria-pressed="true"]'));
+				document.querySelector<HTMLElement>('.feed-layouts button[aria-pressed="true"]'));
 		place?.focus({ preventScroll: true });
 		// After a tap nothing moves; a keyboard needs to see where it is.
 		if (place?.matches(':focus-visible')) place.scrollIntoView({ block: 'nearest' });
@@ -1107,11 +1083,20 @@
 	// "4 av 5 bostäder" when something keeps listings out of sight, so the
 	// count and the tab's number never disagree.
 	let countText = $derived(
-		visible.length === viewCounts[filters.view]
+		// Those outside the limits are counted beside it.
+		visible.length + (filters.showHidden ? 0 : hiddenCount) === viewCounts[filters.view]
 			? visible.length === 1
 				? m.feed_count_one()
 				: m.feed_count({ count: visible.length })
 			: m.feed_count_of({ count: visible.length, total: viewCounts[filters.view] })
+	);
+
+	let title = $derived(
+		filters.view === 'saved'
+			? m.ongoing_map_title()
+			: filters.view === 'not_interested'
+				? m.feed_hidden_title()
+				: m.nav_find()
 	);
 
 	// The order: best first or newest first. A search may ask for cheapest or
@@ -1268,7 +1253,7 @@
 <svelte:window onkeydown={onKeydown} />
 
 <svelte:head>
-	<title>{m.feed_title()} · {m.app_name()}</title>
+	<title>{title} · {m.app_name()}</title>
 </svelte:head>
 
 <PullToRefresh
@@ -1280,22 +1265,22 @@
 	enabled={filters.layout === 'list'}
 />
 
-<OfferSlip {offers} {timeZone} {now} />
 <ViewingSlip viewings={data.viewings} userId={data.userId} timeZone={data.preferences.time_zone} />
 <QueueAskSlip listings={toRegister} userId={data.userId} />
 
 <div class="feed-header">
-	<h1 class="feed-title">{m.feed_title()}</h1>
-	<div class="feed-actions">
-		{#if data.askAvailable}
-			<a class="button secondary" href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
-		{/if}
-		<a class="button secondary" href={resolve('/(app)/listings/new')}>{m.feed_add_listing()}</a>
-	</div>
+	<h1 class="feed-title">{title}</h1>
+	{#if filters.view === 'all'}
+		<div class="feed-actions">
+			{#if data.askAvailable}
+				<a class="button secondary" href={resolve('/(app)/listings/ask')}>{m.ask_link()}</a>
+			{/if}
+			<a class="button secondary" href={resolve('/(app)/listings/new')}>
+				{m.feed_add_listing()}
+			</a>
+		</div>
+	{/if}
 </div>
-
-<!-- Under the title: a plan lasts for weeks, unlike the slips above that ask for a step now. -->
-{#if data.moving}<MoveSlip slip={data.moving} brief />{/if}
 
 {#if data.failingSources.length > 0}
 	<p class="warning" role="status">
@@ -1316,32 +1301,44 @@
 	</p>
 {/if}
 
-<!-- One row of tabs: the three views, and the list or the map. -->
+<!-- What the list goes by, and the list or the map. -->
 <div class="feed-bar">
-	<div class="feed-views" role="group" aria-label={m.feed_views_label()} {@attach travellingMark}>
-		{#each views as { view, label } (view)}
-			<button type="button" aria-pressed={filters.view === view} onclick={() => showView(view)}>
-				{label()}
-				<span class="view-count">{viewCounts[view]}</span>
-			</button>
-		{/each}
-	</div>
-	<div
-		class="feed-views feed-layouts"
-		role="group"
-		aria-label={m.feed_layout_label()}
-		{@attach travellingMark}
-	>
-		{#each layouts as { layout, label } (layout)}
-			<button
-				type="button"
-				aria-pressed={filters.layout === layout}
-				onclick={() => showLayout(layout)}
-			>
-				{label()}
-			</button>
-		{/each}
-	</div>
+	{#if filters.view === 'all'}
+		<p class="feed-wishes">
+			<span class="visually-hidden">{m.feed_wishes_label()}:</span>
+			<span>{wishesText(data.preferences)}</span>
+			<a class="tap" href={resolve('/(app)/search')} aria-label={m.feed_wishes_change_label()}>
+				{m.feed_wishes_change()}
+			</a>
+		</p>
+	{:else}
+		<p class="feed-wishes way-back">
+			{#if filters.view === 'not_interested'}
+				<button type="button" class="link tap" onclick={showAll}>{m.listing_back()}</button>
+			{:else}
+				<a class="tap" href={resolve('/(app)/ongoing')}>{m.ongoing_back()}</a>
+			{/if}
+		</p>
+	{/if}
+	<!-- På gång has its list on its own page, which the way back leads to. -->
+	{#if filters.view !== 'saved'}
+		<div
+			class="feed-views feed-layouts"
+			role="group"
+			aria-label={m.feed_layout_label()}
+			{@attach travellingMark}
+		>
+			{#each layouts as { layout, label } (layout)}
+				<button
+					type="button"
+					aria-pressed={filters.layout === layout}
+					onclick={() => showLayout(layout)}
+				>
+					{label()}
+				</button>
+			{/each}
+		</div>
+	{/if}
 </div>
 
 <!-- One inline span, so a flex tag keeps the spaces around the figures. -->
@@ -1359,7 +1356,7 @@
 	</svg>
 {/snippet}
 
-{#if !viewEmpty}
+{#if !viewEmpty && filters.view !== 'saved'}
 	<!-- The search, and beside it the weights and filters (in a sheet). -->
 	<div class="search-line">
 		<div class="search-box" bind:this={searchBox} onfocusin={focusIn} onfocusout={focusOut}>
@@ -1794,6 +1791,13 @@
 			</p>
 		</section>
 	{/if}
+	{#if filters.view === 'all' && viewCounts.not_interested > 0}
+		<p class="sheet-section">
+			<button type="button" class="link tap" onclick={showHiddenHomes}>
+				{m.feed_hidden_link({ count: viewCounts.not_interested })}
+			</button>
+		</p>
+	{/if}
 	<!-- A tall sheet's own "Done" is out of a thumb's reach. -->
 	<div class="sheet-foot">
 		<button type="button" onclick={() => sheet?.close()}>{m.feed_sheet_done()}</button>
@@ -1845,11 +1849,7 @@
 				<input type="hidden" name="status" value="new" />
 				<button type="submit" class="link" data-undo>{m.feed_undo()}</button>
 			</form>
-			{#if filters.view !== 'saved'}
-				<button type="button" class="link" onclick={showSaved}>
-					{m.feed_saved_notice_show()}
-				</button>
-			{/if}
+			<a class="link" href={resolve('/(app)/ongoing')}>{m.feed_saved_notice_show()}</a>
 		{:else if notice.kind === 'status'}
 			{@const told = notice.told}
 			<span class="undo-text">{noticeText}</span>
@@ -1882,7 +1882,7 @@
 						change: () => setHidden(false),
 						onstart: () => {
 							notice = null;
-							status = m.feed_shown_notice({ name });
+							status = shownText(id, name);
 							void keepPlace(() => titleOf(id));
 						},
 						failed: () => m.feed_show_failed({ name }),
@@ -1956,7 +1956,7 @@
 			<!-- Not read out: with a screen reader on, a swipe is its own gesture. -->
 			<p
 				class="swipe-hint"
-				style:grid-column="1 / span {notice.kind === 'saved' && filters.view !== 'saved' ? 4 : 3}"
+				style:grid-column="1 / span {notice.kind === 'saved' ? 4 : 3}"
 				aria-hidden="true"
 			>
 				{m.feed_swipe_hint()}
@@ -1973,18 +1973,12 @@
 		view={filters.view}
 		{timeZone}
 		{now}
-		dateBy={query.sort === 'newest' && filters.view !== 'saved' ? 'found' : 'posted'}
+		dateBy={query.sort === 'newest' ? 'found' : 'posted'}
 		alertThreshold={data.preferences.alert_threshold}
-		matchOnlyNew={query.sort === 'score' || filters.view === 'saved'}
-		headingLevel={filters.view === 'saved' ? 'h3' : 'h2'}
+		matchOnlyNew={query.sort === 'score'}
 		breakdownOpen={breakdownFor === listing.id}
 		ontogglebreakdown={() => (breakdownFor = breakdownFor === listing.id ? null : listing.id)}
 		swing={notice?.kind === 'saved' && notice.id === listing.id}
-		compare={{
-			picked: pickedInView.includes(listing.id),
-			full: pickedInView.length >= PICK_MAX,
-			onchange: () => (picked = togglePicked(pickedInView, listing.id))
-		}}
 		onsaved={(bySwipe: boolean) =>
 			(notice = { kind: 'saved', id: listing.id, name, swipeHint: swipeHintDue(bySwipe) })}
 		onhidden={(bySwipe: boolean) => {
@@ -2019,6 +2013,7 @@
 				(visible.length === 0 ||
 					(!sortShown &&
 						hiddenCount === 0 &&
+						!(filters.view === 'saved' && endedCount > 0) &&
 						unstated.length === 0 &&
 						!filters.noPosition &&
 						visible.length === viewCounts[filters.view]))}
@@ -2050,60 +2045,64 @@
 				</label>
 			{/if}
 			{#if visible.length > 0}
-				{#if hiddenCount > 0}
-					<!-- The label says what a press does; the count above says what is shown. -->
-					<button
-						type="button"
-						class="link count-toggle"
-						onclick={() => (filters.showHidden = !filters.showHidden)}
-					>
-						{filters.showHidden ? m.feed_limits_hide() : m.feed_limits_show({ count: hiddenCount })}
-					</button>
-				{/if}
-				{#if filters.onlyNew && newCount > 0}
-					<button type="button" class="link count-toggle" onclick={markSeen}>
-						{m.feed_mark_seen()}
-					</button>
-				{/if}
-				{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
-				{#if unstated.length > 0}
-					<button
-						type="button"
-						class="link count-toggle"
-						onclick={() => (showUnstated = !showUnstated)}
-					>
-						{showUnstated
-							? m.feed_unstated_hide({ fields: unstatedFields })
-							: m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
-					</button>
-				{/if}
-				{#if filters.layout === 'list'}
-					<span class="shortcuts-hint">
+				<!-- One line of its own on a phone, so that it does not move when the chip comes. -->
+				<span class="count-line">
+					<!-- Read out when a toggle or filter changes what the list shows. -->
+					<span role="status">{countText}</span>
+					{#if filters.view === 'saved' && endedCount > 0}
+						<span>
+							{endedCount === 1
+								? m.ongoing_map_ended_one()
+								: m.ongoing_map_ended({ count: endedCount })}
+						</span>
+					{/if}
+					{#if hiddenCount > 0}
+						<!-- The label says what a press does; the count above says what is shown. -->
 						<button
 							type="button"
 							class="link count-toggle"
-							aria-expanded={keysShown}
-							onclick={() => (keysShown = !keysShown)}
+							onclick={() => (filters.showHidden = !filters.showHidden)}
 						>
-							{m.feed_shortcuts_title()}
+							{filters.showHidden
+								? m.feed_limits_hide()
+								: m.feed_limits_show({ count: hiddenCount })}
 						</button>
-						{#if keysShown}
-							{#if keysOn}{m.feed_shortcuts_hint()}{/if}
-							<button type="button" class="link count-toggle" onclick={toggleKeys}>
-								{keysOn ? m.feed_shortcuts_off() : m.feed_shortcuts_on()}
+					{/if}
+					{#if filters.onlyNew && newCount > 0}
+						<button type="button" class="link count-toggle" onclick={markSeen}>
+							{m.feed_mark_seen()}
+						</button>
+					{/if}
+					{#if filters.noPosition}<span>{m.feed_no_position_filter()}</span>{/if}
+					{#if unstated.length > 0}
+						<button
+							type="button"
+							class="link count-toggle"
+							onclick={() => (showUnstated = !showUnstated)}
+						>
+							{showUnstated
+								? m.feed_unstated_hide({ fields: unstatedFields })
+								: m.feed_unstated_toggle({ fields: unstatedFields, count: unstated.length })}
+						</button>
+					{/if}
+					{#if filters.layout === 'list'}
+						<span class="shortcuts-hint">
+							<button
+								type="button"
+								class="link count-toggle"
+								aria-expanded={keysShown}
+								onclick={() => (keysShown = !keysShown)}
+							>
+								{m.feed_shortcuts_title()}
 							</button>
-						{/if}
-					</span>
-				{/if}
-			{/if}
-			{#if visible.length > 0}
-				<!-- Read out when a toggle or filter changes what the list shows. -->
-				<span
-					class="count-text"
-					class:told-by-tab={!filtering && filters.view === 'all'}
-					role="status"
-				>
-					{countText}
+							{#if keysShown}
+								{#if keysOn}{m.feed_shortcuts_hint()}{/if}
+								<button type="button" class="link count-toggle" onclick={toggleKeys}>
+									{keysOn ? m.feed_shortcuts_off() : m.feed_shortcuts_on()}
+								</button>
+							{/if}
+						</span>
+					{/if}
 				</span>
 			{/if}
 			{#if sortShown && visible.length > 0}
@@ -2123,32 +2122,30 @@
 		</div>
 	{/if}
 
+	{#if ongoingMatches.length > 0}
+		<!-- The search covers what is under way too: a home is never said to be missing. -->
+		<p class="small also-ongoing" role="status">
+			{ongoingMatches.length === 1
+				? m.feed_in_ongoing_one()
+				: m.feed_in_ongoing({ count: ongoingMatches.length })}
+			{#each ongoingMatches.slice(0, 3) as listing (listing.id)}
+				<a class="tap" href={resolve('/(app)/listings/[id]', { id: listing.id })}>
+					{listingName(listing)}
+				</a>
+			{/each}
+			{#if ongoingMatches.length > 3}
+				<a class="tap" href={resolve('/(app)/ongoing')}>{m.ongoing_back()}</a>
+			{/if}
+		</p>
+	{/if}
+
 	{#if noEstimate > 0 && visible.length > 0}
 		<p class="muted small" role="status">{noEstimateText}</p>
 	{/if}
 
-	<!-- Above everything in Saved: a link that is out must be found to revoke it,
-	     also when nothing is saved, nothing matches or the map is shown. -->
-	{#if filters.view === 'saved'}
-		<div class="shortlists-link">
-			{#if filters.layout !== 'map' && visible.length > 0}
-				<p class="muted small">{m.shortlist_hint()}</p>
-			{/if}
-			<a href={resolve('/(app)/shortlists')}>{m.shortlist_title()}</a>
-		</div>
-	{/if}
-
 	{#if visible.length === 0}
 		<section class="card empty">
-			{#if filters.view === 'saved' && viewCounts.saved === 0}
-				<h2>{m.feed_saved_empty_title()}</h2>
-				<p>{m.feed_saved_empty()}</p>
-				<p>
-					<button type="button" class="secondary" onclick={showAll}>
-						{m.feed_show_all()}
-					</button>
-				</p>
-			{:else if filters.view === 'not_interested' && viewCounts.not_interested === 0}
+			{#if filters.view === 'not_interested' && viewCounts.not_interested === 0}
 				<p>{m.feed_not_interested_empty()}</p>
 				<p>
 					<button type="button" class="secondary" onclick={showAll}>
@@ -2156,7 +2153,7 @@
 					</button>
 				</p>
 			{:else}
-				<p>{emptyText}</p>
+				<p>{viewCounts.all === 0 && filters.view === 'all' ? m.feed_all_acted() : emptyText}</p>
 				{#if noEstimate > 0}<p>{noEstimateText}</p>{/if}
 				<!-- First what matches but is set aside, then what a filter less would bring. -->
 				{#if hiddenCount > 0 || unstatedOutside > 0 || unstated.length > 0}
@@ -2249,89 +2246,6 @@
 		{:catch}
 			<p class="warning" role="status">{m.map_failed()}</p>
 		{/await}
-	{:else if filters.view === 'saved'}
-		{#if savedGroups.length > 2 && visible.length > 6}
-			<!--
-				The way to a group without scrolling past the others. Only for a long
-				list: a short one shows its headings soon enough, and the row would
-				only repeat them.
-			-->
-			<div class="group-jumps" role="group" aria-label={m.feed_groups_label()}>
-				{#each savedGroups as { group, items } (group)}
-					<button type="button" class="chip" onclick={() => jumpTo(group)}>
-						{groupLabel[group]()}
-						<span class="view-count">{items.length}</span>
-					</button>
-				{/each}
-			</div>
-		{/if}
-		<div id="listings" class="saved-groups" class:busy={searching} aria-busy={searching}>
-			{#each savedGroups as { group, items } (group)}
-				{@const gone = group === 'closed' ? items.filter(longGone) : []}
-				<section
-					class="saved-group"
-					class:single={items.length === 1}
-					aria-labelledby="group-{group}"
-				>
-					<h2 class="group-title" id="group-{group}" tabindex="-1">
-						{groupLabel[group]()}
-						<span class="view-count">{items.length}</span>
-					</h2>
-					<!-- The listing page's code and data arrive while the tag is on screen, so
-					     a tap waits for nothing. -->
-					<ul class="listings" data-sveltekit-preload-code="viewport" {@attach homesAhead}>
-						{#each items.filter((item) => !gone.includes(item)) as item (item.listing.id)}
-							{@render coupon(item)}
-						{/each}
-					</ul>
-					{#if gone.length > 0}
-						<!-- Homes that ended and are long gone at the source do not pile up. -->
-						<details class="long-gone">
-							<summary>{m.feed_closed_removed({ count: gone.length })}</summary>
-							<ul class="listings">
-								{#each gone as item (item.listing.id)}
-									{@render coupon(item)}
-								{/each}
-							</ul>
-						</details>
-					{/if}
-				</section>
-			{/each}
-		</div>
-		<!-- After the list, so it sticks to the bottom of the screen and never covers the last card. -->
-		{#if pickedInView.length > 0}
-			<div class="compare-bar" id="compare-bar">
-				<span role="status">
-					{#if pickedInView.length >= PICK_MAX}
-						{m.compare_picked({ count: pickedInView.length })} · {m.compare_full({ max: PICK_MAX })}
-					{:else if pickedInView.length === 1}
-						{m.compare_one_picked()} · {m.compare_pick_more()}
-					{:else if pickedInView.length > COMPARE_MAX}
-						{m.compare_picked({ count: pickedInView.length })} · {m.compare_too_many({
-							max: COMPARE_MAX
-						})}
-					{:else}
-						{m.compare_picked({ count: pickedInView.length })}
-					{/if}
-				</span>
-				<button type="button" class="link" onclick={clearPicked}>
-					{m.compare_clear()}
-				</button>
-				<div class="compare-bar-actions">
-					<a
-						class="button secondary"
-						href="{resolve('/(app)/shortlists')}?ids={pickedInView.join(',')}"
-					>
-						{m.shortlist_share()}
-					</a>
-					{#if pickedInView.length >= 2 && pickedInView.length <= COMPARE_MAX}
-						<a class="button" href="{resolve('/(app)/compare')}?ids={pickedInView.join(',')}">
-							{m.compare_open()}
-						</a>
-					{/if}
-				</div>
-			</div>
-		{/if}
 	{:else}
 		<ul
 			class="listings"
@@ -2353,6 +2267,13 @@
 				></li>
 			{/if}
 		</ul>
+	{/if}
+	{#if filters.view === 'all' && viewCounts.not_interested > 0}
+		<p class="hidden-homes">
+			<button type="button" class="link tap" onclick={showHiddenHomes}>
+				{m.feed_hidden_link({ count: viewCounts.not_interested })}
+			</button>
+		</p>
 	{/if}
 	{#if !viewEmpty && visible.length > 0 && data.lastFetchedAt}
 		<p class="fetched">

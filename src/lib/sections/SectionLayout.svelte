@@ -24,13 +24,14 @@
 
 	/**
 	 * A page split into sections, with a section menu: one row on the phone that
-	 * stays under the top bar, stubs above the content on a wider screen, and a
+	 * stays under the top bar (or none there, `onPhone`), stubs above the content on a wider screen, and a
 	 * sticky column beside it on desktop.
 	 */
 	let {
 		sections,
 		label,
 		columns = 3,
+		onPhone = true,
 		children
 	}: {
 		sections: Section[];
@@ -38,6 +39,8 @@
 		label: string;
 		/** Stubs per row on a screen between a phone and a computer. */
 		columns?: number;
+		/** Off where a page of its own lists the sections on a phone, and its arrow leads back there. */
+		onPhone?: boolean;
 		children: Snippet;
 	} = $props();
 
@@ -136,7 +139,12 @@
 </script>
 
 <div class="sections" style:--columns={columns}>
-	<nav class="section-nav" aria-label={label} data-sveltekit-preload-code="eager">
+	<nav
+		class="section-nav"
+		class:wide-only={!onPhone}
+		aria-label={label}
+		data-sveltekit-preload-code="eager"
+	>
 		<ul {@attach row} {@attach travellingMark}>
 			{#each sections as section (section.route)}
 				<li>
@@ -179,7 +187,7 @@
 
 	/* Holds still while the section under it changes (page transitions). On the
 	   way to or from another tab it belongs to the page, and moves with it. */
-	:global(:root[data-same-tab]) .section-nav {
+	:global(:root[data-same-menu]) .section-nav {
 		view-transition-name: section-nav;
 	}
 
@@ -306,6 +314,14 @@
 			overflow-x: auto;
 			overscroll-behavior-x: contain;
 			scrollbar-width: none;
+		}
+
+		.section-nav.wide-only {
+			display: none;
+		}
+
+		.section-nav.wide-only + .section-content {
+			margin-top: 0;
 		}
 
 		/* Sections past the edge fade out, so the row shows that it scrolls. */
