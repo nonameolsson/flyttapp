@@ -4,11 +4,11 @@ import { getLocale } from '#lib/paraglide/runtime.js';
 import { compareSummaryAvailable, loadCompare, summarizeCompare } from '#lib/server/compare.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** Two or three listings side by side (spec 7.3), picked in the feed's saved view. */
+/** Two or three listings side by side (spec 7.3), picked on På gång. */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const ids = parseCompareIds(url.searchParams.get('ids'));
-	// Nothing to compare: back to the saved view, where listings are picked.
-	if (ids.length < 2) redirect(303, '/?view=saved');
+	// Nothing to compare: back to På gång, where listings are picked.
+	if (ids.length < 2) redirect(303, '/ongoing');
 
 	const [compared, summaryAvailable] = await Promise.all([
 		loadCompare(locals.supabase, locals.user!.id, ids),

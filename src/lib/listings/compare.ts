@@ -13,7 +13,7 @@ export function parseCompareIds(value: string | null): string[] {
 	return parseIds(value, COMPARE_MAX);
 }
 
-/** The homes picked in the saved view, to compare or to share as a list. */
+/** The homes picked on På gång, to compare or to share as a list. */
 export function parsePickedIds(value: string | null): string[] {
 	return parseIds(value, PICK_MAX);
 }

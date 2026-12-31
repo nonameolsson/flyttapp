@@ -17,7 +17,9 @@
 	import { moreToCome, pageMoves, pageShown, watchTaps } from '#lib/motion/at-rest.ts';
 	import { pageMove, tabWay, type MoveBy, type MovePage } from '#lib/motion/page-transition.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
-	import TabIcon, { type TabIconName } from '#lib/nav/TabIcon.svelte';
+	import { newOnArrival } from '#lib/listings/acted-on.svelte.ts';
+	import { homeTab } from '#lib/nav/home-tab.svelte.ts';
+	import TabIcon from '#lib/nav/TabIcon.svelte';
 	import {
 		historyIndex,
 		isStepUp,
@@ -32,6 +34,15 @@
 		type TabPlace,
 		type TabPlaces
 	} from '#lib/nav/tab-places.ts';
+	import {
+		homeTabFor,
+		isHomePage,
+		menuOf,
+		TAB_ROUTE,
+		tabOf as tabOfRoute,
+		TABS,
+		type Tab
+	} from '#lib/nav/tabs.ts';
 	import { hidesTabs, pageName, PHONE_SHELL, topBar } from '#lib/nav/top-bar.ts';
 	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -54,7 +65,7 @@
 		}
 	});
 
-	// Changelog entries the member has not seen, on any device, mark the Settings tab, until Nyheter is opened.
+	// Changelog entries the member has not seen, on any device, mark the Vi tab, until Nyheter is opened.
 	$effect(() => whatsNew.follow(data.changelogAnchors, data.profile.changelog_seen));
 
 	// Unread notifications, in the header and on the app's icon.
@@ -74,32 +85,50 @@
 		};
 	});
 
-	type Link = {
-		route: '/(app)' | '/(app)/search' | '/(app)/finances' | '/(app)/settings' | '/(app)/admin';
-		label: () => string;
-		icon: TabIconName;
+	const tabLabel: Record<Tab, () => string> = {
+		find: () => m.nav_find(),
+		ongoing: () => m.nav_ongoing(),
+		us: () => m.nav_us()
 	};
 
-	const links: Link[] = $derived([
-		{ route: '/(app)', label: () => m.nav_home(), icon: 'home' },
-		{ route: '/(app)/search', label: () => m.nav_search(), icon: 'search' },
-		{ route: '/(app)/finances', label: () => m.nav_finances(), icon: 'finances' },
-		{ route: '/(app)/settings', label: () => m.nav_settings(), icon: 'settings' },
-		// Only admins see the admin tab; the page itself checks again.
-		...(data.isAdmin
-			? [{ route: '/(app)/admin' as const, label: () => m.nav_admin(), icon: 'admin' as const }]
-			: [])
-	]);
+	type Place = { url: URL; route: { id: string | null } } | null | undefined;
+	/** Enough of a page's address to say which tab it is in. */
+	type Address = {
+		url: { searchParams: Pick<URLSearchParams, 'get'> };
+		route: { id: string | null };
+	};
 
+	/** The tab of an open home that no page of the app opened. */
+	const statusTab = () =>
+		homeTabFor((page.data as { status?: { status?: string } | null }).status?.status);
+	const tabOf = (at: Address | null | undefined): Tab | null =>
+		tabOfRoute(at?.route.id, {
+			view: at?.url.searchParams.get('view'),
+			homeTab: homeTab.now ?? statusTab()
+		});
+
+	/** The feed changes its address without a navigation: `page.url` is then the old one. */
+	const shownUrl = $derived(page.shallow?.url ?? page.url);
+	const openTabNow = $derived(tabOf({ url: shownUrl, route: page.route }));
 	// The tab the user is heading to. It lights up the moment it is tapped, so
 	// the tap is answered before the next page's data arrives.
-	const shownRoute = $derived(navigating.to?.route.id ?? page.route.id);
+	const shownTab = $derived.by(() => {
+		const next = navigating.to;
+		if (!next) return openTabNow;
+		// A home on its way opens in the tab that is open.
+		return isHomePage(next.route.id) ? openTabNow : tabOf(next);
+	});
 
 	// A phone's top bar: the page's title and the way back (src/lib/nav/top-bar.ts).
 	const bar = $derived(
 		page.error
 			? null
-			: topBar(page.route.id, { ...page.data, box: page.url.searchParams.has('box') })
+			: topBar(page.route.id, {
+					...page.data,
+					box: page.url.searchParams.has('box'),
+					view: shownUrl.searchParams.get('view'),
+					tab: openTabNow
+				})
 	);
 	/** The page's own heading has scrolled up under the bar, which then says it. */
 	let headingPassed = $state(false);
@@ -130,14 +159,14 @@
 	let opener = $state.raw<(Opener & { openPath: string }) | null>(null);
 	const openedBy = $derived(opener?.openPath === page.url.pathname ? opener : null);
 	const back = $derived.by(() => {
-		if (openedBy && !bar?.back?.within && (bar?.back || openedBy.across)) {
+		if (openedBy && bar?.back && !bar.back.within) {
 			const { path, name } = openedBy;
 			return { href: path, name, label: m.nav_back_to({ name }) };
 		}
 		return bar?.back ? { ...bar.back, name: bar.back.label } : null;
 	});
-	/** The bar says where the arrow leads. A tab's own page is named by its section menu. */
-	const namesParent = $derived(bar?.ownHeading ? !headingPassed : !bar?.back && !!openedBy?.across);
+	/** The bar says where the arrow leads, while the page's own heading says what it is. */
+	const namesParent = $derived(!!bar?.ownHeading && !headingPassed);
 
 	// On a phone each tab opens where the member left it (src/lib/nav/tab-places.ts).
 	const phone = new MediaQuery(PHONE_SHELL, false);
@@ -145,7 +174,13 @@
 	onMount(() => (places = readTabPlaces()));
 
 	/** The page being left, for the arrow of the next one and for its own tab. */
-	let left: { path: string; name: string | null; y: number; opener: Opener | null } | null = null;
+	let left: {
+		path: string;
+		name: string | null;
+		y: number;
+		opener: Opener | null;
+		tab: Tab | null;
+	} | null = null;
 	/** How far down to open the next page, and where its arrow leads, when it was open before. */
 	let returning: { path: string; y: number; opener: Opener | null } | null = null;
 	let lastIndex: number | null = null;
@@ -155,7 +190,7 @@
 	 */
 	let tapped: { type: 'tab' | 'arrow'; path: string } | null = null;
 	/** What set off the navigation that is about to show its page. */
-	let movedBy: MoveBy = { type: 'link', across: false };
+	let movedBy: MoveBy = { type: 'link' };
 
 	const pathOf = (href: string) => new URL(href, location.href).pathname;
 
@@ -183,13 +218,13 @@
 	}
 
 	/** A tab opens where it was left; the open tab goes to its start, and from there to the top. */
-	function openTab(event: MouseEvent, link: Link['route']) {
+	function openTab(event: MouseEvent, tab: Tab) {
 		if (!plainTap(event)) return;
-		tapped = { type: 'tab', path: pathOf(tabHref(link)) };
+		tapped = { type: 'tab', path: pathOf(tabHref(tab)) };
 		if (!phone.current) return;
-		const start = resolve(link);
+		const start = resolve(TAB_ROUTE[tab]);
 		// While another page is on its way, the open tab leads back here instead.
-		if (isIn(page.route.id, link)) {
+		if (openTabNow === tab) {
 			if (navigating.to || moreToCome() || location.pathname + location.search !== start) return;
 			event.preventDefault();
 			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -201,36 +236,42 @@
 		}
 	}
 
-	function tabHref(link: Link['route']): string {
-		const start = resolve(link);
+	function tabHref(tab: Tab): string {
+		const start = resolve(TAB_ROUTE[tab]);
 		const place: TabPlace | undefined = phone.current ? places[start] : undefined;
-		return place && !isIn(page.route.id, link) ? place.path : start;
+		return place && openTabNow !== tab ? place.path : start;
 	}
 
-	beforeNavigate(({ willUnload }) => {
+	beforeNavigate(({ willUnload, to }) => {
 		if (willUnload) return;
-		// The feed changes its address without a navigation: `page.url` is then the old one.
-		const { pathname, search, searchParams } = page.shallow?.url ?? page.url;
+		// Before the home shows, so that no other tab is lit on the way in.
+		if (isHomePage(to?.route.id) && !isHomePage(page.route.id)) homeTab.now = openTabNow;
+		const { pathname, search, searchParams } = shownUrl;
 		left = page.error
 			? null
 			: {
 					path: pathname + search,
 					name: pageName(page.route.id, page.data, searchParams),
 					y: scrollY,
-					opener: opener?.openPath === pathname ? opener : null
+					opener: opener?.openPath === pathname ? opener : null,
+					tab: openTabNow
 				};
 	});
 
 	/** What the arrow of a page that was just opened leads to. */
-	function openerOf(to: { url: URL; route: { id: string | null } }, type: string): Opener | null {
+	function openerOf(
+		to: { url: URL; route: { id: string | null } },
+		type: string,
+		leftRoute: string | null | undefined
+	): Opener | null {
 		if (type !== 'link' || movedBy.type !== 'link' || !left?.name) return null;
-		const { path, name, y, opener: behind } = left;
-		if (movedBy.across) return { path, name, y, steps: 1, across: true };
-		if (topBar(to.route.id, {})?.back) {
-			return isStepUp(path, to.url.pathname) ? null : { path, name, y, steps: 1 };
-		}
-		// On to another section: the arrow still leads out of the tab.
-		return behind?.across ? { ...behind, steps: behind.steps && behind.steps + 1 } : null;
+		const { path, name, y, opener: behind, tab } = left;
+		const menu = menuOf(to.route.id, phone.current);
+		// On to another entry of the section menu: the arrow still leads out of it.
+		if (menu && menu === menuOf(leftRoute, phone.current))
+			return behind && { ...behind, steps: behind.steps && behind.steps + 1 };
+		if (!topBar(to.route.id, {})?.back || isStepUp(path, to.url.pathname)) return null;
+		return { path, name, y, steps: 1, tab };
 	}
 
 	/** Keeps where the new page was opened from, and the place in the tab that was left. */
@@ -241,8 +282,10 @@
 	) {
 		const index = historyIndex();
 		if (type === 'enter') {
-			rememberLoaded((path) =>
-				pageName(`/(app)${path === '/' ? '' : path}`, {}, new URLSearchParams())
+			const routeOf = (path: string) => `/(app)${path === '/' ? '' : path}`;
+			rememberLoaded(
+				(path) => pageName(routeOf(path), {}, new URLSearchParams()),
+				(path) => tabOfRoute(routeOf(path))
 			);
 		} else if (returning?.path === to.url.pathname) {
 			rememberOpened(returning.opener);
@@ -252,39 +295,43 @@
 			index !== lastIndex &&
 			from?.url.pathname !== to.url.pathname
 		) {
-			rememberOpened(openerOf(to, type));
+			rememberOpened(openerOf(to, type, from?.route.id));
 		}
 		returning = null;
 		lastIndex = index;
 
 		const now = openedFrom();
 		opener = now && { ...now, openPath: to.url.pathname };
+		// Hitta starts over once the member has been anywhere but in it or in a home.
+		if (to.route.id !== TAB_ROUTE.find && !isHomePage(to.route.id)) newOnArrival.clear();
+		if (!isHomePage(to.route.id)) homeTab.now = null;
+		// Between a home and its own pages the tab stays.
+		else if (now?.tab) homeTab.now = now.tab;
+		else if (!isHomePage(from?.route.id)) homeTab.now = statusTab();
 
-		const tab = links.find((link) => isIn(from?.route.id, link.route));
 		// Not a page opened from another tab: it was on top of that one, and is not where this tab was.
-		if (tab && left && !left.opener?.across && !isIn(to.route.id, tab.route)) {
+		const tab = left?.tab;
+		if (left && tab && (left.opener?.tab ?? tab) === tab && tabOf(to) !== tab) {
 			const { path, y, opener: behind } = left;
-			places = rememberTabPlace(places, resolve(tab.route), { path, y, opener: behind });
+			places = rememberTabPlace(places, resolve(TAB_ROUTE[tab]), { path, y, opener: behind });
 		}
 	}
-
-	type Place = { url: URL; route: { id: string | null } } | null;
-	const tabOf = (at: Place) => links.find((link) => isIn(at?.route.id, link.route))?.route ?? null;
 
 	/** A page as the transitions see it: which page it lies under, and which it was opened from. */
 	const movePage = (at: Place): MovePage | null => {
 		if (!at) return null;
-		const parent = topBar(at.route.id, {})?.back;
+		const parent = topBar(at.route.id, { tab: tabOf(at) })?.back;
 		return {
 			routeId: at.route.id,
 			path: at.url.pathname,
 			parent: parent ? pathOf(parent.href) : null,
-			opener: opener?.openPath === at.url.pathname ? pathOf(opener.path) : null
+			opener: opener?.openPath === at.url.pathname ? pathOf(opener.path) : null,
+			menu: menuOf(at.route.id, phone.current)
 		};
 	};
 
 	function whatMoved(navigation: Parameters<Parameters<typeof onNavigate>[0]>[0]): MoveBy {
-		const { from, to, type } = navigation;
+		const { to, type } = navigation;
 		if (tapped && tapped.path === to?.url.pathname) return { type: tapped.type };
 		if (type === 'popstate') {
 			const back = navigation.delta < 0;
@@ -292,25 +339,9 @@
 			const entry = back ? openedBy : openedFrom();
 			// A page that its tab opened again has the tab before it behind it.
 			if (back && entry?.steps === 0) return { type: 'tab' };
-			return {
-				type: 'history',
-				steps: navigation.delta,
-				across: !!entry?.across && entry.steps === 1
-			};
+			return { type: 'history', steps: navigation.delta };
 		}
-		// A link to a page of another tab opens it on top of this one, on a phone.
-		// Not to the list of homes: that is the start of everything.
-		const target = movePage(to);
-		const across =
-			phone.current &&
-			type === 'link' &&
-			!!left?.name &&
-			!!topBar(to?.route.id ?? null, {}) &&
-			target?.parent === null &&
-			to?.route.id !== '/(app)' &&
-			tabOf(from) !== tabOf(to) &&
-			movePage(from)?.opener !== target.path;
-		return { type: 'link', across };
+		return { type: 'link' };
 	}
 	// A tapped push moves here without loading the app anew, so what is being
 	// written stays (spec 7.4). The reload fetches what the push was about.
@@ -383,8 +414,12 @@
 		};
 
 		root.dataset.pageMove = move;
-		// Within a tab its section menu holds still; otherwise it belongs to the page.
-		root.toggleAttribute('data-same-tab', tabOf(navigation.from) === tabOf(navigation.to));
+		// Within a section menu it holds still; otherwise it belongs to the page.
+		const menu = menuOf(navigation.from?.route.id, phone.current);
+		root.toggleAttribute(
+			'data-same-menu',
+			menu !== null && menu === menuOf(navigation.to?.route.id, phone.current)
+		);
 		// On a phone, pages beside each other pass sideways: a tab's, or a section's within it.
 		const way = move === 'switch' ? (wayIn('.tab-bar') ?? wayIn('.section-nav')) : null;
 		if (way) root.dataset.tabWay = way;
@@ -405,7 +440,7 @@
 			const cleanUp = () => {
 				if (ended) return;
 				delete root.dataset.pageMove;
-				root.removeAttribute('data-same-tab');
+				root.removeAttribute('data-same-menu');
 				delete root.dataset.tabWay;
 				for (const element of named) element.style.viewTransitionName = '';
 				ended = true;
@@ -443,7 +478,7 @@
 		observer.observe(nav);
 
 		$effect(() => {
-			void shownRoute;
+			void shownTab;
 			const tab = nav.querySelector<HTMLElement>('[data-active]');
 			if (!tab) return;
 			const row = nav.getBoundingClientRect();
@@ -457,20 +492,6 @@
 			nav.removeEventListener('scroll', update);
 			observer.disconnect();
 		};
-	}
-
-	function isIn(route: string | null | undefined, link: Link['route']): boolean {
-		// A listing and the compare page belong to the feed's tab, so the header
-		// holds still on the way in.
-		if (link === '/(app)') {
-			return (
-				route === link ||
-				route === '/(app)/compare' ||
-				route === '/(app)/shortlists' ||
-				!!route?.startsWith('/(app)/listings/')
-			);
-		}
-		return route === link || !!route?.startsWith(`${link}/`);
 	}
 </script>
 
@@ -486,19 +507,22 @@
 
 <!-- Load every tab's code up front: there are few, and it keeps taps quick. -->
 {#snippet tabs()}
-	{#each links as link (link.route)}
+	{#each TABS as tab (tab)}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in tabHref() -->
 		<a
-			href={tabHref(link.route)}
-			aria-current={isIn(page.route.id, link.route) ? 'page' : undefined}
-			data-active={isIn(shownRoute, link.route) || undefined}
-			onclick={(event) => openTab(event, link.route)}
+			href={tabHref(tab)}
+			aria-current={openTabNow === tab ? 'page' : undefined}
+			data-active={shownTab === tab || undefined}
+			onclick={(event) => openTab(event, tab)}
 		>
-			<TabIcon name={link.icon} />
-			{link.label()}
-			{#if link.route === '/(app)/settings' && whatsNew.count > 0}
+			<TabIcon name={tab} />
+			{tabLabel[tab]()}
+			{#if tab === 'us' && whatsNew.count > 0}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">{unseenLabel(whatsNew.count)}</span>
+			{:else if tab === 'ongoing' && data.dueToday > 0}
+				<span class="tab-new" aria-hidden="true"></span>
+				<span class="visually-hidden">{m.ongoing_due_today({ count: data.dueToday })}</span>
 			{/if}
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -520,7 +544,7 @@
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{:else if bar}
-			<!-- Only a mark: the Bostäder tab leads home. Its window still lights up. -->
+			<!-- Only a mark: the Hitta tab leads home. Its window still lights up. -->
 			<span class="bar-mark"><HouseKey lit={glow.lit} /></span>
 		{/if}
 		<a href={resolve('/(app)')} class="brand" class:gives-way={bar}>
@@ -531,7 +555,7 @@
 			<span class="bar-title" aria-hidden="true">{bar.title}</span>
 		{/if}
 		<div class="bar-end">
-			{#if page.route.id === '/(app)' && !page.error}
+			{#if page.route.id === '/(app)' && openTabNow === 'find' && !page.error}
 				<!-- On a phone, where the feed's own buttons are gone. -->
 				{#if page.data.askAvailable}
 					<a class="bar-action" href={resolve('/(app)/listings/ask')} aria-label={m.ask_link()}>

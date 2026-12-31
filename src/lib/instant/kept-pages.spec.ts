@@ -243,7 +243,19 @@ describe('the pages kept', () => {
 		for (const path of ['/', '/search', '/settings/account'])
 			expect(nextPages(path).filter((next) => next.startsWith('/admin'))).toEqual([]);
 		expect(nextPages('/admin/fetch').slice(0, 2)).toEqual(['/admin', '/admin/alerts']);
-		expect(nextPages('/admin/fetch').slice(-4)).toEqual(['/', '/search', '/finances', '/settings']);
+		expect(nextPages('/admin/fetch').slice(-3)).toEqual(['/', '/ongoing', '/us']);
+	});
+
+	it('fetches what each tab leads on to ahead', () => {
+		expect(nextPages('/')).toEqual(['/ongoing', '/us', '/search']);
+		expect(nextPages('/us')).toContain('/finances/summary');
+		expect(nextPages('/search')).toEqual([
+			'/',
+			'/ongoing',
+			'/us',
+			'/search/areas',
+			'/search/landlords'
+		]);
 	});
 
 	// SvelteKit asks for a page's data by its place under the layouts. A layout
@@ -253,7 +265,7 @@ describe('the pages kept', () => {
 			'/',
 			'/compare',
 			'/listings/[id]',
-			...['/search', '/finances', '/settings'].flatMap((tab) => [tab, ...nextPages(tab).slice(3)]),
+			...['/', '/search', '/us'].flatMap(nextPages),
 			'/admin',
 			'/admin/log',
 			...nextPages('/admin').filter((path) => path.startsWith('/admin/'))

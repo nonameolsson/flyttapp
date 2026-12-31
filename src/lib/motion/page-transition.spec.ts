@@ -1,38 +1,45 @@
 import { describe, expect, it } from 'vitest';
 import { pageMove, tabWay, type MoveBy, type MovePage } from './page-transition.ts';
 
-const page = (routeId: string, path: string, parent: string | null = null): MovePage => ({
-	routeId,
-	path,
-	parent
-});
+const page = (
+	routeId: string,
+	path: string,
+	parent: string | null = null,
+	menu: string | null = null
+): MovePage => ({ routeId, path, parent, menu });
 
 const feed = page('/(app)', '/');
+const ongoing = page('/(app)/ongoing', '/ongoing');
+const us = page('/(app)/us', '/us');
 const home = page('/(app)/listings/[id]', '/listings/a', '/');
 const plan = page('/(app)/listings/[id]/move', '/listings/a/move', '/listings/a');
 const ask = page('/(app)/listings/ask', '/listings/ask', '/');
 const bell = page('/(app)/notifications', '/notifications', '/');
-const wishes = page('/(app)/search', '/search');
-const places = page('/(app)/search/places', '/search/places');
-const areas = page('/(app)/search/areas', '/search/areas');
+const wishes = page('/(app)/search', '/search', '/', 'search');
+const areas = page('/(app)/search/areas', '/search/areas', '/', 'search');
 const area = page('/(app)/search/areas/[id]', '/search/areas/b', '/search/areas');
-const costs = page('/(app)/finances/summary', '/finances/summary');
-const alerts = page('/(app)/settings', '/settings');
+const costs = page('/(app)/finances/summary', '/finances/summary', '/us', 'us');
+const alerts = page('/(app)/settings', '/settings', '/us', 'us');
 
-const admin = page('/(app)/admin', '/admin');
-const fetching = page('/(app)/admin/fetch', '/admin/fetch');
+const admin = page('/(app)/admin', '/admin', '/us', 'admin');
+const fetching = page('/(app)/admin/fetch', '/admin/fetch', '/us', 'admin');
 const log = page('/(app)/admin/log', '/admin/log', '/admin');
 
-const link: MoveBy = { type: 'link', across: false };
-const across: MoveBy = { type: 'link', across: true };
+const link: MoveBy = { type: 'link' };
 const tab: MoveBy = { type: 'tab' };
 const arrow: MoveBy = { type: 'arrow' };
-const history = (steps: number, across = false): MoveBy => ({ type: 'history', steps, across });
+const history = (steps: number): MoveBy => ({ type: 'history', steps });
+
+/** A page under Vi on a phone, which has no section menu there. */
+const onPhone = (at: MovePage): MovePage => ({ ...at, menu: null });
 
 describe('pageMove', () => {
 	it('slides forward when a page is opened from another one', () => {
 		expect(pageMove(feed, home, link)).toBe('forward');
+		expect(pageMove(ongoing, home, link)).toBe('forward');
 		expect(pageMove(feed, ask, link)).toBe('forward');
+		expect(pageMove(feed, wishes, link)).toBe('forward');
+		expect(pageMove(us, onPhone(alerts), link)).toBe('forward');
 		expect(pageMove(home, plan, link)).toBe('forward');
 		expect(pageMove(areas, area, link)).toBe('forward');
 		expect(pageMove(wishes, bell, link)).toBe('forward');
@@ -40,12 +47,12 @@ describe('pageMove', () => {
 	});
 
 	it('slides forward to a page of another tab opened by a link, and back out of it', () => {
-		expect(pageMove(home, costs, across)).toBe('forward');
-		expect(pageMove(bell, alerts, across)).toBe('forward');
+		expect(pageMove(home, costs, link)).toBe('forward');
+		expect(pageMove(bell, alerts, link)).toBe('forward');
 		expect(pageMove(costs, home, arrow)).toBe('back');
-		expect(pageMove(costs, home, history(-1, true))).toBe('back');
-		expect(pageMove(alerts, bell, history(-1, true))).toBe('back');
-		expect(pageMove(home, costs, history(1, true))).toBe('forward');
+		expect(pageMove(costs, home, history(-1))).toBe('back');
+		expect(pageMove(alerts, bell, history(-1))).toBe('back');
+		expect(pageMove(home, costs, history(1))).toBe('forward');
 		expect(pageMove({ ...costs, opener: '/listings/a' }, home, link)).toBe('back');
 	});
 
@@ -68,7 +75,7 @@ describe('pageMove', () => {
 		expect(pageMove(admin, log, link)).toBe('forward');
 		expect(pageMove(log, admin, history(-1))).toBe('back');
 		expect(pageMove(feed, admin, tab)).toBe('switch');
-		expect(pageMove(fetching, alerts, link)).toBe('switch');
+		expect(pageMove(fetching, us, tab)).toBe('back');
 	});
 
 	it('undoes the move that opened the page on a step back in the history', () => {
@@ -80,19 +87,20 @@ describe('pageMove', () => {
 	});
 
 	it('crossfades between tabs, also when a tab opens on a page deeper in', () => {
-		expect(pageMove(feed, wishes, tab)).toBe('switch');
-		expect(pageMove(home, wishes, tab)).toBe('switch');
-		expect(pageMove(wishes, home, tab)).toBe('switch');
+		expect(pageMove(feed, us, tab)).toBe('switch');
+		expect(pageMove(home, us, tab)).toBe('switch');
+		expect(pageMove(us, home, tab)).toBe('switch');
 	});
 
 	it('slides back when the open tab leads to the page under this one', () => {
 		expect(pageMove(home, feed, tab)).toBe('back');
-		expect(pageMove(area, wishes, tab)).toBe('switch');
+		expect(pageMove({ ...home, opener: '/ongoing' }, ongoing, tab)).toBe('back');
+		expect(pageMove(area, feed, tab)).toBe('switch');
 	});
 
-	it('crossfades between sections, also from a page opened in one of them', () => {
+	it('crossfades between the entries of a section menu', () => {
 		expect(pageMove(wishes, areas, link)).toBe('switch');
-		expect(pageMove(area, places, link)).toBe('switch');
+		expect(pageMove(costs, alerts, link)).toBe('switch');
 	});
 
 	it('stays still for filters on the same page and without a previous page', () => {

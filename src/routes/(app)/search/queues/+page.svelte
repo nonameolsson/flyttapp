@@ -93,7 +93,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.queues_title()} · {m.search_title()} · {m.app_name()}</title>
+	<title>{m.queues_title()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 <h1>{m.queues_title()}</h1>

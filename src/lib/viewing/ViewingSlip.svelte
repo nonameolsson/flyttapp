@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The feed's slip around a viewing (issue #193, spec 7.15): from an hour
+	// The slip on Hitta and På gång around a viewing (issue #193, spec 7.15): from an hour
 	// before to three hours after, a button to the checklist. With the member's
 	// yes the list also opens by itself on arrival: the position is compared
 	// here in the browser and never sent or stored.
@@ -86,6 +86,9 @@
 		}
 	}
 
+	/** Only from the two lists: never out of a page the member is reading or writing on. */
+	const onTab = (routeId: string | null) => routeId === '/(app)' || routeId === '/(app)/ongoing';
+
 	/** Once per viewing: the way back to the feed must not bounce. */
 	function firstArrival(viewing: UpcomingViewing): boolean {
 		const mark = `${viewing.id} ${viewing.viewingAt}`;
@@ -110,7 +113,7 @@
 					accuracy: coords.accuracy
 				};
 				const home = withPosition.find((viewing) => hasArrived(here, viewing));
-				if (home && page.route.id === '/(app)' && firstArrival(home))
+				if (home && onTab(page.route.id) && firstArrival(home))
 					void goto(resolve('/(app)/listings/[id]/viewing', { id: home.id }));
 			},
 			(problem) => {

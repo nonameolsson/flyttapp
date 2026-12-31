@@ -353,7 +353,7 @@ export function reminderPayloads(
 				title: m.reminder_summary_title({ count: reminders.length }, locale),
 				body: m.reminder_summary_body({}, locale),
 				// The saved homes, which is where the text sends the member.
-				url: '/?view=saved',
+				url: '/ongoing',
 				tag: 'reminders',
 				kind: 'reminder_summary',
 				listingId: null

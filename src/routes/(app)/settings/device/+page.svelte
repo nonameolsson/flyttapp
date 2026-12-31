@@ -8,7 +8,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.device_title()} · {m.settings_title()} · {m.app_name()}</title>
+	<title>{m.device_title()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 <h1>{m.device_title()}</h1>

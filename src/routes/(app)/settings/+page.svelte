@@ -173,7 +173,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.settings_nav_alerts()} · {m.settings_title()} · {m.app_name()}</title>
+	<title>{m.settings_nav_alerts()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 {#snippet field(

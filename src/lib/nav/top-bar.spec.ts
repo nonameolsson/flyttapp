@@ -35,16 +35,33 @@ describe('topBar', () => {
 		expect(back(false)).toBe('/listings/a/move');
 	});
 
-	it('has no way back on a tab or a section: the menus lead there', () => {
-		expect(topBar('/(app)', {})?.back).toBeUndefined();
-		expect(topBar('/(app)/search/areas', {})?.back).toBeUndefined();
+	it('leads a home back to På gång when it belongs there', () => {
+		expect(topBar('/(app)/listings/[id]', { listing, tab: 'ongoing' })?.back?.href).toBe(
+			'/ongoing'
+		);
 	});
 
-	it('gives a section its tab as the title: the section menu says the rest', () => {
-		expect(topBar('/(app)/settings', {})?.title).toBe(topBar('/(app)/settings/account', {})?.title);
+	it('has no way back on a tab, and leads every page under one back to it', () => {
+		for (const tab of ['/(app)', '/(app)/ongoing', '/(app)/us'])
+			expect(topBar(tab, {})?.back, tab).toBeUndefined();
+		expect(topBar('/(app)/search/areas', {})?.back?.href).toBe('/');
+		expect(topBar('/(app)/search/places', {})?.back?.href).toBe('/us');
+		expect(topBar('/(app)/settings/account', {})?.back?.href).toBe('/us');
+	});
+
+	it('knows which of the views of Hitta is open', () => {
+		expect(topBar('/(app)', { view: 'saved' })?.back?.href).toBe('/ongoing');
+		expect(topBar('/(app)', { view: 'not-interested' })).toMatchObject({
+			title: 'Dolda bostäder',
+			back: { href: '/', within: true }
+		});
+	});
+
+	it('names each page under Vi, which has no section menu on a phone', () => {
 		expect(topBar('/(app)/settings', {})?.title).not.toBe(
-			topBar('/(app)/notifications', {})?.title
+			topBar('/(app)/settings/account', {})?.title
 		);
+		expect(topBar('/(app)/search', {})?.title).toBe(topBar('/(app)/search/areas', {})?.title);
 	});
 
 	it('knows nothing of other pages', () => {
@@ -58,8 +75,8 @@ describe('pageName', () => {
 		pageName(route, { listing }, new URLSearchParams(query));
 
 	it('names what an arrow leads back to', () => {
-		expect(name('/(app)')).toBe('Alla bostäder');
-		expect(name('/(app)', 'view=saved')).toBe('Sparade');
+		expect(name('/(app)')).toBe('Hitta');
+		expect(name('/(app)', 'view=saved')).toBe('På gång');
 		expect(name('/(app)/listings/[id]')).toBe('Exempelgatan 12');
 		expect(name('/(app)/search/areas')).toBe('Sökområden');
 	});
@@ -72,7 +89,8 @@ describe('pageName', () => {
 
 describe('compareBackHref', () => {
 	it('keeps the compared listings picked', () => {
-		expect(compareBackHref([{ id: 'a' }, { id: 'b' }])).toBe('/?view=saved&compare=a,b');
+		expect(compareBackHref([{ id: 'a' }, { id: 'b' }])).toBe('/ongoing?compare=a,b');
+		expect(compareBackHref([])).toBe('/ongoing');
 	});
 });
 

@@ -62,7 +62,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.changelog_title()} · {m.settings_title()} · {m.app_name()}</title>
+	<title>{m.changelog_title()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 <!-- Entries are in Swedish whatever the app's language (spec 7.16). -->

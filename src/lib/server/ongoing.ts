@@ -1,0 +1,129 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { lettingOf } from '#lib/letting.ts';
+import { sortOngoing, type OngoingHome } from '#lib/listings/ongoing.ts';
+import { currentStatus } from '#lib/listings/status.ts';
+import type { Database } from '#lib/supabase/database.types.ts';
+
+type Client = SupabaseClient<Database>;
+
+/** Far more homes than a household follows. */
+const LIMIT = 300;
+
+/**
+ * The homes the household has acted on, for På gång (spec 7.3), also those
+ * whose ad is gone: an offer usually comes after it is taken down. Null when
+ * they could not be read.
+ */
+export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | null> {
+	const { data, error } = await supabase
+		.from('listing')
+		.select(
+			`id, title, address, type, rent_sek, rooms, closes_at, contract_type, removed_at,
+			listing_source (source),
+			listing_image (url, position),
+			listing_status!inner (status, viewing_at, answer_by, changed_at),
+			listing_hidden (hidden_at)`
+		)
+		.is('removed_by_admin_at', null)
+		.limit(LIMIT);
+	if (error) {
+		console.error('Loading the homes under way failed', error.code, error.message);
+		return null;
+	}
+	const rows = data.flatMap((row) => {
+		const status = currentStatus(row.listing_status);
+		return !status || status.status === 'new' || row.listing_hidden ? [] : [{ row, status }];
+	});
+
+	const rated = new Set<string>();
+	const overall = new Map<string, number[]>();
+	if (rows.length > 0) {
+		const { data: ratings, error: ratingsError } = await supabase.rpc('listing_ratings', {
+			p_listings: rows.map(({ row }) => row.id)
+		});
+		// Without them the page asks for a rating that may be given already.
+		if (ratingsError) console.error('Loading ratings failed', ratingsError.message);
+		for (const rating of ratings ?? []) {
+			if (rating.own) rated.add(rating.listing_id);
+			if (rating.overall !== null)
+				overall.set(rating.listing_id, [...(overall.get(rating.listing_id) ?? []), rating.overall]);
+		}
+	}
+
+	return rows.map(({ row, status }) => {
+		const given = overall.get(row.id) ?? [];
+		return {
+			id: row.id,
+			title: row.title,
+			address: row.address,
+			type: row.type,
+			rent_sek: row.rent_sek,
+			rooms: row.rooms,
+			closes_at: row.closes_at,
+			image: [...row.listing_image].sort((a, b) => a.position - b.position)[0]?.url ?? null,
+			byQueue:
+				lettingOf(
+					row.contract_type,
+					row.listing_source.map(({ source }) => source)
+				) === 'queue',
+			adGone: row.removed_at !== null,
+			status: status.status,
+			changedAt: status.changed_at,
+			viewingAt: status.viewing_at,
+			answerBy: status.answer_by,
+			notInterested: false,
+			rated: rated.has(row.id),
+			mean: given.length === 2 ? (given[0] + given[1]) / 2 : null
+		};
+	});
+}
+
+/**
+ * How many homes have something to do today, for the mark on the tab and for
+ * opening on På gång. A nicety: 0 when it could not be read.
+ */
+export async function countDueToday(
+	supabase: Client,
+	userId: string,
+	now = new Date()
+): Promise<number> {
+	const [homes, preferences] = await Promise.all([
+		supabase
+			.from('listing')
+			.select(
+				`id, title, address, type, closes_at,
+				listing_status!inner (status, viewing_at, answer_by, changed_at),
+				listing_hidden (hidden_at)`
+			)
+			.is('removed_by_admin_at', null)
+			.limit(LIMIT),
+		supabase.from('user_preferences').select('time_zone').eq('user_id', userId).maybeSingle()
+	]);
+	if (homes.error) {
+		console.error('Counting what is due today failed', homes.error.message);
+		return 0;
+	}
+	const open = homes.data.flatMap(({ listing_status, listing_hidden, ...home }): OngoingHome[] => {
+		const status = currentStatus(listing_status);
+		if (!status || listing_hidden) return [];
+		return [
+			{
+				...home,
+				rent_sek: null,
+				rooms: null,
+				image: null,
+				byQueue: false,
+				adGone: false,
+				status: status.status,
+				changedAt: status.changed_at,
+				viewingAt: status.viewing_at,
+				answerBy: status.answer_by,
+				notInterested: false,
+				rated: false,
+				mean: null
+			}
+		];
+	});
+	const timeZone = preferences.data?.time_zone ?? 'Europe/Stockholm';
+	return sortOngoing(open, timeZone, now).todo.filter((step) => step.today).length;
+}

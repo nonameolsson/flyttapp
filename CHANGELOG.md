@@ -1,8 +1,16 @@
 # Changelog
 
-Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är något en medlem nu kan göra eller se, eller en regel som ändrar hur appen beter sig, inte en commit. Posten skrivs i funktionens egen pull request, och appen visar den under Inställningar > Nyheter. Hur en post skrivs står i `docs/agents/changelog.md`.
+Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är något en medlem nu kan göra eller se, eller en regel som ändrar hur appen beter sig, inte en commit. Posten skrivs i funktionens egen pull request, och appen visar den under Vi > Nyheter. Hur en post skrivs står i `docs/agents/changelog.md`.
 
 Datumen är dagen funktionen kom till main.
+
+## 2026-12-31 — Improved — Tre flikar: Hitta, På gång och Vi
+
+Appen har nu tre flikar: Hitta för nya bostäder, På gång för dem ni har sparat eller sökt, och Vi för allt om er.
+
+På gång visar överst vad ni behöver göra, till exempel svara på ett erbjudande, förbereda en visning eller söka före sista dagen. Är något på dagens datum öppnas appen där, en gång om dagen. I Hitta finns bara bostäder som ni inte har sparat, sökt eller dolt. Era önskemål och sökområden når ni med Ändra högst upp i Hitta. Platser, köer, ekonomi och inställningar ligger under Vi, och gamla länkar fungerar som förut.
+
+Spec: 7.3, 9. Page: /ongoing.
 
 ## 2026-12-31 — Improved — En enklare sida för varje bostad
 

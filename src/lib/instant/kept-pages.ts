@@ -33,6 +33,7 @@ const TRAILING_SLASH = 'x-sveltekit-trailing-slash';
 const KEPT_ROUTES: { path: RegExp; layouts: number }[] = [
 	{ path: /^\/$/, layouts: 2 },
 	{ path: /^\/listings\/[0-9a-f]{8}-[0-9a-f-]{27}$/, layouts: 2 },
+	{ path: /^\/(ongoing|us)$/, layouts: 2 },
 	{ path: /^\/compare$/, layouts: 2 },
 	{ path: /^\/search(\/(areas|places|landlords|queues))?$/, layouts: 3 },
 	{ path: /^\/finances(\/summary)?$/, layouts: 3 },
@@ -64,6 +65,8 @@ type Params = { get(name: string): string | null; readonly size: number; toStrin
  * browser's own business; only a search's words change what the server sends.
  */
 function keyOf(pathname: string, params: Params): string {
+	// Only the homes picked to compare, which the page itself keeps there.
+	if (pathname === '/ongoing') return pathname;
 	if (pathname !== '/') return params.size > 0 ? `${pathname}?${params.toString()}` : pathname;
 	const words = params.get('words');
 	return words ? `/?${new URLSearchParams({ words })}` : '/';

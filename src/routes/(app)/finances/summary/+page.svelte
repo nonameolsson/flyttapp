@@ -251,7 +251,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{m.finances_nav_application()} · {m.finances_title()} · {m.app_name()}</title>
+	<title>{m.finances_nav_application()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 <h1>{m.finances_nav_application()}</h1>

@@ -121,7 +121,7 @@
 </script>
 
 <svelte:head>
-	<title>{m.settings_nav_account()} · {m.settings_title()} · {m.app_name()}</title>
+	<title>{m.settings_nav_account()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
 <h1>{m.settings_nav_account()}</h1>

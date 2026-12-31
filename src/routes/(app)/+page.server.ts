@@ -1,8 +1,7 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { detectIncluded, incomeRatio } from '#lib/costs.ts';
 import { loadMoney } from '#lib/server/money.ts';
 import { upcomingViewings } from '#lib/server/viewing.ts';
-import { loadFeedPlans, moveSlip } from '#lib/server/move-plan.ts';
 import { saveStatus } from '#lib/server/listing-changes.ts';
 import { tellOtherMember } from '#lib/server/status-notices.ts';
 import { currentStatus, parseStatusForm } from '#lib/listings/status.ts';
@@ -26,7 +25,26 @@ import { loadEstimates } from '#lib/server/furniture-estimate.ts';
 import { FEED_LISTING_LIMIT, parseIds } from '#lib/listings/feed.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, parent, url }) => {
+/** The day this device last opened on På gång by itself. */
+const OPENED_COOKIE = 'ongoing-opened';
+
+export const load: PageServerLoad = async ({ locals, parent, url, cookies, isDataRequest }) => {
+	// Only when the app opens, never on the way between pages: those are kept in
+	// the browser under the feed's own address (src/lib/instant/).
+	if (!isDataRequest) {
+		const params = url.searchParams;
+		// The household's own homes as a list are På gång (spec 7.3).
+		if (params.get('view') === 'saved' && params.get('layout') !== 'map') redirect(303, '/ongoing');
+		// Something is due today: the app opens there, once a day (spec 7.3).
+		const today = todayIn('Europe/Stockholm');
+		if (params.size === 0 && cookies.get(OPENED_COOKIE) !== today) {
+			const { dueToday } = await parent();
+			if (dueToday > 0) {
+				cookies.set(OPENED_COOKIE, today, { path: '/', maxAge: 86_400 });
+				redirect(303, '/ongoing');
+			}
+		}
+	}
 	// "Ask about the listings" (spec 7.17) is offered only when AI is on.
 	const askAvailable = aiEnabled() ? aiSwitchedOn(locals.supabase) : Promise.resolve(false);
 	const feedListings = () =>
@@ -58,7 +76,6 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		money,
 		placesResult,
 		viewings,
-		movePlans,
 		furniture
 	] = await Promise.all([
 		feedListings().is('removed_at', null),
@@ -81,8 +98,6 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			.eq('hidden', false),
 		// "Time for the viewing" (spec 7.15).
 		upcomingViewings(locals.supabase),
-		// The moving plan at the top of the feed (spec 7.19).
-		loadFeedPlans(locals.supabase),
 		// Whether the household's furniture seems to have room (spec 7.21).
 		loadEstimates(locals.supabase)
 	]);
@@ -213,13 +228,6 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		places: placesResult.data ?? [],
 		viewings,
 		userId: locals.user!.id,
-		moving: moveSlip(movePlans, rows, {
-			today: todayIn(preferencesResult.data.time_zone),
-			now: new Date(),
-			askedPlanId: preferencesResult.data.search_asked_plan_id,
-			language: locale,
-			me: locals.user!.id
-		}),
 		askAvailable: aiOn,
 		/** Whether there is furniture to try, for the filter. */
 		hasFurniture: furniture.any,
