@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2026-12-31 — Added — Numrerade flyttlådor med etiketter
+
+Numrera flyttlådorna i flyttplanen, skriv vad som ligger i dem och skriv ut etiketter att tejpa på.
+
+Tryck på Ny låda, så får den nästa nummer direkt, även utan täckning. Välj rum, märk den som ömtålig, tung eller öppna först, och ta bilder på innehållet. Sök på vattenkokaren, så ser ni vilken låda den ligger i. På etiketten står aldrig vad lådan innehåller, men mobilkameran öppnar lådan i appen med koden.
+
+Spec: 7.19.
+
 ## 2026-12-31 — Improved — 3D-vyn liknar det riktiga hemmet
 
 När ni öppnar ett hem i 3D får golv, väggar och kök nu material och färger efter annonsens foton.

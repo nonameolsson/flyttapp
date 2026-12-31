@@ -1,0 +1,398 @@
+<script lang="ts">
+	// One moving box (spec 7.19): its number to write on it, the room it goes to,
+	// what is in it, its marks and photos. Everything but the number is optional.
+	import { flushSync } from 'svelte';
+	import { resolve } from '$app/paths';
+	import {
+		BOX_MARKS,
+		markLabel,
+		MAX_BOX_ROOM,
+		MAX_CONTENTS,
+		withRooms,
+		type BoxProblem,
+		type ShownBox
+	} from '#lib/moving-boxes.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
+	import type { GridPhoto } from '#lib/viewing/photo.ts';
+	import type { BoxSync } from './box-sync.svelte.ts';
+
+	let {
+		box,
+		sync,
+		listingId,
+		rooms,
+		fromPlan,
+		photos,
+		full,
+		changedBy,
+		memberName,
+		problemText,
+		onphoto,
+		onopen,
+		onremove,
+		onlabel
+	}: {
+		box: ShownBox;
+		sync: BoxSync;
+		listingId: string;
+		/** The rooms to choose from. */
+		rooms: string[];
+		/** They are the floor plan's. */
+		fromPlan: boolean;
+		photos: GridPhoto[];
+		/** No room for more photos. */
+		full: boolean;
+		changedBy: string;
+		memberName: (id: string | null) => string;
+		problemText: Record<BoxProblem, () => string>;
+		onphoto: (from: 'camera' | 'library') => void;
+		onopen: (id: string, opener: HTMLElement) => void;
+		onremove: () => void;
+		/** Before the label is opened: it is made from what is saved. */
+		onlabel: (event: MouseEvent) => void;
+	} = $props();
+
+	/** The last choice in the list, which asks for a name. */
+	const OTHER = '\u0000other';
+
+	let choices = $derived(withRooms(rooms, [box.room]));
+	let writing = $state(false);
+	let own = $state('');
+	let ownField = $state<HTMLInputElement>();
+	let roomSelect = $state<HTMLSelectElement>();
+	let roomProblem = $state<string | null>(null);
+
+	function chooseRoom(event: Event & { currentTarget: HTMLSelectElement }) {
+		const { value } = event.currentTarget;
+		roomProblem = null;
+		if (value !== OTHER) {
+			writing = false;
+			sync.setRoom(box.id, value);
+			return;
+		}
+		// At once, within the tap: iOS opens the keyboard only then.
+		flushSync(() => {
+			own = '';
+			writing = true;
+		});
+		ownField?.focus();
+	}
+
+	function saveOwn(event?: SubmitEvent) {
+		event?.preventDefault();
+		const name = own.trim();
+		if (name) {
+			const problem = sync.setRoom(box.id, name);
+			roomProblem = problem ? problemText[problem]() : null;
+			if (problem) return;
+		}
+		writing = false;
+		if (!event) return;
+		// The field goes away with its button: back to the list, which now has the name.
+		flushSync();
+		roomSelect?.focus();
+	}
+
+	/** The text being typed, which a save must not tidy under the cursor. */
+	let typing = $state<string | null>(null);
+	let contents = $derived(typing ?? box.contents);
+	let label = $derived(
+		`${resolve('/(app)/listings/[id]/move/boxes/labels.pdf', { id: listingId })}?from=${box.number}&to=${box.number}`
+	);
+</script>
+
+<article class="sheet">
+	<div class="line">
+		<h2 id="box-title" tabindex="-1">
+			{m.boxes_number({ number: box.number })}
+		</h2>
+		<span class="state small muted">
+			{#if box.unsaved}
+				<span class="badge muted">{m.viewing_not_saved()}</span>
+			{:else}
+				{changedBy}
+			{/if}
+		</span>
+	</div>
+	{#if box.problem === 'full'}
+		<p class="error small" role="alert">{problemText.full()}</p>
+	{:else if sync.failed && box.updatedAt === null}
+		<p class="warning small">{m.boxes_number_unsure()}</p>
+	{/if}
+
+	<div class="field">
+		<label for="box-room">{m.boxes_room()}</label>
+		<select
+			id="box-room"
+			bind:this={roomSelect}
+			value={writing ? OTHER : (box.room ?? '')}
+			onchange={chooseRoom}
+			aria-describedby={fromPlan ? 'box-room-hint' : undefined}
+		>
+			<option value="">{m.boxes_no_room()}</option>
+			{#each choices as room (room)}<option value={room}>{room}</option>{/each}
+			<option value={OTHER}>{m.boxes_room_other()}</option>
+		</select>
+		{#if writing}
+			<form class="own" onsubmit={saveOwn}>
+				<label for="box-room-own">{m.boxes_room_own()}</label>
+				<div class="own-line">
+					<input
+						id="box-room-own"
+						bind:this={ownField}
+						bind:value={own}
+						type="text"
+						autocomplete="off"
+						maxlength={MAX_BOX_ROOM}
+						aria-invalid={roomProblem ? 'true' : undefined}
+						aria-describedby={roomProblem ? 'box-room-problem' : undefined}
+						oninput={() => (roomProblem = null)}
+						onblur={() => own.trim() && saveOwn()}
+					/>
+					<button type="submit" class="secondary">{m.move_save()}</button>
+				</div>
+				{#if roomProblem}
+					<p id="box-room-problem" class="error small" role="alert">{roomProblem}</p>
+				{/if}
+			</form>
+		{/if}
+		{#if fromPlan}
+			<p class="small muted">
+				<span id="box-room-hint">{m.boxes_room_from_plan()}</span>
+				<a class="tap" href={resolve('/(app)/listings/[id]/furniture', { id: listingId })}>
+					{m.boxes_room_open_plan()}
+				</a>
+			</p>
+		{/if}
+	</div>
+
+	<div class="field">
+		<label for="box-contents">{m.boxes_contents()}</label>
+		<textarea
+			id="box-contents"
+			rows="3"
+			placeholder={m.boxes_contents_hint()}
+			maxlength={MAX_CONTENTS}
+			aria-invalid={box.theirs || (box.problem && box.problem !== 'full') ? 'true' : undefined}
+			aria-describedby={box.theirs || box.problem ? 'box-contents-problem' : undefined}
+			value={contents}
+			onfocus={() => {
+				typing = box.contents;
+				sync.see(box.id, box.contents);
+			}}
+			oninput={(event) => {
+				typing = event.currentTarget.value;
+				sync.setContents(box.id, event.currentTarget.value);
+			}}
+			onblur={() => {
+				typing = null;
+				if (box.unsaved) sync.send();
+			}}></textarea>
+		{#if box.theirs}
+			<!-- Both wrote at once: neither text goes without a member saying so. -->
+			<div class="warning theirs">
+				<p id="box-contents-problem" class="small" role="alert">
+					{m.boxes_other_contents({ who: memberName(box.theirs.by) })}
+					<span class="other">{box.theirs.contents}</span>
+				</p>
+				<button type="button" class="secondary" onclick={() => sync.settleContents(box.id, 'both')}>
+					{m.viewing_keep_both()}
+				</button>
+				<button type="button" class="link" onclick={() => sync.settleContents(box.id, 'mine')}>
+					{m.viewing_keep_mine()}
+				</button>
+			</div>
+		{:else if box.problem && box.problem !== 'full'}
+			<p id="box-contents-problem" class="error small" role="alert">
+				{problemText[box.problem]()}
+			</p>
+		{/if}
+	</div>
+
+	<div class="marks" role="group" aria-label={m.boxes_marks()}>
+		{#each BOX_MARKS as mark (mark)}
+			<button
+				type="button"
+				class="secondary"
+				aria-pressed={box[mark]}
+				onclick={() => sync.setMark(box.id, mark, !box[mark])}
+			>
+				{markLabel[mark]()}
+			</button>
+		{/each}
+	</div>
+
+	<section class="field" aria-labelledby="box-photos">
+		<h3 id="box-photos">{m.boxes_photos()}</h3>
+		<PhotoGrid {photos} latest {onopen} />
+		<div class="take">
+			<button
+				type="button"
+				class="secondary"
+				aria-disabled={full}
+				onclick={() => onphoto('camera')}
+			>
+				{m.viewing_photo_take()}
+			</button>
+			<button
+				type="button"
+				class="secondary"
+				aria-disabled={full}
+				onclick={() => onphoto('library')}
+			>
+				{m.viewing_photo_choose()}
+			</button>
+		</div>
+		<p class="small muted">{m.boxes_photo_hint()}</p>
+	</section>
+
+	<div class="foot">
+		{#if box.updatedAt !== null}
+			<a class="tap" href={label} target="_blank" rel="external" onclick={onlabel}>
+				{m.boxes_label_one()}
+			</a>
+		{/if}
+		<button type="button" class="link" onclick={onremove}>{m.boxes_remove()}</button>
+	</div>
+</article>
+
+<style>
+	.sheet {
+		display: grid;
+		gap: 1rem;
+		padding: 0.75rem;
+		background: var(--color-surface);
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+	}
+
+	.line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.25rem 0.75rem;
+	}
+
+	/* Read at arm's length, while it is copied onto the box. */
+	h2 {
+		margin: 0;
+		font-size: 2.5rem;
+		line-height: 1.1;
+	}
+
+	h3 {
+		margin: 0;
+		font-size: 1rem;
+	}
+
+	/* The space is there from the start: saving must not move the fields under a thumb. */
+	.state {
+		min-height: 1.75rem;
+		display: flex;
+		align-items: center;
+	}
+
+	p {
+		margin: 0;
+	}
+
+	.field,
+	.own {
+		display: grid;
+		gap: 0.35rem;
+		margin: 0;
+	}
+
+	select,
+	input {
+		min-height: 2.75rem;
+	}
+
+	select {
+		width: 100%;
+		max-width: 24rem;
+	}
+
+	.own-line {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		max-width: 24rem;
+	}
+
+	.own-line input {
+		flex: 1 1 8rem;
+		min-width: 0;
+	}
+
+	textarea {
+		width: 100%;
+		margin: 0;
+		field-sizing: content;
+		min-height: 5rem;
+	}
+
+	.marks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+
+	.marks button {
+		flex: 1 1 6rem;
+		min-height: 2.75rem;
+	}
+
+	.marks button[aria-pressed='true'] {
+		background: var(--color-accent);
+		border-color: var(--color-accent);
+		color: var(--color-accent-text);
+	}
+
+	.take {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.take button {
+		flex: 1 1 8rem;
+		min-height: 2.75rem;
+	}
+
+	.theirs {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.9rem;
+	}
+
+	.theirs p {
+		flex: 1 0 100%;
+	}
+
+	.theirs button {
+		min-height: 2.75rem;
+	}
+
+	.other {
+		display: block;
+		font-weight: 700;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
+	}
+
+	.foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.25rem 1.25rem;
+	}
+
+	.foot button {
+		min-height: 2.75rem;
+	}
+</style>

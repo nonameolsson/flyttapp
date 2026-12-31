@@ -32,6 +32,15 @@ describe('the return path', () => {
 		expect(takeReturnPath(cookies)).toBe('/');
 	});
 
+	it('brings the box on a scanned label back', () => {
+		const { cookies } = jar();
+		const boxes = '/listings/bbbbbbbb-0000-4000-8000-000000000001/move/boxes';
+		rememberReturnPath(cookies, at(`${boxes}?box=12&next=https://evil.example`));
+		expect(takeReturnPath(cookies)).toBe(`${boxes}?box=12`);
+		rememberReturnPath(cookies, at(`${boxes}?box=//evil.example`));
+		expect(takeReturnPath(cookies)).toBe(boxes);
+	});
+
 	it('remembers only a home’s own page', () => {
 		const { cookies, store } = jar();
 		rememberReturnPath(cookies, at('/listings/ask'));

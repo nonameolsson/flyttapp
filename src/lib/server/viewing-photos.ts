@@ -149,14 +149,14 @@ export async function removeViewingPhoto(
 /**
  * Removes the files whose rows are gone: the photo, its listing or its
  * household was removed (`viewing_photo_removal`), also the move-in
- * inspection's photos. Runs after a member removes a photo and every hour,
+ * inspection's and the moving boxes' photos. Runs after a member removes a photo and every hour,
  * which also takes what failed the last time.
  */
 export async function removeQueuedPhotoFiles(
 	admin: Client,
 	now = new Date()
 ): Promise<{ removed: number } | { removed: number; error: string }> {
-	for (const table of ['viewing_photo', 'inspection_photo'] as const) {
+	for (const table of ['viewing_photo', 'inspection_photo', 'moving_box_photo'] as const) {
 		const { error: staleError } = await admin
 			.from(table)
 			.delete()

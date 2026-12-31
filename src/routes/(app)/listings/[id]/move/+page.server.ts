@@ -47,7 +47,7 @@ async function memberIds(locals: App.Locals): Promise<string[]> {
 }
 
 export const load: PageServerLoad = async ({ locals, params }) => {
-	const [listing, plan, newest, members, preferences, inspection] = await Promise.all([
+	const [listing, plan, newest, members, preferences, inspection, boxes] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select(
@@ -73,7 +73,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			.from('move_in_inspection')
 			.select('inspected_on')
 			.eq('listing_id', params.id)
-			.maybeSingle()
+			.maybeSingle(),
+		// Only their number: without it the link to the boxes has none.
+		locals.supabase
+			.from('moving_box')
+			.select('id, move_plan!inner (listing_id)', { count: 'exact', head: true })
+			.eq('move_plan.listing_id', params.id)
 	]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
@@ -88,6 +93,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	return {
 		listing: home,
 		inspected: Boolean(inspection.data),
+		boxCount: boxes.count ?? 0,
 		userId: locals.user!.id,
 		signed: currentStatus(listing_status)?.status === 'signed',
 		plan: plan.data && {

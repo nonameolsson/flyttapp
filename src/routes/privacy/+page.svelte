@@ -29,6 +29,7 @@
 		<li>{m.privacy_data_near()}</li>
 		<li>{m.privacy_data_camera()}</li>
 		<li>{m.privacy_data_move()}</li>
+		<li>{m.privacy_data_boxes()}</li>
 	</ul>
 	<p>{m.privacy_data_never()}</p>
 

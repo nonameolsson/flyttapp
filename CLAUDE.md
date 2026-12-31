@@ -421,6 +421,16 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/server/inspection-pdf.ts` (draws it with `summary-pdf.ts`'s writer) and
   `inspection/report.pdf`, which streams it, as Vercel refuses a larger response
   that is not streamed.
+- `src/lib/moving-boxes.ts`: numbered moving boxes (issue #354, spec 7.19),
+  `src/routes/(app)/listings/[id]/move/boxes/`: rooms, search, labels and what the
+  browser keeps; `src/lib/server/moving-boxes.ts` saves one change at a time from
+  `box-sync.svelte.ts`. The number is picked in the browser, and
+  `moving_box_number_key` decides: on a 409 with `taken` the box gets a new one and
+  `pending.renumbered` tells the member until the box itself is changed. The open box
+  is `?box=` (id in links, number on labels), which the server's `load` must never
+  read, or opening one would need reception. `src/lib/server/label-pdf.ts` draws the
+  labels; what is in a box is never on them. Photos (`moving_box_photo`) share the
+  viewing photos' bucket, removal queue and `PhotoQueue` (`scope: 'boxes'`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the saved view's mark; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
