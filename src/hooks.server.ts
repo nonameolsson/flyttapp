@@ -52,7 +52,9 @@ const handleAuthGuard: Handle = async ({ event, resolve }) => {
 		if (event.request.method === 'GET' && !event.isDataRequest) {
 			rememberReturnPath(event.cookies, event.url);
 		}
-		redirect(303, '/login');
+		// Someone new meets the public page (spec 7.22). A member whose session ran
+		// out while the app was open asks for data, and signs in again.
+		redirect(303, event.url.pathname === '/' && !event.isDataRequest ? '/welcome' : '/login');
 	}
 	if (event.locals.user && event.url.pathname === '/login') {
 		redirect(303, '/');

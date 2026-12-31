@@ -1,0 +1,241 @@
+import { formText } from '#lib/form.ts';
+import { SETTINGS_LIMITS } from '#lib/preferences.ts';
+import {
+	scoreListing,
+	type ScoredListing,
+	type ScoringListing,
+	type ScoringPreferences
+} from '#lib/scoring.ts';
+import { parseTownId } from '#lib/towns.ts';
+import { decimalNumber, wholeNumber } from '#lib/typed-number.ts';
+import type { ListingType } from '#lib/supabase/database.types.ts';
+
+/**
+ * The public page (spec 7.22), for people who are not signed in: the sentence
+ * a visitor fills in, and the made-up homes it scores. The answers follow the
+ * visitor into the setup wizard (`src/lib/server/visitor-wishes.ts`).
+ */
+export type VisitorWishes = {
+	/** The town as typed or picked; empty when left out. */
+	town: string;
+	/** The picked town's id, or null when it was only typed. */
+	townId: number | null;
+	roomsMin: number;
+	rentMax: number;
+};
+
+/** What the sentence says before anything is changed: the app's own defaults (spec 4). */
+export const VISITOR_DEFAULTS = { roomsMin: 2, rentMax: 10_000 } as const;
+
+/** The rooms the sentence offers; the wizard takes any number. */
+export const ROOM_CHOICES = [1, 2, 3, 4, 5, 6] as const;
+
+/** No home is let for less than this a month: "10" is someone who thinks in thousands. */
+const RENT_MIN = 500;
+
+/** A typed rent, or null when it cannot be one. */
+export function visitorRent(raw: string): number | null {
+	const rent = wholeNumber(raw, 'money');
+	return rent !== null && rent >= RENT_MIN && rent <= SETTINGS_LIMITS.rent.max ? rent : null;
+}
+
+/** The fewest rooms, or the page's own when it is not a whole number the wizard would take. */
+export function visitorRooms(raw: string): number {
+	const rooms = decimalNumber(raw, 'rooms');
+	const { min, max } = SETTINGS_LIMITS.rooms;
+	return rooms !== null && Number.isInteger(rooms) && rooms >= min && rooms <= max
+		? rooms
+		: VISITOR_DEFAULTS.roomsMin;
+}
+
+/** Reads the sentence. Only a wrong rent stops it; a town can wait for the wizard. */
+export function parseVisitorForm(
+	form: FormData
+): { ok: true; value: VisitorWishes } | { ok: false } {
+	const rentMax = visitorRent(formText(form, 'rent_max'));
+	if (rentMax === null) return { ok: false };
+	const town = formText(form, 'name').slice(0, 100);
+	return {
+		ok: true,
+		value: {
+			town,
+			townId: town === '' ? null : parseTownId(form.get('town_id')),
+			roomsMin: visitorRooms(formText(form, 'rooms_min')),
+			rentMax
+		}
+	};
+}
+
+/** The wishes as kept in a cookie. */
+export function wishesText({ town, townId, roomsMin, rentMax }: VisitorWishes): string {
+	return new URLSearchParams({
+		name: town,
+		town_id: townId === null ? '' : String(townId),
+		rooms_min: String(roomsMin),
+		rent_max: String(rentMax)
+	}).toString();
+}
+
+/** Reads the cookie back by the form's own rules: a visitor can change it. */
+export function parseWishesText(text: string | undefined): VisitorWishes | null {
+	if (!text) return null;
+	const form = new FormData();
+	for (const [name, value] of new URLSearchParams(text)) form.set(name, value);
+	const parsed = parseVisitorForm(form);
+	return parsed.ok ? parsed.value : null;
+}
+
+/** The sliders the page shows, six of the app's eight. */
+export const VISITOR_FACTORS = [
+	'price',
+	'size',
+	'condition',
+	'outdoor',
+	'distance',
+	'freshness'
+] as const;
+export type VisitorFactor = (typeof VISITOR_FACTORS)[number];
+export type VisitorWeights = Record<VisitorFactor, number>;
+
+export const EVEN_WEIGHTS: VisitorWeights = {
+	price: 5,
+	size: 5,
+	condition: 5,
+	outdoor: 5,
+	distance: 5,
+	freshness: 5
+};
+
+/** A new member's settings, with the visitor's answers on top. */
+function visitorPreferences(
+	{ roomsMin, rentMax }: Pick<VisitorWishes, 'roomsMin' | 'rentMax'>,
+	weights: VisitorWeights
+): ScoringPreferences {
+	return {
+		weight_price: weights.price,
+		weight_size: weights.size,
+		weight_condition: weights.condition,
+		weight_outdoor: weights.outdoor,
+		weight_distance: weights.distance,
+		weight_freshness: weights.freshness,
+		weight_move_in: 0,
+		weight_commute: 0,
+		commute_target_min: 15,
+		commute_max_min: 45,
+		rent_min: Math.min(8000, rentMax),
+		rent_max: rentMax,
+		over_budget_pct: 10,
+		include_utilities: true,
+		radius_km: 15,
+		rooms_min: roomsMin,
+		rooms_max: Math.max(4, roomsMin),
+		target_move_in: null,
+		second_hand: 'yes',
+		second_hand_min_months: 12
+	};
+}
+
+export type ExampleHome = {
+	id: string;
+	/** A street every town has, so that no example claims to be a real home. */
+	address: string;
+	type: ListingType;
+	rent: number;
+	rooms: number;
+	size: number;
+	km: number;
+	daysOld: number;
+	condition: ScoringListing['condition'];
+	balcony: boolean;
+	garden: boolean;
+};
+
+/**
+ * Made up, and said to be so beside them. Each is best at something else, so
+ * that a slider changes which one comes first (visitor.spec.ts checks it).
+ */
+export const EXAMPLE_HOMES: readonly ExampleHome[] = [
+	{
+		id: 'storgatan',
+		address: 'Storgatan 4',
+		type: 'apartment',
+		rent: 9200,
+		rooms: 3,
+		size: 74,
+		km: 0.6,
+		daysOld: 2,
+		condition: 'good',
+		balcony: false,
+		garden: false
+	},
+	{
+		id: 'parkvagen',
+		address: 'Parkvägen 12',
+		type: 'apartment',
+		rent: 7400,
+		rooms: 2,
+		size: 56,
+		km: 2.4,
+		daysOld: 0,
+		condition: 0.5,
+		balcony: false,
+		garden: false
+	},
+	{
+		id: 'skolgatan',
+		address: 'Skolgatan 27',
+		type: 'house',
+		rent: 10_700,
+		rooms: 4,
+		size: 92,
+		km: 6,
+		daysOld: 5,
+		condition: 0.6,
+		balcony: false,
+		garden: true
+	}
+];
+
+const CENTER = { lat: 59, lng: 15 };
+const KM_PER_DEGREE = 111.195;
+const DAY_MS = 86_400_000;
+
+/** One example scored by the app's own rules (spec 6). */
+export function scoreExample(
+	home: ExampleHome,
+	wishes: Pick<VisitorWishes, 'roomsMin' | 'rentMax'>,
+	weights: VisitorWeights = EVEN_WEIGHTS
+): ScoredListing {
+	// Its age is what counts, so any fixed day gives the same score everywhere.
+	const now = new Date('2026-06-15T12:00:00Z');
+	const listing: ScoringListing = {
+		title: home.address,
+		lat: CENTER.lat + home.km / KM_PER_DEGREE,
+		lng: CENTER.lng,
+		rooms: home.rooms,
+		rent_sek: home.rent,
+		utilities_sek: null,
+		balcony: home.balcony,
+		garden: home.garden,
+		build_year: null,
+		renovation_year: null,
+		available_from: null,
+		available_to: null,
+		contract_type: 'first_hand',
+		first_seen_at: new Date(now.getTime() - home.daysOld * DAY_MS).toISOString(),
+		condition: home.condition
+	};
+	return scoreListing(listing, visitorPreferences(wishes, weights), [{ center: CENTER }], now);
+}
+
+/** The examples as the feed would show them: too dear last, then the best first. */
+export function rankExamples(
+	wishes: Pick<VisitorWishes, 'roomsMin' | 'rentMax'>,
+	weights: VisitorWeights = EVEN_WEIGHTS
+): { home: ExampleHome; result: ScoredListing }[] {
+	return EXAMPLE_HOMES.map((home) => ({ home, result: scoreExample(home, wishes, weights) })).sort(
+		(a, b) =>
+			Number(a.result.hidden !== null) - Number(b.result.hidden !== null) ||
+			b.result.score - a.result.score
+	);
+}

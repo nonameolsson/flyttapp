@@ -11,6 +11,13 @@ Se när solen når varje rum och balkongen, i mars, juni och december.
 Välj "Visa solen" när ni ser hemmet i 3D och dra i tiden, så ser ni hur ljuset faller in genom fönstren. AI läser av fönstren och norrpilen på ritningen. Saknas pilen, eller är den fel, ställer ni in norr själva. Appen vet inte om hus eller träd skymmer, så tiderna är den mesta sol ni kan få.
 
 Spec: 7.21. Page: /.
+## 2026-12-31 — Added — En startsida för nya besökare
+
+Den som öppnar Flyttapp utan att vara inloggad möts nu av en sida som visar vad appen gör.
+
+Besökaren fyller i ort, rum och hyra och ser påhittade bostäder få poäng direkt. Svaren följer med när kontot skapas, så att de inte behöver skrivas igen. Ni som är inloggade kommer till era bostäder som vanligt, och den installerade appen öppnar inloggningen.
+
+Spec: 7.22.
 
 ## 2026-12-30 — Added — Garderoberna syns i 3D
 
