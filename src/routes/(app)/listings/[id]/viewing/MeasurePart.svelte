@@ -50,7 +50,8 @@
 		onsettle,
 		onroom,
 		invalid = $bindable(false),
-		asked = $bindable([])
+		asked = $bindable([]),
+		isAskedSeen = $bindable(false)
 	}: {
 		listing: string;
 		plans: MeasuredPlan[];
@@ -71,6 +72,8 @@
 		invalid?: boolean;
 		/** The rooms whose measurements wait for a yes. */
 		asked?: string[];
+		/** One of those questions is on the screen. */
+		isAskedSeen?: boolean;
 	} = $props();
 
 	type Row = {
@@ -87,11 +90,16 @@
 		drawn: { picture: string; ratio: number; room: Room; door?: Point } | null;
 	};
 
-	/** Each drawing's width over its height, once it has loaded. */
-	const ratios = new SvelteMap<string, number>();
+	/** Each drawing's width over its height: from its reading, so that the page is whole from the
+	    start, or else once it has loaded. */
+	const ratios = new SvelteMap(
+		untrack(() => plans).flatMap(({ url, ratio }): [string, number][] =>
+			ratio ? [[url, ratio]] : []
+		)
+	);
 	$effect(() => {
 		for (const { url, picture, rooms } of untrack(() => plans)) {
-			if (rooms.length === 0) continue;
+			if (rooms.length === 0 || untrack(() => ratios.has(url))) continue;
 			const image = new Image();
 			image.onload = () => ratios.set(url, image.naturalWidth / image.naturalHeight);
 			image.src = picture;
@@ -344,6 +352,23 @@
 		);
 	}
 
+	/** The questions on the screen, above where the bar's own message would be. */
+	const inSight = new SvelteSet<Element>();
+	$effect(() => {
+		isAskedSeen = inSight.size > 0;
+	});
+	function watch(question: HTMLElement) {
+		const observer = new IntersectionObserver(
+			([entry]) => (entry.isIntersecting ? inSight.add(question) : inSight.delete(question)),
+			{ rootMargin: '-90px 0px -120px' }
+		);
+		observer.observe(question);
+		return () => {
+			observer.disconnect();
+			inSight.delete(question);
+		};
+	}
+
 	const itemOf = (key: string) =>
 		part?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`) ?? null;
 
@@ -357,6 +382,15 @@
 			item?.querySelector<HTMLElement>('.doubt button') ??
 			item?.querySelector<HTMLElement>('.line');
 		target?.focus({ preventScroll: true });
+	}
+
+	/** To the length that is asked about, all of it marked, so that typing replaces it. */
+	function change(row: Row) {
+		const side = row.doubt?.side ?? 'width_cm';
+		const input = itemOf(keyOf(row))?.querySelector<HTMLInputElement>(`[data-side="${side}"]`);
+		input?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+		input?.focus({ preventScroll: true });
+		input?.select();
 	}
 
 	/** To the field that the tip names; within the tap, or an iPhone opens no keyboard. */
@@ -622,14 +656,17 @@
 {/snippet}
 
 <!-- What the last number did to the home, and what is worth doing next. -->
-{#snippet advice(sheet: Sheet)}
+{#snippet advice(sheet: Sheet, from = -1)}
 	{#if sheet.scale}<p>{sheet.scale}</p>{/if}
 	{#if sheet.next?.why === 'enough'}
 		<p>{tipText(sheet.next, sheet.rows)}</p>
-	{:else if sheet.next}
+	{:else if sheet.next && (sheet.next.why !== 'answer' || sheet.next.room !== from)}
+		<!-- A question is asked where it is; the tip only leads there from another room. -->
 		<button type="button" class="next" onclick={() => follow(sheet)}>
 			<span>{tipText(sheet.next, sheet.rows)}</span>
-			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2V14M3 9L8 14L13 9" /></svg>
+			<svg class:back={sheet.next.room <= from} viewBox="0 0 16 16" aria-hidden="true">
+				<path d="M8 2V14M3 9L8 14L13 9" />
+			</svg>
 		</button>
 	{/if}
 {/snippet}
@@ -644,7 +681,11 @@
 			{@render state(row, wanted)}
 		</div>
 		<div class="body">
-			{#if row.drawn}<RoomPicture {...row.drawn} active={typing ?? wanted} />{/if}
+			{#if row.drawn}
+				<RoomPicture {...row.drawn} active={typing ?? wanted} />
+			{:else if sheet}
+				<div class="picture-waits"></div>
+			{/if}
 			<div class="fields">
 				{#each roomSides as [side, title, next] (side)}
 					{@render field(row, side, title, row.hints[side] ?? '', wanted === side, next)}
@@ -653,7 +694,7 @@
 		</div>
 		{@render settle(row)}
 		{#if row.doubt && !row.measure?.theirs}
-			<div class="warning doubt">
+			<div class="warning doubt" {@attach watch}>
 				<p class="small" role="alert">
 					<strong>{doubtText(row, row.doubt)}</strong>
 					{#if turned}
@@ -690,11 +731,14 @@
 				>
 					{m.measure_confirm()}
 				</button>
+				<button type="button" class="link" onclick={() => change(row)}>
+					{m.measure_change()}
+				</button>
 			</div>
 		{/if}
 		{@render foot(row)}
 		{#if sheet && workedOn === keyOf(row) && (sheet.scale || sheet.next?.why !== 'scale')}
-			<div class="advice">{@render advice(sheet)}</div>
+			<div class="advice">{@render advice(sheet, sheet.rows.indexOf(row))}</div>
 		{/if}
 	</li>
 {/snippet}
@@ -735,6 +779,16 @@
 					{scale}
 					{next ? tipText(next, rows) : ''}
 				</p>
+				{#if !ratios.has(plan.url) && workedOn === null}
+					<!-- The tip needs the drawing's shape, which comes with the picture: its room is kept,
+					     so that no field moves from under a thumb. -->
+					<div class="next waits" aria-hidden="true">
+						<span>
+							{m.measure_next_scale({ side: m.measure_side_length(), room: rows[0].label })}
+						</span>
+						<svg viewBox="0 0 16 16"></svg>
+					</div>
+				{/if}
 				<!-- Beside the room once one is measured, where the member is. -->
 				{#if !rows.some((row) => keyOf(row) === workedOn && (scale || next?.why !== 'scale'))}
 					{@render advice(sheet)}
@@ -881,6 +935,21 @@
 		letter-spacing: 0;
 		text-align: left;
 		text-transform: none;
+	}
+
+	.waits {
+		visibility: hidden;
+	}
+
+	/* As large as the room's picture (RoomPicture.svelte). */
+	.picture-waits {
+		flex: none;
+		width: min(5.5rem, 100%);
+		aspect-ratio: 1;
+	}
+
+	.next svg.back {
+		transform: rotate(180deg);
 	}
 
 	.next svg,
@@ -1045,8 +1114,10 @@
 		display: none;
 	}
 
+	/* Two lines for all, so that every room is equally high. */
 	.hint {
-		min-height: 1.3em;
+		min-height: 2.6em;
+		line-height: 1.3;
 	}
 
 	.hint:empty {

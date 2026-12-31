@@ -16,6 +16,9 @@ import type {
  * values only once the caller has rated (`listing_ratings()`).
  */
 
+/** Where a rating that is picked and not saved is kept on the device, with the member and the listing. */
+export const RATING_PREFIX = 'flyttapp:rating:';
+
 /** The aspects, in the order the card shows them; the table has a column per aspect. */
 export const RATING_ASPECTS = [
 	'light',

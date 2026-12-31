@@ -6,6 +6,7 @@
 	let {
 		height = $bindable(0),
 		warning,
+		calm = false,
 		message,
 		always = false,
 		children
@@ -14,6 +15,8 @@
 		height?: number;
 		/** The message gets a row of its own, as a warning. */
 		warning: boolean;
+		/** The row is news, not a warning. */
+		calm?: boolean;
 		/** Left out when there is nothing to say. */
 		message?: Snippet;
 		/** Stays in reach on a low screen too, such as a phone held sideways for a photo. */
@@ -25,6 +28,21 @@
 	// The bar covers the bottom of the page: a focused field must stop above it.
 	// Set on the page itself, which scrolls: a text field's cursor is scrolled
 	// into view by this and not by the field's own scroll-margin.
+	let bar = $state<HTMLElement>();
+	// A wide page has a header that scrolls away above the page's own part.
+	$effect(() => {
+		const main = bar?.closest('main');
+		if (!main) return;
+		const follow = () =>
+			main.style.setProperty('--above-page', `${main.getBoundingClientRect().top + scrollY}px`);
+		follow();
+		addEventListener('resize', follow);
+		return () => {
+			removeEventListener('resize', follow);
+			main.style.removeProperty('--above-page');
+		};
+	});
+
 	$effect(() => {
 		const page = document.documentElement;
 		page.style.scrollPaddingBottom = `calc(${height}px + 0.75rem)`;
@@ -37,8 +55,8 @@
 	});
 </script>
 
-<div class="done-bar" class:always bind:offsetHeight={height}>
-	{#if message}<p class="small" class:warning>{@render message()}</p>{/if}
+<div class="done-bar" class:always bind:this={bar} bind:offsetHeight={height}>
+	{#if message}<p class="small" class:warning class:calm>{@render message()}</p>{/if}
 	{@render children()}
 </div>
 
@@ -53,7 +71,7 @@
 
 	@media (min-height: 24.01em) {
 		:global(main:has(.done-bar)) {
-			min-height: calc(100dvh - var(--app-tabs-height) - 4px);
+			min-height: calc(100dvh - var(--above-page, calc(var(--app-tabs-height) + 4px)));
 		}
 	}
 
@@ -83,6 +101,12 @@
 	.warning {
 		flex: 1 0 100%;
 		padding-block: 0.3rem;
+	}
+
+	.calm {
+		padding-inline: 0;
+		border-color: transparent;
+		background: none;
 	}
 
 	/* The text gives way first, down to its longest word, so the buttons stay
@@ -126,7 +150,7 @@
 		}
 
 		:global(main:has(.done-bar.always)) {
-			min-height: calc(100dvh - var(--app-tabs-height) - 4px);
+			min-height: calc(100dvh - var(--above-page, calc(var(--app-tabs-height) + 4px)));
 		}
 	}
 

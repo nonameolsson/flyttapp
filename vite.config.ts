@@ -12,6 +12,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
+			// /offline and /slow stand in at whatever address did not come: with paths relative to
+			// that address their scripts and styles are not found.
+			paths: { relative: false },
 			// Run server code in Frankfurt, next to the Supabase database (eu-central-1)
 			// and the household in Sweden. The default, iad1 in the US, added a
 			// transatlantic round trip to every database query on every page.

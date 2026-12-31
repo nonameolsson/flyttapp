@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Checklistan för visningen har nu fyra korta steg: titta, fråga, mät och betygsätt.
 
-Du ser ett steg i taget och kan byta när du vill, så ni kan ta var sitt. Notera och Fota kommer fram på en punkt när du har markerat den, och knapparna för kamera och anteckning finns alltid längst ner. Att mäta är valfritt. Betyget sätter du direkt i sista steget, och när ni båda har betygsatt ser ni varandras betyg där.
+Du ser ett steg i taget och kan byta när du vill, så ni kan ta var sitt. Du kan skriva och fota på varje punkt redan före visningen, och välja Finns inte när bostaden till exempel saknar parkering. Knapparna för kamera och anteckning finns alltid längst ner, och att mäta är valfritt. I sista steget ser du det ni noterade och sätter betyg. När ni båda har betygsatt ser ni varandras betyg och kan bestämma om ni vill gå vidare.
 
 Spec: 7.15.
 

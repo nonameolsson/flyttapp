@@ -31,6 +31,7 @@
 		MAX_NOTE_CHARS,
 		VIEWING_MARKS,
 		VIEWING_STEPS,
+		isFinding,
 		isViewingStep,
 		itemLabel,
 		markLabel,
@@ -45,6 +46,8 @@
 	} from '#lib/viewing.ts';
 	import { MAX_PHOTOS, type GridPhoto, type ViewingPhoto } from '#lib/viewing/photo.ts';
 	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
+	import FindingsList from '#lib/viewing/FindingsList.svelte';
+	import { inView } from '#lib/viewing/in-view.ts';
 	import PhotoStage from '#lib/viewing/PhotoStage.svelte';
 	import { PhotoQueue } from '#lib/viewing/photo-queue.svelte.ts';
 	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
@@ -126,12 +129,53 @@
 	};
 	const asksFor = pageState.url.searchParams.get('step');
 	let step = $state<ViewingStep>(isViewingStep(asksFor) ? asksFor : 'look');
-	let next = $derived(VIEWING_STEPS[VIEWING_STEPS.indexOf(step) + 1]);
+	/** Without a drawing there is little to measure against: the step is there, but not on the way. */
+	let isMeasuring = $derived(
+		data.plans.some(({ rooms }) => rooms.length > 0) || measuredCount(sync.measures) > 0
+	);
+	let next = $derived(
+		step === 'ask' && !isMeasuring ? 'rate' : VIEWING_STEPS[VIEWING_STEPS.indexOf(step) + 1]
+	);
 
-	/** Shows a step. The address follows, so that a reloaded page opens on it. */
+	/** The row of steps, which stays under the top bar, and where it stands before that. */
+	let stepsRow = $state<HTMLElement>();
+	let stepsTop = $state<HTMLElement>();
+	/** The page has scrolled past the row's own place: only the names are left of it. */
+	let isStuck = $state(false);
+	$effect(() => {
+		if (!stepsRow || !stepsTop) return;
+		const root = document.documentElement;
+		const pinned = () => parseFloat(getComputedStyle(stepsRow!).top) || 0;
+		const follow = () => (isStuck = stepsTop!.getBoundingClientRect().top < pinned() - 1);
+		const room = () => {
+			// What is scrolled to stops under the row, not behind it.
+			const isPinned = getComputedStyle(stepsRow!).position === 'sticky';
+			root.style.scrollPaddingTop = isPinned ? `calc(${pinned()}px + 4rem)` : '';
+			follow();
+		};
+		room();
+		addEventListener('scroll', follow, { passive: true });
+		addEventListener('resize', room);
+		return () => {
+			removeEventListener('scroll', follow);
+			removeEventListener('resize', room);
+			root.style.scrollPaddingTop = '';
+		};
+	});
+
+	/** How far down each step was when it was left. */
+	const places: Partial<Record<ViewingStep, number>> = {};
+
+	/** Shows a step where it was left. The address follows, so that a reloaded page opens on it. */
 	function show(to: ViewingStep) {
 		if (to === step) return;
+		places[step] = scrollY;
+		// A step that is new starts with its heading, under the row if that is all there is of the top.
+		const top = scrollY + (stepsTop?.getBoundingClientRect().top ?? 0);
+		const pinned = stepsRow ? parseFloat(getComputedStyle(stepsRow).top) || 0 : 0;
+		const start = Math.min(scrollY, Math.max(0, top - pinned));
 		flushSync(() => (step = to));
+		scrollTo({ top: places[to] ?? start, behavior: 'instant' });
 		// Not a step back for the phone's back button: that leaves the viewing, as the arrow does.
 		const url = `${resolve('/(app)/listings/[id]/viewing', { id: data.listing.id })}?step=${to}`;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query
@@ -213,14 +257,57 @@
 					? m.viewing_step_after()
 					: ratings.mine.overall === null
 						? m.viewing_step_rated()
-						: m.viewing_step_count({ done: ratings.mine.overall, total: 5 })
+						: m.viewing_step_mine({ value: ratings.mine.overall })
 		};
 	});
 
-	// What was there when the page opened is folded; what either member adds shows.
+	/** The step is through, so the way on is what the page is for. */
+	let isStepDone = $derived.by(() => {
+		if (step === 'measure') return measuredCount(sync.measures) > 0;
+		const section = sections.find((one) => one.step === step);
+		return !section || section.done === section.items.length;
+	});
+	/** What the viewing was meant to tell and has not, by the step where it is. */
+	let left = $derived.by(() => {
+		const [look, ask] = sections;
+		const checks = look.items.length - look.done;
+		const questions = ask.items.filter(({ answer }) => answer.trim() === '').length;
+		return [
+			...(checks > 0
+				? [
+						{
+							step: look.step,
+							text:
+								checks === 1
+									? m.viewing_left_checks_one()
+									: m.viewing_left_checks({ count: checks })
+						}
+					]
+				: []),
+			...(questions > 0
+				? [
+						{
+							step: ask.step,
+							text:
+								questions === 1
+									? m.viewing_left_questions_one()
+									: m.viewing_left_questions({ count: questions })
+						}
+					]
+				: [])
+		];
+	});
+	let findings = $derived(items.filter(isFinding));
+
+	const dayOf = (value: string | number) =>
+		new Date(value).toLocaleDateString('en-CA', { timeZone: data.timeZone });
+	/** Today's notes show, whoever wrote them; older ones are folded. */
+	const isToday = (note: ViewingNote) => dayOf(note.created_at) === dayOf(Date.now());
+	let newNotes = $derived(sync.notes.filter(isToday).toReversed());
+	let earlierNotes = $derived(sync.notes.filter((note) => !isToday(note)).toReversed());
+	let noteCount = $derived(newNotes.length + sync.pending.notes.length);
+	/** Which notes there were when the page opened: only what is new is told when it is left. */
 	const before = untrack(() => new Set(data.notes.map((note) => note.id)));
-	let newNotes = $derived(sync.notes.filter((note) => !before.has(note.id)).toReversed());
-	let earlierNotes = $derived(sync.notes.filter((note) => before.has(note.id)).toReversed());
 	let mapUrl = $derived(externalMapUrl(data.listing));
 	/** A length that cannot be read. */
 	let notMeasured = $state(false);
@@ -231,6 +318,9 @@
 	}
 	/** The rooms whose measurements are not used until a member has said that they are right. */
 	let asked = $state<string[]>([]);
+	/** One of those questions is on the screen, which says it better than the bar. */
+	let isAskedSeen = $state(false);
+	let isAsking = $derived(asked.length > 0 && !(step === 'measure' && isAskedSeen));
 	// The furniture page leads here about a question; it is known once the drawing has loaded.
 	let isAnswering = pageState.url.searchParams.has('answer');
 	$effect(() => {
@@ -255,6 +345,23 @@
 	let noteProblem = $state<string | null>(null);
 
 	let photoProblem = $state<string | null>(null);
+	/** Photos of the home taken just now, which lie on another part of the page. */
+	let added = $state<{ count: number; id: string } | null>(null);
+	const ADDED_MS = 8000;
+	$effect(() => {
+		// The time starts when nothing else is said about them.
+		if (!added || photos.count > 0) return;
+		const timer = setTimeout(() => (added = null), ADDED_MS);
+		return () => clearTimeout(timer);
+	});
+	function showAdded() {
+		const id = added?.id;
+		added = null;
+		show('look');
+		flushSync();
+		photoHeading?.scrollIntoView({ block: 'start', behavior: 'instant' });
+		if (id) focusPhoto(page, id, photoHeading);
+	}
 	let leaveBlocked = $state<'offline' | 'refused' | 'rating' | null>(null);
 	// The message is about the last try to leave: it goes with the next thing done.
 	$effect(() => {
@@ -294,8 +401,21 @@
 
 	/** The bar is only its buttons until something needs a look or is on its way. */
 	let barSays = $derived(
-		Boolean(trouble || photoProblem || hasProblem || hasDraft || ratingWaits || asked.length > 0) ||
+		Boolean(
+			trouble ||
+			photoProblem ||
+			hasProblem ||
+			hasDraft ||
+			ratingWaits ||
+			isAsking ||
+			added ||
 			photos.count > 0
+		)
+	);
+
+	/** What the bar says is only how the photos are doing: no warning. */
+	let isCalm = $derived(
+		!trouble && !photoProblem && !hasProblem && (photos.count > 0 || added !== null)
 	);
 
 	// Saving is shown but not read out: every tick and pause in typing would
@@ -358,7 +478,9 @@
 	function retry() {
 		sync.send();
 		photos.send();
+		ratingCard?.resend();
 	}
+	let ratingCard = $state<{ resend: () => void }>();
 
 	/** The note can be spoken (issue #196); the words land in the same draft as typed ones. */
 	const dictation = new Dictation((heard) => {
@@ -368,8 +490,12 @@
 
 	function saveNote() {
 		dictation.finish();
-		const problem = sync.saveDraft();
+		const body = sync.pending.draft.trim();
+		// Only the last thing done can be undone: a note before this one goes out first.
+		if (body) removal.settle();
+		const problem = sync.saveDraft(true);
 		noteProblem = problem ? problemText[problem]() : null;
+		if (body && !problem) removal.start({ note: body });
 	}
 
 	let noteSheet = $state<HTMLDialogElement>();
@@ -462,6 +588,9 @@
 			photoProblem = m.viewing_photo_left_out({ count: photoCount(leftOut), max: MAX_PHOTOS });
 		const count = files.length - unreadable;
 		const total = shownPhotos.length;
+		const last = photos.waiting.at(-1)?.id ?? sync.photos.at(-1)?.id;
+		// A check's own photo lands on its row; one of the home lies below the checks.
+		if (count > 0 && photoItem === null && last) added = { count, id: last };
 		announced = [
 			count === 0
 				? ''
@@ -474,8 +603,11 @@
 			.trim();
 	}
 
-	/** What was just removed, an item, a photo's id or a room's measurements, with its undo. */
-	const removal = new Removal<ViewingItem | Measure | string>((what) => {
+	type Undoable = ViewingItem | Measure | { note: string } | string;
+	/** What was just removed, an item, a photo's id or a room's measurements, or a note that was
+	    just added, with its undo. */
+	const removal = new Removal<Undoable>((what) => {
+		if (typeof what === 'object' && 'note' in what) sync.releaseNote();
 		if (typeof what === 'string') return photos.removeHidden(what, (id) => sync.photoRemoved(id));
 	});
 	let removedPhoto = $derived(typeof removal.what === 'string' ? removal.what : null);
@@ -502,7 +634,10 @@
 	function undoRemove() {
 		const last = removal.take();
 		if (typeof last === 'string') photos.restore(last);
-		else if (last && 'room' in last) {
+		else if (last && 'note' in last) {
+			sync.takeNoteBack();
+			openNote();
+		} else if (last && 'room' in last) {
 			const { plan_url, room, x, y, width_cm, length_cm, height_cm, width_ok, length_ok, door_cm } =
 				last;
 			const sides = room
@@ -556,10 +691,8 @@
 
 	/** Short enough for the space every row keeps for it, so nothing moves when it appears. */
 	function stamp(by: string | null, at: string): string {
-		const day = (value: string | number) =>
-			new Date(value).toLocaleDateString('en-CA', { timeZone: data.timeZone });
 		const time =
-			day(at) === day(Date.now())
+			dayOf(at) === dayOf(Date.now())
 				? formatTime(at, data.timeZone)
 				: formatShortDate(at, data.timeZone);
 		return m.viewing_changed_by({ who: memberName(by), time });
@@ -571,7 +704,8 @@
 	onMount(() => {
 		const url = location.pathname;
 		tellOnLeave = () => {
-			if (newNotes.length + sync.pending.notes.length === 0) return;
+			const written = sync.notes.filter((note) => !before.has(note.id));
+			if (written.length + sync.pending.notes.length === 0) return;
 			void fetch(url, { method: 'PUT', keepalive: true }).catch(() => {});
 		};
 		return () => tellOnLeave();
@@ -638,7 +772,10 @@
 
 <!-- Closed within the undo's time: the member did remove it. -->
 <svelte:window
-	ononline={() => (leaveBlocked = null)}
+	ononline={() => {
+		leaveBlocked = null;
+		ratingCard?.resend();
+	}}
 	onpagehide={() => {
 		removal.settle();
 		tellOnLeave();
@@ -646,11 +783,32 @@
 />
 
 {#snippet status(item: ViewingItem)}
+	{@const { mark, before: other } = sync.signed.get(item.item) ?? {}}
 	<span class="state small muted">
 		{#if item.unsaved}
 			<span class="badge muted">{m.viewing_not_saved()}</span>
-		{:else if item.done || item.answer}
-			{item.updatedAt ? stamp(item.updatedBy, item.updatedAt) : ''}
+		{:else if item.kind === 'question'}
+			{item.updatedAt && (item.done || item.answer) ? stamp(item.updatedBy, item.updatedAt) : ''}
+		{:else if other && item.mark}
+			<!-- The two saw it differently: neither mark goes without a word. -->
+			{#if other.by === undefined}
+				{m.viewing_mark_earlier({ mark: markLabel[other.mark]() })}
+			{:else}
+				<span aria-hidden="true">
+					{m.viewing_mark_before({ who: memberName(other.by), mark: markLabel[other.mark]() })}
+				</span>
+				<span class="visually-hidden">
+					{m.viewing_mark_before_long({
+						who: memberName(other.by),
+						mark: markLabel[other.mark]()
+					})}
+				</span>
+			{/if}
+		{:else if item.done && mark}
+			{stamp(mark.by, mark.at)}
+		{:else if item.done && item.updatedAt}
+			<!-- Marked and written about before the page opened: only who was last is known. -->
+			{stamp(item.updatedBy, item.updatedAt)}
 		{/if}
 	</span>
 {/snippet}
@@ -722,6 +880,20 @@
 	</div>
 {/snippet}
 
+{#snippet noteList()}
+	<ul class="saved-notes">
+		{#each sync.pending.notes as body, i (i)}
+			<li>
+				{body}
+				{#if !(sync.isNoteHeld && i === sync.pending.notes.length - 1)}
+					<span class="badge muted">{m.viewing_not_saved()}</span>
+				{/if}
+			</li>
+		{/each}
+		{#each newNotes as note (note.id)}{@render noteLine(note)}{/each}
+	</ul>
+{/snippet}
+
 <!-- No preloading: data read as a finger lands is older than what the tap saves. -->
 <div class="viewing-page" data-sveltekit-preload-data="false" bind:this={page}>
 	<header>
@@ -746,7 +918,13 @@
 		</div>
 	</header>
 
-	<nav class="steps" aria-label={m.viewing_steps()}>
+	<div class="steps-top" bind:this={stepsTop}></div>
+	<nav
+		class="viewing-steps"
+		class:stuck={isStuck}
+		aria-label={m.viewing_steps()}
+		bind:this={stepsRow}
+	>
 		{#each VIEWING_STEPS as name (name)}
 			<button
 				type="button"
@@ -766,8 +944,8 @@
 			data-step={section.step}
 			hidden={step !== section.step}
 		>
-			<h2 id="viewing-{section.step}" class="visually-hidden" tabindex="-1">{section.title}</h2>
-			<div class="sheet">
+			<h2 id="viewing-{section.step}" tabindex="-1">{section.title}</h2>
+			<div class="sheet list">
 				{#if section.items.length === 0}
 					<p class="muted none">{m.viewing_questions_empty()}</p>
 				{/if}
@@ -781,49 +959,54 @@
 							{#if check}
 								<div class="check">
 									<div class="name">{@render label(item)}</div>
-									<div class="how">
-										<div class="marks" role="group" aria-label={item.text}>
-											{#each VIEWING_MARKS as mark (mark)}
-												<button
-													type="button"
-													class="secondary"
-													aria-pressed={item.mark === mark}
-													onclick={() =>
-														sync.mark(item.kind, item.item, item.mark === mark ? null : mark)}
-												>
-													{markLabel[mark]()}
-												</button>
-											{/each}
-										</div>
-										{@render status(item)}
-									</div>
-									<!-- After the marks, which bring them out: that is the order they are used and
-									     read in. The room is kept from the start, so that a tap never moves the
-									     next row from under the thumb. -->
-									<div class="controls">
-										{#if item.own}{@render removeButton(item)}{/if}
-										{#if !open}
+									<div class="marks" role="group" aria-label={item.text}>
+										{#each VIEWING_MARKS as mark (mark)}
 											<button
 												type="button"
-												class="link"
-												class:later={!item.done}
-												aria-label={m.viewing_note_for({ item: item.text })}
-												onclick={(event) => openAnswer(item, event.currentTarget.closest('li'))}
+												class="secondary"
+												aria-pressed={item.mark === mark}
+												onclick={() =>
+													sync.mark(item.kind, item.item, item.mark === mark ? null : mark)}
 											>
-												{m.viewing_write()}
+												{markLabel[mark]()}
 											</button>
-										{/if}
+										{/each}
+									</div>
+								</div>
+								<!-- All of it from the start, and in one line: a tap never moves the next row from
+								     under the thumb. -->
+								<div class="controls">
+									<button
+										type="button"
+										class="link"
+										aria-label={m.viewing_note_for({ item: item.text })}
+										onclick={(event) => openAnswer(item, event.currentTarget.closest('li'))}
+									>
+										{m.viewing_write()}
+									</button>
+									<button
+										type="button"
+										class="link"
+										aria-label={m.viewing_photo_for({ item: item.text })}
+										aria-disabled={room <= 0}
+										onclick={() => takePhoto(item.item)}
+									>
+										{m.viewing_photo_this()}
+									</button>
+									{#if item.own}{@render removeButton(item)}{/if}
+									{#if item.mark || (item.unsaved && !item.absent)}
+										{@render status(item)}
+									{:else if !item.own}
 										<button
 											type="button"
-											class="link"
-											class:later={!item.done}
-											aria-label={m.viewing_photo_for({ item: item.text })}
-											aria-disabled={room <= 0}
-											onclick={() => takePhoto(item.item)}
+											class="link absent"
+											aria-pressed={item.absent}
+											aria-label={m.viewing_absent_for({ item: item.text })}
+											onclick={() => sync.absent(item.item, !item.absent)}
 										>
-											{m.viewing_photo_short()}
+											{m.viewing_absent()}
 										</button>
-									</div>
+									{/if}
 								</div>
 							{:else}
 								<label class="line tick">
@@ -872,6 +1055,17 @@
 										typing = null;
 										if (item.unsaved) sync.send();
 									}}></textarea>
+								{#if check}
+									{@const answer = sync.signed.get(item.item)?.answer}
+									<!-- The room is there while it is written, so that saving moves nothing. -->
+									{#if answer || item.unsaved || typing?.item === item.item}
+										<p class="signed small muted">
+											{#if answer && item.answer && !item.unsaved}
+												{stamp(answer.by, answer.at)}
+											{/if}
+										</p>
+									{/if}
+								{/if}
 							{/if}
 							{#if check && own.length > 0}
 								<PhotoGrid photos={own} all={shownPhotos} layout="strip" onopen={openPhoto} />
@@ -899,7 +1093,9 @@
 									</button>
 								</div>
 							{:else if item.problem}
-								<p id={problemId} class="error small" role="alert">{problemText[item.problem]()}</p>
+								<p id={problemId} class="error small" role="alert" {@attach inView}>
+									{problemText[item.problem]()}
+								</p>
 							{/if}
 						</li>
 					{/each}
@@ -929,19 +1125,30 @@
 							<button type="submit" class="secondary">{m.viewing_add()}</button>
 						</div>
 						{#if addProblem?.kind === section.kind}
-							<p id="add-{section.kind}-problem" class="error small" role="alert">
+							<p id="add-{section.kind}-problem" class="error small" role="alert" {@attach inView}>
 								{addProblem.text}
 							</p>
 						{/if}
 					</form>
 				{/if}
 			</div>
-			{#if section.kind === 'check'}{@render photoPart()}{/if}
+			{#if section.kind === 'check'}
+				<div class="beside">
+					{@render photoPart()}
+					<!-- On a computer there is room for the notes too; on a phone they are behind their button. -->
+					{#if newNotes.length + sync.pending.notes.length > 0}
+						<div class="notes-part">
+							<h3>{m.viewing_note()}</h3>
+							<div class="sheet">{@render noteList()}</div>
+						</div>
+					{/if}
+				</div>
+			{/if}
 		</section>
 	{/each}
 
 	<section aria-labelledby="viewing-measure" data-step="measure" hidden={step !== 'measure'}>
-		<h2 id="viewing-measure" class="visually-hidden" tabindex="-1">{m.measure_title()}</h2>
+		<h2 id="viewing-measure" tabindex="-1">{m.viewing_measure_title()}</h2>
 		<MeasurePart
 			listing={data.listing.id}
 			plans={data.plans}
@@ -956,13 +1163,27 @@
 			onroom={(room: string, keep: boolean) => (keep ? sync.keepRoom(room) : sync.dropRoom(room))}
 			bind:invalid={notMeasured}
 			bind:asked
+			bind:isAskedSeen
 		/>
 	</section>
 
 	<section aria-labelledby="viewing-rate" data-step="rate" hidden={step !== 'rate'}>
-		<h2 id="viewing-rate" class="visually-hidden" tabindex="-1">{m.rating_title()}</h2>
+		<h2 id="viewing-rate" tabindex="-1">{m.rating_title()}</h2>
 		<div class="sheet rate">
+			{#if findings.length + shownPhotos.length > 0}
+				<!-- What there is to go by: folded, as the scale is what the step is for. -->
+				<details class="noted">
+					<summary>{m.viewing_findings()}</summary>
+					<FindingsList
+						items={findings}
+						photos={shownPhotos}
+						language={getLocale()}
+						onopen={openPhoto}
+					/>
+				</details>
+			{/if}
 			<RatingCard
+				bind:this={ratingCard}
 				listingId={data.listing.id}
 				userId={data.userId}
 				name={listingName(data.listing)}
@@ -975,13 +1196,34 @@
 				bind:telling
 				bind:drafted={ratingDrafted}
 			/>
+			{#if left.length > 0}
+				<div class="left">
+					<h3>{m.viewing_left_title()}</h3>
+					{#each left as one (one.step)}
+						<button type="button" class="link" onclick={() => show(one.step)}>{one.text}</button>
+					{/each}
+				</div>
+			{/if}
+			{#if ratings.mine && (ratings.other?.revealed || !other) && !ratingDrafted}
+				<!-- What the viewing was for. The answer is given on the home's page, which also has the
+				     letter and says what a no costs. -->
+				<div class="left">
+					<h3>{m.going_on_title()}</h3>
+					<p class="small muted">{m.viewing_going_on_hint()}</p>
+					<a class="button" href={listingUrl} aria-disabled={leaving} onclick={finish}>
+						{m.viewing_going_on()}
+					</a>
+				</div>
+			{/if}
 		</div>
 	</section>
 
 	{#if step !== 'rate'}
 		<p class="shared small muted">
 			{#if other}{m.viewing_shared_with({ name: other })}{/if}
-			{#if unsaved > 0}{m.viewing_saving()}{:else if !ratingDrafted}{m.viewing_all_saved_line()}{/if}
+			{#if unsaved > 0}
+				{#if !trouble && !hasProblem}{m.viewing_saving()}{/if}
+			{:else if !ratingDrafted}{m.viewing_all_saved_line()}{/if}
 		</p>
 	{/if}
 
@@ -1032,13 +1274,18 @@
 			<button type="button" class="link tap" onclick={retry}>{m.viewing_retry()}</button>
 		{:else if photos.count > 0}
 			{sending}
+		{:else if added}
+			{added.count === 1
+				? m.viewing_photo_saved_one()
+				: m.viewing_photo_saved({ count: added.count })}
+			<button type="button" class="link tap" onclick={showAdded}>{m.viewing_show_it()}</button>
 		{:else if hasDraft}
 			{m.viewing_note_open()}
 			<button type="button" class="link tap" onclick={openNote}>{m.viewing_show_it()}</button>
 		{:else if ratingWaits}
 			{m.viewing_rating_open()}
 			<button type="button" class="link tap" onclick={toRating}>{m.viewing_show_it()}</button>
-		{:else if asked.length > 0}
+		{:else if isAsking}
 			{asked.length === 1
 				? m.measure_waiting_one({ room: asked[0].split('\n')[1] })
 				: m.measure_waiting({ count: asked.length })}
@@ -1047,7 +1294,13 @@
 			</button>
 		{/if}
 	{/snippet}
-	<SaveBar bind:height={barHeight} always warning={!!barSays} message={barSays ? says : undefined}>
+	<SaveBar
+		bind:height={barHeight}
+		always
+		warning={!!barSays}
+		calm={isCalm}
+		message={barSays ? says : undefined}
+	>
 		<!-- Photos and checks take turns: the camera is wherever the member is. -->
 		<button
 			type="button"
@@ -1057,10 +1310,11 @@
 			onclick={() => takePhoto(null)}
 		>
 			{m.viewing_photo_short()}
+			{#if shownPhotos.length > 0}<span class="carbon">{shownPhotos.length}</span>{/if}
 		</button>
 		<button type="button" class="secondary bar-button" onclick={openNote}>
 			{m.viewing_note_short()}
-			{#if newNotes.length > 0}<span class="carbon">{newNotes.length}</span>{/if}
+			{#if noteCount > 0}<span class="carbon">{noteCount}</span>{/if}
 		</button>
 		<!-- Pressing it keeps the focus in a field until the click: a field that is left can move
 		     the page, and the button, before the tap has landed. -->
@@ -1068,6 +1322,7 @@
 			<button
 				type="button"
 				class="bar-button on"
+				class:secondary={!isStepDone}
 				onmousedown={(event) => event.preventDefault()}
 				onclick={goOn}
 			>
@@ -1076,13 +1331,13 @@
 		{:else}
 			<a
 				class="button bar-button on"
-				class:secondary={!ratings.mine}
+				class:secondary={!ratings.mine || ratings.other?.revealed || !other}
 				href={listingUrl}
 				aria-disabled={leaving}
 				onmousedown={(event) => event.preventDefault()}
 				onclick={finish}
 			>
-				{ratings.mine ? m.viewing_finished() : m.viewing_back()}
+				{m.viewing_finished()}
 			</a>
 		{/if}
 	</SaveBar>
@@ -1140,12 +1395,7 @@
 		{/if}
 	</form>
 	{#if newNotes.length + sync.pending.notes.length > 0}
-		<ul class="saved-notes">
-			{#each sync.pending.notes as body, i (i)}
-				<li>{body} <span class="badge muted">{m.viewing_not_saved()}</span></li>
-			{/each}
-			{#each newNotes as note (note.id)}{@render noteLine(note)}{/each}
-		</ul>
+		{@render noteList()}
 	{/if}
 	{#if earlierNotes.length > 0}
 		<details class="earlier">
@@ -1159,14 +1409,16 @@
 
 <UndoSlip
 	{removal}
-	text={(what: ViewingItem | Measure | string) =>
+	text={(what: Undoable) =>
 		typeof what === 'string'
 			? m.viewing_photo_removed()
-			: 'room' in what
-				? isDoor(what)
-					? m.measure_removed_door()
-					: m.measure_removed({ room: what.room || m.measure_ceiling() })
-				: m.viewing_removed({ item: what.text })}
+			: 'note' in what
+				? m.viewing_note_saved()
+				: 'room' in what
+					? isDoor(what)
+						? m.measure_removed_door()
+						: m.measure_removed({ room: what.room || m.measure_ceiling() })
+					: m.viewing_removed({ item: what.text })}
 	onundo={undoFromSlip}
 	{barHeight}
 />
@@ -1194,13 +1446,34 @@
 
 	/* The steps of the viewing, all in sight, so that either of two members can
 	   take any of them. */
-	.steps {
+	.viewing-steps {
+		position: sticky;
+		top: var(--app-tabs-height);
+		z-index: 9;
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(4.25rem, 1fr));
+		align-items: start;
 		gap: 0.4rem;
+		/* The room the row has at the top stays its own when it gets lower. */
+		min-height: 3.25rem;
+		pointer-events: none;
 	}
 
-	.steps button {
+	.steps-top {
+		height: 0;
+		margin-bottom: -0.75rem;
+	}
+
+	/* A low screen needs the room more. */
+	@media (max-height: 28rem) {
+		.viewing-steps {
+			position: static;
+		}
+	}
+
+	.viewing-steps button {
+		pointer-events: auto;
+		background: var(--color-bg);
 		display: grid;
 		justify-items: center;
 		align-content: center;
@@ -1210,15 +1483,40 @@
 		line-height: 1.2;
 	}
 
-	.steps button[aria-current] {
+	.viewing-steps button[aria-current] {
 		background: var(--color-accent);
 		border-color: var(--color-accent);
 		color: var(--color-accent-text);
 	}
 
+	/* Under the top bar: the names on one line, on a ground of their own. */
+	.stuck::before {
+		content: '';
+		position: absolute;
+		inset: 0 -0.75rem auto;
+		height: 3.5rem;
+		background: var(--color-bg);
+		border-bottom: 1px solid var(--color-keyline);
+	}
+
+	.stuck button {
+		position: relative;
+		min-height: 2.75rem;
+		margin-top: 0.35rem;
+		padding-block: 0;
+	}
+
+	.stuck .step-state {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+
 	.step-state {
 		font-family: var(--font-body);
-		font-size: 0.8rem;
+		font-size: 0.75rem;
 		font-weight: 400;
 		letter-spacing: 0;
 		text-transform: none;
@@ -1229,6 +1527,7 @@
 	}
 
 	h1 {
+		hyphens: auto;
 		margin: 0.75rem 0 0.15rem;
 		overflow-wrap: anywhere;
 	}
@@ -1294,41 +1593,65 @@
 		container-type: inline-size;
 	}
 
-	/* The check on the left, how it was on the right, and under the check what can be added. */
+	/* The check on the left, how it was on the right; under them what can be added. */
 	.check {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		column-gap: 0.75rem;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
 	}
 
-	/* A narrow phone or enlarged text puts one under the other. */
-	@container (max-width: 18.5em) {
+	/* Enlarged text puts one under the other. */
+	@container (max-width: 14em) {
 		.check {
-			grid-template-columns: minmax(0, 1fr);
+			flex-direction: column;
+			align-items: flex-start;
+			gap: 0.25rem;
 		}
 	}
 
 	.name {
-		padding-top: 0.15rem;
+		min-width: 0;
 		font-family: var(--font-label);
 		font-size: 1.05rem;
 		font-weight: 700;
+		hyphens: auto;
 		line-height: 1.25;
 	}
 
-	@container (min-width: 18.51em) {
-		.how {
-			grid-column: 2;
-			grid-row: 1 / span 2;
-		}
+	.marks {
+		flex: none;
 	}
 
-	.how .state {
-		height: 1.4rem;
+	.check + .controls .link {
+		color: var(--color-muted);
 	}
 
-	.later {
-		visibility: hidden;
+	.controls .absent {
+		margin-left: auto;
+		text-align: right;
+	}
+
+	.check + .controls .absent[aria-pressed='true'] {
+		color: var(--color-text);
+		font-weight: 700;
+		text-decoration: none;
+	}
+
+	.absent[aria-pressed='true']::before {
+		content: '✓ ';
+	}
+
+	.check + .controls .state {
+		flex: 0 1 auto;
+		justify-content: flex-end;
+		margin-left: auto;
+		height: 2.75rem;
+	}
+
+	.signed {
+		min-height: 1.3em;
+		margin: 0 0 0.35rem;
 	}
 
 	/* Enlarged text puts the status under the name instead of squeezing it. */
@@ -1355,7 +1678,30 @@
 		width: 1.6rem;
 		height: 1.6rem;
 		margin: 0;
-		accent-color: var(--color-accent);
+		appearance: none;
+		padding: 0;
+		border: 2px solid var(--color-muted);
+		border-radius: var(--radius);
+		background: var(--color-surface);
+		cursor: pointer;
+	}
+
+	/* The page's own box: the browser's empty one looks filled in dark schemes. */
+	.tick input:checked {
+		display: grid;
+		place-content: center;
+		border-color: var(--color-accent);
+		background: var(--color-accent);
+	}
+
+	.tick input:checked::before {
+		content: '';
+		width: 0.4rem;
+		height: 0.8rem;
+		margin-top: -0.15rem;
+		border: solid var(--color-accent-text);
+		border-width: 0 0.18rem 0.18rem 0;
+		transform: rotate(45deg);
 	}
 
 	.line q {
@@ -1388,6 +1734,7 @@
 
 	/* In line with the question's text, past its box. */
 	.under-text {
+		margin-top: 0.3rem;
 		padding-left: 2.35rem;
 	}
 
@@ -1483,6 +1830,88 @@
 
 	.rate {
 		padding: 0.75rem;
+	}
+
+	section > h2 {
+		margin: 0.25rem 0 0.4rem;
+		font-size: 1.2rem;
+	}
+
+	.noted {
+		margin-bottom: 0.75rem;
+		border-bottom: 1px solid var(--color-border);
+	}
+
+	.noted summary {
+		min-height: 2.75rem;
+	}
+
+	.left {
+		display: grid;
+		justify-items: start;
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--color-border);
+	}
+
+	.left h3,
+	.left p {
+		margin: 0;
+	}
+
+	.left .link {
+		min-height: 2.75rem;
+	}
+
+	.left .button {
+		margin-top: 0.6rem;
+	}
+
+	.notes-part {
+		display: none;
+		margin-top: 1.25rem;
+	}
+
+	.notes-part .saved-notes {
+		border-top: 0;
+	}
+
+	/* A computer: the photos and the notes beside the checks, the rest in the page's own column. */
+	@media (min-width: 64rem) {
+		.viewing-page > :global(*) {
+			width: 100%;
+			max-width: 44.5rem;
+		}
+
+		.viewing-page > section[data-step='look']:not([hidden]) {
+			display: grid;
+			grid-template-columns: minmax(0, 44.5rem) minmax(0, 1fr);
+			align-items: start;
+			column-gap: 1.5rem;
+			max-width: none;
+		}
+
+		.beside {
+			grid-column: 2;
+			grid-row: 1 / span 2;
+		}
+
+		.beside .photo-part {
+			margin-top: 0;
+		}
+
+		.notes-part {
+			display: block;
+		}
+
+		/* The marks stay near what they are about. */
+		.check {
+			justify-content: flex-start;
+		}
+
+		.name {
+			flex: 0 0 18rem;
+		}
 	}
 
 	.none {

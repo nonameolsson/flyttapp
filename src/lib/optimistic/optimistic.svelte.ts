@@ -182,7 +182,7 @@ export class Optimistic<T> {
 						const retry = () => resend(input.action, fields, this.submit(options));
 						saveFailure.show(
 							options.failed?.() ?? m.save_failed(),
-							options.retry ? { retry, keys } : {}
+							options.retry ? { retry, keys } : { keys }
 						);
 					}
 				}

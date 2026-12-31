@@ -7,7 +7,12 @@
 // speech is turned into text by the phone or the browser.
 import { z } from 'zod';
 import { withoutIdentityNumbers } from '#lib/listings/reply.ts';
-import { MAX_RATING_COMMENT, RATING_FIELDS, type RatingField } from '#lib/ratings.ts';
+import {
+	RATING_PREFIX,
+	MAX_RATING_COMMENT,
+	RATING_FIELDS,
+	type RatingField
+} from '#lib/ratings.ts';
 
 /** The longest text read; the same as a note, since it can be saved as one as it is. */
 export const MAX_IMPRESSION_CHARS = 5_000;
@@ -140,7 +145,6 @@ export function parseKeptImpression(raw: string | null, now: number): string | n
  * Saving the note drops the words, so without this a reload would lose the
  * suggestions that came from them.
  */
-const RATING_PREFIX = 'flyttapp:rating:';
 const stepSchema = z.number().int().min(1).max(5);
 const ratingDraftSchema = z.object({
 	at: z.number(),

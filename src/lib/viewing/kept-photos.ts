@@ -82,6 +82,17 @@ export async function keptPhotos(
 		.sort((a, b) => a.at - b.at);
 }
 
+/** Whether photos of a viewing are still only on this device, whoever took them. */
+export async function arePhotosKept(listingId: string): Promise<boolean> {
+	try {
+		const all = await run('readonly', getAll);
+		return all.some((photo) => photo.listingId === listingId && !photo.scope);
+	} catch {
+		// Nothing is kept in private mode.
+		return false;
+	}
+}
+
 /** Removes what is kept: what is too old, or everything when a member signs out. */
 export async function dropKeptPhotos(which: 'old' | 'all', now = Date.now()): Promise<void> {
 	if (which === 'all') {

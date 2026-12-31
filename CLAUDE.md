@@ -300,7 +300,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`icon-maskable-512.png`, drawn by the same script).
 - `src/lib/no-page/`: what the service worker shows when a page does not come:
   `/offline` (no connection) and `/slow` (no answer for 10 seconds), both
-  `NoPage.svelte`, prerendered and in both languages. `late-page.ts` holds the
+  `NoPage.svelte`, prerendered and in both languages, shown at the address that did not come (so `paths.relative` is off in
+  `vite.config.ts`). `late-page.ts` holds the
   time limit and keeps the late page, which `/slow` opens when it comes; an
   address that must be asked for only once goes in `mayBeSlow()`.
 - `src/lib/motion/`: the open tab's mark sliding to the next tab
@@ -448,7 +449,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks and their marks, the
   shared items (`viewing_check`), what the browser keeps until it is saved,
   and when the page is offered. The page has four steps (`VIEWING_STEPS`), all in the page with
-  one shown; go to something in a step with `show(step)` first. Its last step is the home's
+  one shown; go to something in a step with `show(step)` first. A check that the home has none of
+  ("Finns inte") is `done` without a mark; who marked and who wrote is worked out by `signRows()`. Its last step is the home's
   `RatingCard.svelte`, whose form actions both pages take from `src/lib/server/rating-actions.ts`,
   with `reload` in place of SvelteKit's own. `viewing-sync.svelte.ts` beside the page is
   the queue that sends one change at a time to `+server.ts` and tries again;
