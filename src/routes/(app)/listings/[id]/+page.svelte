@@ -3,6 +3,8 @@
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
+	import { noRoomAnswer, roomText } from '#lib/room-text.ts';
+	import { joinList } from '#lib/listings/search-chips.ts';
 	import { reloadPage } from '#lib/instant/instant.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueMonth, todayIn } from '#lib/queues.ts';
@@ -487,11 +489,13 @@
 		return drawings.length > 1 ? m.floor_plan_title_n({ n: i + 1 }) : m.floor_plan_title();
 	}
 
-	/** How many drawings there are: the row's answer. */
+	/** How many drawings there are, or what they say about the furniture: the row's answer. */
 	let planAnswer = $derived(
-		drawings.length === 1
-			? m.floor_plan_answer_one()
-			: m.floor_plan_answer_many({ n: drawings.length })
+		data.furnitureRoom && 'left' in data.furnitureRoom
+			? roomText(data.furnitureRoom.left)
+			: drawings.length === 1
+				? m.floor_plan_answer_one()
+				: m.floor_plan_answer_many({ n: drawings.length })
 	);
 
 	// A drawing's shape is fetched once the page is at rest, so its row opens at
@@ -3230,7 +3234,22 @@
 							{/each}
 						</ul>
 					{/if}
-					<!-- Spec 7.21. -->
+					<!-- Spec 7.21: an estimate, or why there is none. -->
+					{#if data.furnitureRoom}
+						{@const room = data.furnitureRoom}
+						<p>
+							{#if 'left' in room}
+								{#if room.left.length > 0}
+									{m.room_left_named({ names: joinList(room.left) })}
+								{:else}
+									{m.room_all_placed()}
+								{/if}
+								<span class="muted">{m.room_estimate_note()}</span>
+							{:else}
+								{noRoomAnswer[room.reason]()}
+							{/if}
+						</p>
+					{/if}
 					<p>
 						<a
 							class="button secondary"

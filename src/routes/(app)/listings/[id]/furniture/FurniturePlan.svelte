@@ -694,6 +694,7 @@
 	{:else if measuring}
 		<form method="POST" action="?/scale" use:enhance={saveScale}>
 			<input type="hidden" name="plan" value={plan} />
+			<input type="hidden" name="ratio" value={ratio} />
 			<input type="hidden" name="ax" value={line[0].x} />
 			<input type="hidden" name="ay" value={line[0].y} />
 			<input type="hidden" name="bx" value={line[1].x} />
@@ -1031,6 +1032,9 @@
 							<p>
 								<strong>{piece.name}</strong>
 								<span class="muted">{piece.width_cm} × {piece.depth_cm} cm</span>
+								{#if piece.coming === false}
+									<span class="muted">· {m.furniture_not_coming()}</span>
+								{/if}
 							</p>
 							<div class="buttons">
 								{#if !measuring && !missing}
@@ -1059,6 +1063,22 @@
 						</div>
 						{#if editing === piece.id}
 							<div class="edit">
+								<form
+									method="POST"
+									action="?/coming"
+									use:enhance={kept({ reset: false, navigate: false })}
+								>
+									<input type="hidden" name="id" value={piece.id} />
+									<input
+										type="hidden"
+										name="coming"
+										value={piece.coming === false ? 'yes' : 'no'}
+									/>
+									<p class="muted small" id="coming-{piece.id}">{m.furniture_coming_hint()}</p>
+									<button type="submit" class="secondary" aria-describedby="coming-{piece.id}">
+										{piece.coming === false ? m.furniture_coming_yes() : m.furniture_coming_no()}
+									</button>
+								</form>
 								<FurnitureForm
 									{piece}
 									{...problemsOf(piece.id)}

@@ -21,6 +21,8 @@ import { earlierRent, rentLoweredBy, markSince } from '#lib/home-changes.ts';
 import { textHash } from '#lib/server/listing-summary.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { listingSearchText, queryFromUrl, wordsMatch } from '#lib/listings/feed-search.ts';
+import { floorPlansOf } from '#lib/listings/floor-plans.ts';
+import { loadEstimates } from '#lib/server/furniture-estimate.ts';
 import { FEED_LISTING_LIMIT, parseIds } from '#lib/listings/feed.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -34,7 +36,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				`id, title, description, address, area, lat, lng, position_looked_up, type, rooms, size_m2, rent_sek,
 		utilities_sek, balcony, garden, build_year, renovation_year, available_from,
 		available_to, closes_at, contract_type, furnished, first_seen_at, removed_at, created_by,
-		listing_source (source, url, posted_at),
+		listing_source (source, url, posted_at, floor_plans:raw_payload->floorPlans),
 		listing_image (url, position),
 		listing_status (status, viewing_at, answer_by, changed_at),
 		listing_hidden (hidden_at),
@@ -56,7 +58,8 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		money,
 		placesResult,
 		viewings,
-		movePlans
+		movePlans,
+		furniture
 	] = await Promise.all([
 		feedListings().is('removed_at', null),
 		// Homes whose ad is gone that have a status, for the saved view.
@@ -79,7 +82,9 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 		// "Time for the viewing" (spec 7.15).
 		upcomingViewings(locals.supabase),
 		// The moving plan at the top of the feed (spec 7.19).
-		loadFeedPlans(locals.supabase)
+		loadFeedPlans(locals.supabase),
+		// Whether the household's furniture seems to have room (spec 7.21).
+		loadEstimates(locals.supabase)
 	]);
 	// Places are a nicety on the map: without them it still shows the listings.
 	if (placesResult.error) console.error('Loading places failed', placesResult.error.message);
@@ -135,6 +140,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 	// Scores are computed in the page, so slider changes re-rank at once. The
 	// description is replaced by what scoring needs from it, to keep the page small.
 	const locale = getLocale();
+	const aiOn = await askAvailable;
 	const listings = rows.map(
 		({
 			description,
@@ -164,6 +170,7 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 						? listing_summary.warning_signs
 						: null
 			});
+			const room = furniture.estimate(listing.id, floorPlansOf(listing.id, listing_source), aiOn);
 			return {
 				...listing,
 				condition: conditionFor(listing_condition, listing.title, description),
@@ -172,7 +179,9 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 				warnedSign: openSigns(signs, scam_flag)[0]?.kind ?? null,
 				// What the rent covers, for the monthly cost (spec 7.2).
 				included: detectIncluded(`${listing.title ?? ''}\n${description ?? ''}`),
-				sources: listing_source,
+				sources: listing_source.map(({ source, url, posted_at }) => ({ source, url, posted_at })),
+				// The pieces that found no room; null without an answer.
+				furnitureLeft: room && 'left' in room ? room.left : null,
 				image: [...listing_image].sort((a, b) => a.position - b.position)[0]?.url ?? null,
 				status: status?.status ?? 'new',
 				viewingAt: status?.viewing_at ?? null,
@@ -211,7 +220,9 @@ export const load: PageServerLoad = async ({ locals, parent, url }) => {
 			language: locale,
 			me: locals.user!.id
 		}),
-		askAvailable: await askAvailable,
+		askAvailable: aiOn,
+		/** Whether there is furniture to try, for the filter. */
+		hasFurniture: furniture.any,
 		wordMatches,
 		/** The words `wordMatches` was matched for. */
 		wordsKey: words.join(' ')

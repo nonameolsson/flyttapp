@@ -135,10 +135,10 @@ describe('closing', () => {
 });
 
 describe('panelFilterCount', () => {
-	it('counts the source and the type', () => {
+	it('counts the source, the type and the furniture', () => {
 		expect(panelFilterCount(NO_FILTERS)).toBe(0);
-		expect(panelFilterCount({ source: 'qasa', type: '' })).toBe(1);
-		expect(panelFilterCount({ source: 'qasa', type: 'house' })).toBe(2);
+		expect(panelFilterCount({ source: 'qasa', type: '', furniture: false })).toBe(1);
+		expect(panelFilterCount({ source: 'qasa', type: 'house', furniture: true })).toBe(3);
 	});
 });
 
@@ -167,6 +167,7 @@ describe('filters in the URL', () => {
 			layout: 'list',
 			source: 'qasa',
 			type: '',
+			furniture: false,
 			showHidden: true,
 			noPosition: false,
 			onlyNew: false,
@@ -223,6 +224,14 @@ describe('filters in the URL', () => {
 		expect(hasFilters(filters)).toBe(true);
 		expect(filtersToUrl(new URLSearchParams(), filters).toString()).toBe('position=none');
 		expect(filtersFromUrl(new URLSearchParams('position=any')).noPosition).toBe(false);
+	});
+
+	it('filters to the homes where the furniture seems to have room', () => {
+		const filters = filtersFromUrl(new URLSearchParams('furniture=room'));
+		expect(filters.furniture).toBe(true);
+		expect(hasFilters(filters)).toBe(true);
+		expect(filtersToUrl(new URLSearchParams(), filters).toString()).toBe('furniture=room');
+		expect(filtersFromUrl(new URLSearchParams('furniture=1')).furniture).toBe(false);
 	});
 
 	it('filters to new listings, without touching the alert ids', () => {

@@ -239,15 +239,17 @@
 	// Every filter in force is a chip, whether the search or the Filter panel
 	// set it, so there is one place to see and undo them. The order is a chip
 	// of its own: it sorts, it does not filter.
-	type ChipKey = Exclude<QueryChip, 'sort'> | 'source' | 'panel-type';
+	type ChipKey = Exclude<QueryChip, 'sort'> | 'source' | 'panel-type' | 'furniture';
 	let chips = $derived<ChipKey[]>([
 		...(filters.type ? (['panel-type'] as const) : []),
 		...(filters.source ? (['source'] as const) : []),
+		...(filters.furniture ? (['furniture'] as const) : []),
 		...queryChips(query).filter((chip): chip is Exclude<QueryChip, 'sort'> => chip !== 'sort')
 	]);
 
 	function labelFor(chip: ChipKey): string {
 		if (chip === 'source') return m.feed_search_source({ source: sourceText(filters.source) });
+		if (chip === 'furniture') return m.room_filter_chip();
 		if (chip === 'panel-type') return filters.type ? typeLabel[filters.type]() : '';
 		return chipLabel(query, chip);
 	}
@@ -255,6 +257,7 @@
 	/** The search and filters without one chip. */
 	function without(chip: ChipKey): { query: FeedQuery; filters: FeedFilters } {
 		if (chip === 'source') return { query, filters: { ...filters, source: '' } };
+		if (chip === 'furniture') return { query, filters: { ...filters, furniture: false } };
 		if (chip === 'panel-type') return { query, filters: { ...filters, type: '' } };
 		return { query: withoutChip(query, chip), filters };
 	}
@@ -570,6 +573,7 @@
 		return (
 			(!f.source || listing.sources.some((s) => s.source === f.source)) &&
 			(!f.type || listing.type === f.type) &&
+			(!f.furniture || listing.furnitureLeft?.length === 0) &&
 			(!f.noPosition || !listingHasPosition(listing))
 		);
 	}
@@ -1621,6 +1625,20 @@
 					{/each}
 				</select>
 			</label>
+			<!-- Only once there is furniture to try, or the filter is on from the address. -->
+			{#if data.hasFurniture || filters.furniture}
+				<label class="checkbox">
+					<input
+						type="checkbox"
+						bind:checked={filters.furniture}
+						aria-describedby="furniture-filter-hint"
+					/>
+					{m.room_filter()}
+				</label>
+				<p class="muted small" id="furniture-filter-hint">
+					{m.room_filter_hint()}
+				</p>
+			{/if}
 			{#if filtering}
 				<button
 					type="button"
@@ -2176,6 +2194,7 @@
 					filters.view,
 					filters.source,
 					filters.type,
+					filters.furniture,
 					filters.showHidden,
 					showUnstated,
 					JSON.stringify(query)

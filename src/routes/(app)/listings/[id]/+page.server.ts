@@ -4,6 +4,7 @@ import { detectDeposit, detectIncluded, incomeRatio, incomeStanding } from '#lib
 import { loadMoney, saveCosts } from '#lib/server/money.ts';
 import { loadListingTravel } from '#lib/server/places.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
+import { loadEstimates } from '#lib/server/furniture-estimate.ts';
 import { queuesFor } from '#lib/listings/queue-apply.ts';
 import {
 	currentStatus,
@@ -67,7 +68,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		inspectionResult,
 		comparisonResult,
 		similarResult,
-		signingResult
+		signingResult,
+		furniture
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -137,7 +139,9 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		locals.supabase
 			.from('signing_check')
 			.select('step, done, updated_by, updated_at')
-			.eq('listing_id', params.id)
+			.eq('listing_id', params.id),
+		// Whether the household's furniture seems to have room (spec 7.21).
+		loadEstimates(locals.supabase, params.id)
 	]);
 
 	if (listingResult.error) {
@@ -213,12 +217,15 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			));
 		if (!ready) error(409, 'Not made yet');
 	}
+	const floorPlans = floorPlansOf(listing.id, listing_source);
 	return {
+		/** Which furniture seems to have no room, or why there is no answer; null without furniture. */
+		furnitureRoom: furniture.estimate(listing.id, floorPlans, aiAvailable),
 		listing: {
 			...listing,
 			condition: conditionFor(listing_condition, listing.title, listing.description),
 			sources: listing_source,
-			floorPlans: floorPlansOf(listing.id, listing_source),
+			floorPlans,
 			included: detectIncluded(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			deposit: detectDeposit(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 			images: [...listing_image].sort((a, b) => a.position - b.position).map((i) => i.url)

@@ -4,6 +4,7 @@ import {
 	alikeNames,
 	parseCount,
 	parseFurnitureForm,
+	parseRatio,
 	parseRooms,
 	parseScaleForm
 } from '#lib/furniture.ts';
@@ -45,7 +46,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.maybeSingle(),
 		locals.supabase
 			.from('furniture')
-			.select('id, name, width_cm, depth_cm')
+			.select('id, name, width_cm, depth_cm, coming')
 			.order('created_at')
 			// Several alike are added at the same moment.
 			.order('name')
@@ -149,12 +150,17 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const plan = formText(form, 'plan');
 		const parsed = parseScaleForm(form);
+		const ratio = parseRatio(formText(form, 'ratio'));
 		if (!parsed.ok || !plan) {
 			return fail(400, { scaleProblem: parsed.ok ? ('line' as const) : parsed.problem });
 		}
-		const { error: saveError } = await locals.supabase
-			.from('plan_scale')
-			.upsert({ listing_id: params.id, plan_url: plan, ...parsed.value });
+		const { error: saveError } = await locals.supabase.from('plan_scale').upsert({
+			listing_id: params.id,
+			plan_url: plan,
+			...parsed.value,
+			// Without it the feed's estimate waits for the hourly run to look it up.
+			...(ratio !== null && { ratio })
+		});
 		if (saveError) {
 			console.error('Saving a floor plan scale failed', saveError.code, saveError.message);
 			return fail(500, { scaleProblem: 'failed' as const });
@@ -321,6 +327,21 @@ export const actions: Actions = {
 			});
 		}
 		return { saved: id };
+	},
+
+	/** Whether a piece comes along to the new home; one that does not is left out of the estimate. */
+	coming: async ({ request, locals }) => {
+		const form = await request.formData();
+		const { data, error: saveError } = await locals.supabase
+			.from('furniture')
+			.update({ coming: formText(form, 'coming') === 'yes' })
+			.eq('id', formText(form, 'id'))
+			.select('id');
+		if (saveError || data.length === 0) {
+			if (saveError) console.error('Changing furniture failed', saveError.code, saveError.message);
+			return fail(saveError ? 500 : 404, { actionError: true });
+		}
+		return { comingSaved: true };
 	},
 
 	/** Gone from every home's plan too. */
