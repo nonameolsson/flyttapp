@@ -619,7 +619,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/routes/(app)/shortlists/`. The page reads only `shared_shortlist()`: a
   field it should show is added there, never read from the tables. `previewHome()` repeats what that function picks (photo,
   ad) for the sender's preview: change both together. A link preview's fetch
-  (`isLinkPreview()`) is not counted as a view.
+  (`isLinkPreview()`) is not counted as a view. One home's own page ("Länk för andra"
+  in `ShareListing.svelte`, `listings/[id]/share/+server.ts`, `share_home()`) is such a list
+  with `whole_home`: `shared_shortlist()` then adds `whole`, drawn by `WholeHome.svelte`.
 - `src/lib/model-link.ts`: a home's 3D view shared by link (spec 7.21): the form and
   what `PlanModel.svelte` needs. Links are made on `listings/[id]/furniture/share/`;
   the public page is `src/routes/3d/[token]/`, and `SharedHome.svelte` draws it and the
