@@ -11,6 +11,7 @@ import {
 	rescheduledDates
 } from '#lib/move-plan.ts';
 import { todayIn } from '#lib/queues.ts';
+import { furnishingOf } from '#lib/plan-print.ts';
 import { loadFurnishingState } from '#lib/server/plan-print.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -92,7 +93,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		/** Whether the furniture stands on a floor plan that can be printed. */
 		furnishing: plan.data
 			? await loadFurnishingState(locals.supabase, home.id, listing_source)
-			: { state: 'none' as const, signs: false },
+			: furnishingOf([], []),
 		userId: locals.user!.id,
 		signed: currentStatus(listing_status)?.status === 'signed',
 		plan: plan.data && {

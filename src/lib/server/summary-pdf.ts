@@ -145,9 +145,12 @@ export class Writer {
 
 	constructor(
 		private pdf: PDFDocument,
-		readonly fonts: Fonts
+		readonly fonts: Fonts,
+		/** A page to go on writing on, from `y` and down. */
+		on?: { page: PDFPage; y: number }
 	) {
-		this.newPage();
+		if (!on) this.newPage();
+		else [this.page, this.y] = [on.page, on.y];
 	}
 
 	newPage() {

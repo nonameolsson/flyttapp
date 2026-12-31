@@ -6,17 +6,23 @@
 	import { onDestroy } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import { PRINT_COOKIE, printOutcome } from '#lib/plan-print.ts';
+	import { PRINT_COOKIE, printOutcome, type PrintOutcome } from '#lib/plan-print.ts';
 
 	let {
 		listingId,
 		signs,
+		unplaced,
+		inMovePlan = false,
 		unsaved = false,
 		saved
 	}: {
 		listingId: string;
 		/** The home has rooms, and so doors to put a sign on. */
 		signs: boolean;
+		/** How many pieces stand on no drawing. */
+		unplaced: number;
+		/** In the moving plan: the furniture is then placed on another page. */
+		inMovePlan?: boolean;
 		/** A move has not reached the server, and so is not in the PDF. */
 		unsaved?: boolean;
 		/** Waits for the moves on their way to the server; false when they did not arrive. */
@@ -29,7 +35,10 @@
 
 	const address = $derived(resolve('/(app)/listings/[id]/furniture/print.pdf', { id: listingId }));
 
-	let phase = $state<'idle' | 'busy' | 'done' | 'failed' | 'offline'>('idle');
+	const furnitureUrl = $derived(resolve('/(app)/listings/[id]/furniture', { id: listingId }));
+	const moveUrl = $derived(resolve('/(app)/listings/[id]/move', { id: listingId }));
+
+	let phase = $state<'idle' | 'busy' | 'offline' | PrintOutcome>('idle');
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let left = false;
 
@@ -105,13 +114,38 @@
 			</a>
 		{/if}
 	</div>
-	<p class="small" class:silent={phase !== 'busy' && phase !== 'done'} role="status">
-		{#if phase === 'busy'}{m.print_busy()}{:else if phase === 'done'}{m.print_done()}{/if}
-	</p>
-	{#if phase === 'failed'}<p class="error small" role="alert">{m.print_failed()}</p>{/if}
-	{#if phase === 'offline'}<p class="error small" role="alert">{m.print_offline()}</p>{/if}
+	<!-- How it goes takes the hint's place, so that nothing below moves. -->
+	<div class="said">
+		<p class="muted small" class:gone={phase !== 'idle'}>
+			{signs ? m.print_hint_signs() : m.print_hint()}
+		</p>
+		<p class="small" role="status">
+			{#if phase === 'busy'}{m.print_busy()}{:else if phase === 'done'}{m.print_done()}{/if}
+		</p>
+		<p class="error small" role="alert">
+			{#if phase === 'failed'}{m.print_failed()}
+			{:else if phase === 'drawing'}{m.print_failed_drawing()}
+			{:else if phase === 'offline'}{m.print_offline()}
+			{:else if phase === 'signed_out'}
+				{m.print_signed_out()}
+				<!-- This page itself, which leads to signing in and back. -->
+				<a class="tap" href={inMovePlan ? moveUrl : furnitureUrl} data-sveltekit-reload>
+					{m.print_sign_in()}
+				</a>
+			{/if}
+		</p>
+	</div>
 	{#if unsaved}<p class="error small" role="alert">{m.print_unsaved()}</p>{/if}
-	<p class="muted small">{signs ? m.print_hint_signs() : m.print_hint()}</p>
+	{#if unplaced > 0}
+		<p class="small">
+			{unplaced === 1 ? m.print_unplaced_one() : m.print_unplaced_many({ n: unplaced })}
+			{#if inMovePlan}
+				<a class="tap" href={furnitureUrl}>
+					{unplaced === 1 ? m.print_place_one() : m.print_place_many()} →
+				</a>
+			{/if}
+		</p>
+	{/if}
 </div>
 
 <style>
@@ -137,8 +171,10 @@
 		padding-inline: min(1.1rem, 5vw);
 	}
 
+	/* Its own height, or it would lie over the button above it where the two wrap. */
 	.links .tap {
 		padding-block: 0.75rem;
+		margin-block: 0;
 	}
 
 	[aria-disabled='true'] {
@@ -151,8 +187,16 @@
 		max-width: 38rem;
 	}
 
-	/* Always in the page for screen readers, without a gap while it is empty. */
-	.silent {
-		margin-top: -0.5rem;
+	.said {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.said > * {
+		grid-area: 1 / 1;
+	}
+
+	.gone {
+		visibility: hidden;
 	}
 </style>

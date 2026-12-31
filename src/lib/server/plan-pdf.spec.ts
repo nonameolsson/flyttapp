@@ -38,6 +38,7 @@ const numbered = (count: number, placed: number, inRooms = rooms) =>
 		[
 			{
 				url,
+				drawing: 1,
 				scale: { ax: 0.1, ay: 0.95, bx: 0.6, by: 0.95, length_cm: 500 },
 				rooms: inRooms,
 				drawn: [],
@@ -80,6 +81,25 @@ describe('printPicture', () => {
 		const kept = await printPicture(file, bare);
 		const with_ = await sharp(kept.jpeg).raw().toBuffer();
 		expect(with_[((120 - 40) * info.width + 80) * info.channels]).toBeLessThan(150);
+	});
+
+	it('takes no ink for a coloured floor, but keeps the lines on it', async () => {
+		const file = await sharp({
+			create: { width: 600, height: 400, channels: 3, background: '#d2b48c' }
+		})
+			.composite([
+				{
+					input: Buffer.from(
+						'<svg width="600" height="400"><path d="M100 0V400" stroke="#444" stroke-width="3"/></svg>'
+					)
+				}
+			])
+			.png()
+			.toBuffer();
+		const { jpeg } = await printPicture(file, bare);
+		const { data, info } = await sharp(jpeg).raw().toBuffer({ resolveWithObject: true });
+		expect(data[(200 * info.width + 300) * info.channels]).toBeGreaterThan(250);
+		expect(data[(200 * info.width + 100) * info.channels]).toBeLessThan(170);
 	});
 
 	it('is the right way up when the picture says how it was held', async () => {
@@ -138,25 +158,70 @@ describe('furnishingPdf', () => {
 
 	it('lays the page down for a wide drawing and stands it up for a tall one', async () => {
 		const sizes = async (width: number, height: number) =>
-			(await PDFDocument.load(await make(numbered(3, 3), width, height))).getPage(0).getSize();
+			(await PDFDocument.load(await make(numbered(40, 40), width, height))).getPage(0).getSize();
 		expect((await sizes(900, 400)).width).toBeGreaterThan(800);
 		expect((await sizes(400, 1200)).width).toBeLessThan(600);
 	});
 
 	it('has one list while no rooms are known', async () => {
-		const [, list] = await wordsOf(await make(numbered(3, 3, [])));
+		const [list] = await wordsOf(await make(numbered(3, 3, [])));
 		expect(list.join(' ')).toContain('Möbler på ritningen');
 		expect(list.join(' ')).not.toContain('Utanför rummen');
 	});
 });
 
+describe('a home on two drawings', () => {
+	const both = () => {
+		const [plan] = numbered(2, 2).plans;
+		const places = (id: string) => new Map([[id, { x: 0.2, y: 0.3, turn: 0 }]]);
+		return numberFurniture(
+			[
+				{ ...plan, rooms, drawing: 1, places: places('0') },
+				{ ...plan, rooms, drawing: 3, places: places('1') }
+			],
+			pieces(2)
+		);
+	};
+	const made = new Date('2026-12-31T08:30:00Z');
+
+	it('says on every paper which drawing, which home and when', async () => {
+		const print = both();
+		const file = await drawing(600, 400).png().toBuffer();
+		const pictures = (await printPictures(print.plans, answering(file)))!;
+		const found = { home: 'Åkergatan 4', print };
+		const plan = await wordsOf(await furnishingPdf(found, pictures, 'sv', made));
+		const signs = await wordsOf(await signsPdf(found, pictures, 'sv', made));
+		expect(plan[1].join(' ')).toContain('Möblering, Planlösning 3');
+		expect(plan[2].join(' ')).toMatch(/Kök 1 · Planlösning 1.*Kök 2 · Planlösning 3/);
+		expect(signs).toHaveLength(4);
+		expect(signs[2].join(' ')).toMatch(/^Kök 2 Planlösning 3/);
+		expect(signs[1].join(' ')).toContain('Inga möbler ska hit.');
+		for (const page of [...plan, ...signs])
+			expect(page.join(' ')).toMatch(/Gjord 31 dec. 2026 09:30 · Åkergatan 4/);
+	});
+});
+
 describe('signsPdf', () => {
+	it('shows where in the room it stands when the drawing could be had', async () => {
+		const print = numbered(2, 2);
+		const file = await drawing(600, 400).png().toBuffer();
+		const pictures = (await printPictures(print.plans, answering(file)))!;
+		const ones = async (from: typeof pictures | null) =>
+			(await wordsOf(await signsPdf({ home: 'Åkergatan 4', print }, from, 'sv')))[0].filter(
+				(word) => word === '1'
+			).length;
+		// In the list, and once more on the drawing.
+		expect(await ones(pictures)).toBe((await ones(null)) + 1);
+	});
+
 	it('is a page per room with its pieces, however many', async () => {
 		const print = numbered(60, 60);
-		const pages = await wordsOf(await signsPdf({ home: 'Åkergatan 4', print }, 'sv'));
-		expect(pages.map(([name]) => name)).toEqual(['Kök', 'Vardagsrum']);
-		for (const [i, words] of pages.entries())
-			for (const { number } of print.rooms[i].pieces) expect(words).toContain(String(number));
+		const pages = await wordsOf(await signsPdf({ home: 'Åkergatan 4', print }, null, 'sv'));
+		for (const { room, pieces } of print.rooms) {
+			if (!room) continue;
+			const words = pages.filter(([name]) => name === room.name).flat();
+			for (const { number } of pieces) expect(words).toContain(String(number));
+		}
 	});
 });
 

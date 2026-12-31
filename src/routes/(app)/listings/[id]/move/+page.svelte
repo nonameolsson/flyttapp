@@ -459,7 +459,12 @@
 
 	{#snippet furnishing()}
 		{#if data.furnishing.state === 'ready'}
-			<PrintFurnishing listingId={data.listing.id} signs={data.furnishing.signs} />
+			<PrintFurnishing
+				listingId={data.listing.id}
+				signs={data.furnishing.signs}
+				unplaced={data.furnishing.unplaced}
+				inMovePlan
+			/>
 		{:else if data.furnishing.state === 'empty'}
 			<p>
 				{m.move_furnishing_empty()}

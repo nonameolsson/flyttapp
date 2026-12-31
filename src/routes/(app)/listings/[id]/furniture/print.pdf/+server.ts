@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { getLocale } from '#lib/paraglide/runtime.js';
-import { PRINT_COOKIE, printCookie } from '#lib/plan-print.ts';
+import { PRINT_COOKIE, printCookie, type PrintOutcome } from '#lib/plan-print.ts';
 import { furnishingFileName, furnishingPdf, signsPdf } from '#lib/server/plan-pdf.ts';
 import { loadFurnishing, printPictures } from '#lib/server/plan-print.ts';
 import { streamed } from '#lib/server/streamed.ts';
@@ -10,16 +10,17 @@ import type { RequestHandler } from './$types';
  * The furniture plan to print for the day of the move (spec 7.21, 7.19), or
  * with `?signs` a page per room for its door. Made from what is saved and never
  * stored. The drawing is the landlord's, so this is only for the household.
- * `?ask` is the page's name for this download, which it gets the outcome of.
+ * `?ask` is the page's name for this download, which it gets the outcome of. Someone
+ * whose session has ended is answered in `hooks.server.ts`.
  */
 export const GET: RequestHandler = async ({ locals, params, url, cookies }) => {
-	const tell = (outcome: 'done' | 'failed') => {
+	const tell = (outcome: PrintOutcome) => {
 		const value = printCookie(url.searchParams.get('ask'), outcome);
 		if (value) cookies.set(PRINT_COOKIE, value, { path: '/', httpOnly: false, maxAge: 60 });
 	};
 	// Returned rather than thrown, so that the cookie comes along.
-	const refuse = (status: number, message: string) => {
-		tell('failed');
+	const refuse = (status: number, message: string, outcome: PrintOutcome = 'failed') => {
+		tell(outcome);
 		return json({ message }, { status });
 	};
 
@@ -28,15 +29,16 @@ export const GET: RequestHandler = async ({ locals, params, url, cookies }) => {
 	if (!found) return refuse(404, 'Not found');
 	const language = getLocale();
 	const signs = url.searchParams.has('signs');
-	if (signs && found.print.rooms.every(({ name }) => name === null))
+	if (signs && found.print.rooms.every(({ room }) => room === null))
 		return refuse(404, 'Not found');
 
 	let bytes: Uint8Array<ArrayBuffer>;
 	try {
-		if (signs) bytes = await signsPdf(found, language);
+		const pictures = await printPictures(found.print.plans);
+		// The signs do without it, and then only list what goes in each room.
+		if (signs) bytes = await signsPdf(found, pictures, language);
 		else {
-			const pictures = await printPictures(found.print.plans);
-			if (!pictures) return refuse(502, 'The floor plan could not be fetched');
+			if (!pictures) return refuse(502, 'The floor plan could not be fetched', 'drawing');
 			bytes = await furnishingPdf(found, pictures, language);
 		}
 	} catch (cause) {

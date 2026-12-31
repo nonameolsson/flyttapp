@@ -6,6 +6,8 @@ import { roomAt, type Furniture, type Place, type PlanScale, type Room } from '#
 /** One of the home's drawings with what stands on it. */
 export type PlanToPrint = {
 	url: string;
+	/** Which of the home's drawings it is, as the app counts them: 1 and up. */
+	drawing: number;
 	scale: PlanScale;
 	rooms: Room[];
 	/** The furniture that is drawn on it from the start, which is hidden. */
@@ -15,8 +17,8 @@ export type PlanToPrint = {
 };
 
 export type Numbered = { number: number; piece: Furniture; place: Place };
-/** `name` is null for what stands outside every room. */
-export type RoomList = { name: string | null; pieces: Numbered[] };
+/** A room of one of the plans; null for what stands outside every room of it. */
+export type RoomList = { plan: number; room: Room | null; pieces: Numbered[] };
 
 export type PrintedPlan = Omit<PlanToPrint, 'places'> & { pieces: Numbered[] };
 
@@ -28,22 +30,27 @@ export type FurnishingPrint = {
 	unplaced: Furniture[];
 };
 
-/**
- * Whether there is anything to print: 'none' without a scale, 'empty' while no
- * piece stands on a drawing that has one.
- */
-export type FurnishingState = 'none' | 'empty' | 'ready';
+/** One of the home's drawings, as far as it decides what there is to print. */
+export type Printable = { measured: boolean; hasRooms: boolean; placed: readonly string[] };
 
-export function furnishingState(
-	plans: readonly { url: string }[],
-	scales: readonly { plan_url: string }[],
-	places: readonly { plan_url: string }[]
-): FurnishingState {
-	const measured = plans.filter(({ url }) => scales.some((scale) => scale.plan_url === url));
-	if (measured.length === 0) return 'none';
-	return measured.some(({ url }) => places.some((place) => place.plan_url === url))
-		? 'ready'
-		: 'empty';
+export type Furnishing = {
+	/** 'none' without a scale, 'empty' while no piece stands on a drawing that has one. */
+	state: 'none' | 'empty' | 'ready';
+	/** There are rooms, and so doors to put a sign on. */
+	signs: boolean;
+	/** How many of the pieces that come along stand on no drawing. */
+	unplaced: number;
+};
+
+/** What there is to print; `coming` is the furniture that comes along, by its id. */
+export function furnishingOf(plans: readonly Printable[], coming: readonly string[]): Furnishing {
+	const measured = plans.filter((plan) => plan.measured);
+	const printed = measured.filter(({ placed }) => placed.some((id) => coming.includes(id)));
+	return {
+		state: measured.length === 0 ? 'none' : printed.length > 0 ? 'ready' : 'empty',
+		signs: printed.some(({ hasRooms }) => hasRooms),
+		unplaced: coming.filter((id) => !measured.some(({ placed }) => placed.includes(id))).length
+	};
 }
 
 /**
@@ -53,17 +60,20 @@ export function furnishingState(
 export const PRINT_COOKIE = 'print_outcome';
 const ASK = /^[\w-]{1,64}$/;
 
-export function printCookie(ask: string | null, outcome: 'done' | 'failed'): string | null {
+/** 'drawing' is a landlord's drawing that could not be had. */
+const OUTCOMES = ['done', 'failed', 'drawing', 'signed_out'] as const;
+export type PrintOutcome = (typeof OUTCOMES)[number];
+
+export function printCookie(ask: string | null, outcome: PrintOutcome): string | null {
 	return ask && ASK.test(ask) ? `${ask}.${outcome}` : null;
 }
 
-export function printOutcome(cookies: string, ask: string): 'done' | 'failed' | null {
+export function printOutcome(cookies: string, ask: string): PrintOutcome | null {
 	const value = cookies
 		.split('; ')
 		.find((cookie) => cookie.startsWith(`${PRINT_COOKIE}=`))
 		?.slice(PRINT_COOKIE.length + 1);
-	if (value === `${ask}.done`) return 'done';
-	return value === `${ask}.failed` ? 'failed' : null;
+	return OUTCOMES.find((outcome) => value === `${ask}.${outcome}`) ?? null;
 }
 
 /** The names with a number after those that come more than once: "Sovrum 1", "Sovrum 2". */
@@ -90,10 +100,10 @@ export function numberFurniture(
 ): FurnishingPrint {
 	const names = apart(plans.flatMap(({ rooms }) => rooms.map(({ name }) => name)));
 	const lists: RoomList[] = [];
-	const outside: Numbered[] = [];
+	const outside: RoomList[] = [];
 	let named = 0;
 	let number = 0;
-	const printed = plans.map(({ places, ...plan }): PrintedPlan => {
+	const printed = plans.map(({ places, ...plan }, index): PrintedPlan => {
 		const rooms = plan.rooms.map((room) => ({ ...room, name: names[named++] }));
 		const standing = furniture
 			.flatMap((piece) => {
@@ -107,14 +117,14 @@ export function numberFurniture(
 				.filter((one) => one.room === room)
 				.map(({ piece, place }) => ({ number: ++number, piece, place }));
 			pieces.push(...inRoom);
-			if (room) lists.push({ name: room.name, pieces: inRoom });
-			else outside.push(...inRoom);
+			if (room || inRoom.length > 0)
+				(room ? lists : outside).push({ plan: index, room, pieces: inRoom });
 		}
 		return { ...plan, rooms, pieces };
 	});
 	return {
 		plans: printed,
-		rooms: outside.length > 0 ? [...lists, { name: null, pieces: outside }] : lists,
+		rooms: [...lists, ...outside],
 		unplaced: furniture.filter(({ id }) => !plans.some(({ places }) => places.has(id)))
 	};
 }
@@ -185,8 +195,10 @@ const encloses = (shape: Shape, box: Box) => {
 	});
 };
 
-/** Where a number goes; `to` is on its piece when it stands beside it. */
-export type Label = Spot & { to: Spot | null };
+/** The looks a piece's label may have, the best first; the last of each is the smallest. */
+export type Looks<L extends Size> = { within: readonly L[]; beside: readonly L[] };
+/** Where a label goes and which look it got; `to` is on its piece when it stands beside it. */
+export type Label<L extends Size> = Spot & { to: Spot | null; look: L };
 
 /** Tries across a piece, its middle first. */
 const TRIES = [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75];
@@ -197,66 +209,81 @@ const AROUND = 24;
 const STEP = 4;
 
 /**
- * Where each piece's number goes, none on top of another: in the middle of the
+ * Where each piece's label goes, none on top of another: in the middle of the
  * piece, else elsewhere on it, clear of smaller pieces that stand on it. A piece
- * too small for its number gets it beside it, and a line is then drawn to it
- * (`to`), which ends where the piece itself is seen.
+ * too small for its label gets it beside it, and a line is then drawn to it
+ * (`to`), which ends where the piece itself is seen. `area` is the paper there is.
  */
-export function placeLabels(
+export function placeLabels<L extends Size>(
 	shapes: readonly Shape[],
-	labels: readonly Size[],
-	area: Size
-): Label[] {
-	const page: Box = { x1: 0, y1: 0, x2: area.width, y2: area.height };
+	looks: readonly Looks<L>[],
+	area: Box
+): Label<L>[] {
 	const outlines = shapes.map(cornersOf);
 	const sizeOf = (i: number) => shapes[i].width * shapes[i].height;
-	const placed: (Spot & { beside: boolean })[] = [];
+	const placed: (Spot & { beside: boolean; look: L })[] = [];
 	const taken: Box[] = [];
+	let crowded = false;
 	// The small ones first: they have the least room to choose from.
 	const order = shapes.map((_, i) => i).sort((a, b) => sizeOf(a) - sizeOf(b) || a - b);
 
 	for (const i of order) {
 		const shape = shapes[i];
-		const free = (at: Spot) => {
-			const box = boxAt(at, labels[i]);
-			return inside(box, page) && !taken.some((other) => meet(box, other));
+		const { within, beside } = looks[i];
+		const free = (at: Spot, look: L) => {
+			const box = boxAt(at, look);
+			return inside(box, area) && !taken.some((other) => meet(box, other));
 		};
-		const covers = (at: Spot, others: number[]) => {
-			const corners = cornersOfBox(boxAt(at, labels[i]));
+		const covers = (at: Spot, look: L, others: number[]) => {
+			const corners = cornersOfBox(boxAt(at, look));
 			return others.some((other) => touching(corners, outlines[other]));
 		};
-		const others = order.filter((other) => other !== i);
 		const onTop = order.slice(0, order.indexOf(i));
-		const own = WITHIN.map(({ x, y }) =>
-			onShape(shape, { x: (x * shape.width) / 2, y: (y * shape.height) / 2 })
-		).filter((at) => encloses(shape, boxAt(at, labels[i])) && free(at));
+		const own = (look: L) =>
+			WITHIN.map(({ x, y }) =>
+				onShape(shape, { x: (x * shape.width) / 2, y: (y * shape.height) / 2 })
+			).filter((at) => encloses(shape, boxAt(at, look)) && free(at, look));
 
-		let spot: (Spot & { beside: boolean }) | null = null;
-		const within = own.find((at) => !covers(at, onTop));
-		if (within) spot = { ...within, beside: false };
-		// Beside it on clear floor and close by, else anywhere close, else as near as there is space.
-		const near = Math.max(shape.width, shape.height) / 2 + 60;
-		const far = Math.hypot(area.width, area.height);
-		for (const { reach, avoid } of [
-			{ reach: near, avoid: order },
-			{ reach: far, avoid: [i] }
-		]) {
-			for (let away = STEP; !spot && away <= reach; away += STEP) {
-				for (let turn = 0; !spot && turn < AROUND; turn++) {
+		let spot: (typeof placed)[number] | null = null;
+		for (const look of within) {
+			const at = own(look).find((at) => !covers(at, look, onTop));
+			if (!at) continue;
+			spot = { ...at, beside: false, look };
+			break;
+		}
+		const around = (look: L, reach: number, avoid: number[]) => {
+			for (let away = STEP; away <= reach; away += STEP) {
+				for (let turn = 0; turn < AROUND; turn++) {
 					const angle = (turn / AROUND) * 2 * Math.PI;
 					const at = { x: shape.x + Math.cos(angle) * away, y: shape.y + Math.sin(angle) * away };
-					if (free(at) && !covers(at, avoid)) spot = { ...at, beside: true };
+					if (free(at, look) && !covers(at, look, avoid)) return { ...at, beside: true, look };
 				}
 			}
-			// On the piece, although another stands there, is better than far away.
-			if (!spot && own[0] && others.length > 0) spot = { ...own[0], beside: false };
-		}
-		spot ??= { x: shape.x, y: shape.y, beside: false };
+			return null;
+		};
+		// Beside it on clear floor and close by, else on it although another stands there,
+		// else as near as there is space.
+		const near = Math.max(shape.width, shape.height) / 2 + 60;
+		for (const look of beside) spot ??= around(look, near, order);
+		const smallest = within.at(-1)!;
+		const [on] = spot ? [] : own(smallest);
+		if (on) spot = { ...on, beside: false, look: smallest };
+		const last = beside.at(-1)!;
+		spot ??= around(last, Math.hypot(area.x2 - area.x1, area.y2 - area.y1), [i]);
+		if (!spot) crowded = true;
+		spot ??= { x: shape.x, y: shape.y, beside: false, look: smallest };
 		placed[i] = spot;
-		taken.push(boxAt(spot, labels[i]));
+		taken.push(boxAt(spot, spot.look));
 	}
-	return placed.map(({ x, y, beside }, i) => {
-		if (!beside) return { x, y, to: null };
+	// The larger looks took up the paper: all get their smallest instead.
+	if (crowded && looks.some(({ within, beside }) => within.length > 1 || beside.length > 1))
+		return placeLabels(
+			shapes,
+			looks.map(({ within, beside }) => ({ within: within.slice(-1), beside: beside.slice(-1) })),
+			area
+		);
+	return placed.map(({ x, y, beside, look }, i) => {
+		if (!beside) return { x, y, look, to: null };
 		const shape = shapes[i];
 		const smaller = order.slice(0, order.indexOf(i));
 		const seen = WITHIN.map((at) =>
@@ -268,7 +295,7 @@ export function placeLabels(
 				!smaller.some((other) => touching(cornersOfBox(dot), outlines[other]))
 			);
 		});
-		return { x, y, to: seen ?? { x: shape.x, y: shape.y } };
+		return { x, y, look, to: seen ?? { x: shape.x, y: shape.y } };
 	});
 }
 

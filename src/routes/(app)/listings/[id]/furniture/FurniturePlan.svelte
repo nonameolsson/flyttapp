@@ -27,6 +27,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { firstView, hasBack } from '#lib/plan-model.ts';
+	import { furnishingOf } from '#lib/plan-print.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
 	import PrintFurnishing from '../PrintFurnishing.svelte';
@@ -440,6 +441,20 @@
 			const place = placeOf(piece.id);
 			return place ? [{ piece, place }] : [];
 		})
+	);
+	/** What can be printed, as it stands now: this drawing and the home's others. */
+	const printing = $derived(
+		furnishingOf(
+			[
+				{
+					measured: data.scale !== null,
+					hasRooms: rooms.length > 0,
+					placed: pieces.map(({ piece }) => piece.id)
+				},
+				...data.others
+			],
+			data.furniture.filter(({ coming }) => coming !== false).map(({ id }) => id)
+		)
 	);
 	const chosen = $derived(pieces.find(({ piece }) => piece.id === selected) ?? null);
 
@@ -1004,14 +1019,6 @@
 				{#if pieces.some(({ piece }) => hasBack(piece.name))}{m.fit_back()}{/if}
 			</p>
 		{/if}
-		{#if pieces.length > 0 && !painting && (!folding || unfolded)}
-			<PrintFurnishing
-				listingId={data.listing.id}
-				signs={rooms.length > 0}
-				unsaved={sync.failing}
-				saved={() => sync.unsent === 0 || sync.settled()}
-			/>
-		{/if}
 		<button
 			type="button"
 			class="link tap"
@@ -1028,6 +1035,22 @@
 		</button>
 	{/if}
 	{@render furniture()}
+	{#if printing.state === 'ready'}
+		<section
+			class="furniture-part"
+			aria-labelledby="print-title"
+			hidden={draft !== null || painting || (folding && !unfolded)}
+		>
+			<h2 id="print-title">{m.print_section()}</h2>
+			<PrintFurnishing
+				listingId={data.listing.id}
+				signs={printing.signs}
+				unplaced={printing.unplaced}
+				unsaved={sync.failing}
+				saved={() => sync.unsent === 0 || sync.settled()}
+			/>
+		</section>
+	{/if}
 {/snippet}
 
 {#snippet scaleFirst()}

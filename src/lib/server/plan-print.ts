@@ -5,10 +5,10 @@ import { listingName } from '#lib/listings/labels.ts';
 import { coverDrawn } from '#lib/plan-clear.ts';
 import {
 	partToPrint,
-	furnishingState,
+	furnishingOf,
 	numberFurniture,
+	type Furnishing,
 	type FurnishingPrint,
-	type FurnishingState,
 	type PlanToPrint,
 	type PrintedPlan
 } from '#lib/plan-print.ts';
@@ -26,7 +26,7 @@ import { planPicture } from './plan-picture.ts';
 type Client = SupabaseClient<Database>;
 
 /** A drawing's rooms: the members' own, else as AI read them. */
-function roomsOf(
+export function roomsOf(
 	url: string,
 	own: { plan_url: string; rooms: Json }[],
 	readings: { plan_url: string; reading: Json | null }[]
@@ -36,36 +36,34 @@ function roomsOf(
 	return parseRooms(of(own)?.rooms) ?? savedReading(of(readings)?.reading)?.rooms ?? [];
 }
 
-/**
- * Whether there is a furniture plan to print, and rooms to make door signs for,
- * for the moving plan. Only logged when it cannot be told.
- */
+/** What there is to print, for the moving plan. Only logged when it cannot be told. */
 export async function loadFurnishingState(
 	supabase: Client,
 	listing: string,
 	sources: { floor_plans: Json | null }[]
-): Promise<{ state: FurnishingState; signs: boolean }> {
-	const none = { state: 'none' as const, signs: false };
+): Promise<Furnishing> {
 	const plans = floorPlansOf(listing, sources);
-	if (plans.length === 0) return none;
-	const [scales, places, rooms, readings] = await Promise.all([
+	if (plans.length === 0) return furnishingOf([], []);
+	const [coming, scales, places, rooms, readings] = await Promise.all([
+		supabase.from('furniture').select('id').eq('coming', true),
 		supabase.from('plan_scale').select('plan_url').eq('listing_id', listing),
-		supabase.from('furniture_place').select('plan_url').eq('listing_id', listing),
+		supabase.from('furniture_place').select('plan_url, furniture_id').eq('listing_id', listing),
 		supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', listing),
 		supabase.from('plan_reading').select('plan_url, reading').eq('listing_id', listing)
 	]);
-	if (scales.error || places.error || rooms.error || readings.error) {
-		const failed = scales.error ?? places.error ?? rooms.error ?? readings.error;
+	if (coming.error || scales.error || places.error || rooms.error || readings.error) {
+		const failed = coming.error ?? scales.error ?? places.error ?? rooms.error ?? readings.error;
 		console.error('Loading whether furniture is placed failed', failed?.message);
-		return none;
+		return furnishingOf([], []);
 	}
-	const printed = plans.filter(({ url }) =>
-		[scales.data, places.data].every((rows) => rows.some((row) => row.plan_url === url))
+	return furnishingOf(
+		plans.map(({ url }) => ({
+			measured: scales.data.some((row) => row.plan_url === url),
+			hasRooms: roomsOf(url, rooms.data, readings.data).length > 0,
+			placed: places.data.filter((row) => row.plan_url === url).map((row) => row.furniture_id)
+		})),
+		coming.data.map(({ id }) => id)
 	);
-	return {
-		state: furnishingState(plans, scales.data, places.data),
-		signs: printed.some(({ url }) => roomsOf(url, rooms.data, readings.data).length > 0)
-	};
 }
 
 /**
@@ -113,13 +111,14 @@ export async function loadFurnishing(
 	if (!listing.data) return null;
 
 	const measured = floorPlansOf(id, listing.data.listing_source).flatMap(
-		({ url }): PlanToPrint[] => {
+		({ url }, i): PlanToPrint[] => {
 			const scale = scales.data?.find((row) => row.plan_url === url);
 			if (!scale) return [];
 			const reading = savedReading(readings.data?.find((row) => row.plan_url === url)?.reading);
 			return [
 				{
 					url,
+					drawing: i + 1,
 					scale,
 					rooms: roomsOf(url, rooms.data ?? [], readings.data ?? []),
 					drawn:
@@ -128,7 +127,11 @@ export async function loadFurnishing(
 						[],
 					places: new Map(
 						(places.data ?? [])
-							.filter((place) => place.plan_url === url)
+							.filter(
+								(place) =>
+									place.plan_url === url &&
+									furniture.data?.some(({ id }) => id === place.furniture_id)
+							)
 							.map(({ furniture_id, x, y, turn }) => [furniture_id, { x, y, turn }])
 					)
 				}
@@ -159,6 +162,32 @@ const LONG_SIDE_PX = 2400;
 /** The darkest the drawing gets, so that the furniture's own lines are the blackest. */
 const DARKEST = 70;
 
+/** A floor lighter than this becomes white: it says nothing on paper, and takes ink. */
+const LIGHT = 120;
+/** So much of a floor's own tone is all of it, as boards and tiles are not of one tone. */
+const EVEN = 0.92;
+
+/**
+ * The tone of the floor that each pixel is on: what most of what is around it has,
+ * whatever thin lines and letters are drawn there.
+ */
+async function toneUnder(grey: Uint8Array, { width, height }: { width: number; height: number }) {
+	const { default: sharp } = await import('sharp');
+	const small = await sharp(grey, { raw: { width, height, channels: 1 } })
+		.resize({ width: 300, height: 300, fit: 'inside', withoutEnlargement: true })
+		.median(9)
+		.toColourspace('b-w')
+		.raw()
+		.toBuffer({ resolveWithObject: true });
+	return sharp(small.data, {
+		raw: { width: small.info.width, height: small.info.height, channels: 1 }
+	})
+		.resize({ width, height, fit: 'fill' })
+		.toColourspace('b-w')
+		.raw()
+		.toBuffer();
+}
+
 /**
  * A picture without its colours and without the furniture drawn on it. It is
  * turned as its camera says, as a browser does, since every place on it is a
@@ -166,7 +195,7 @@ const DARKEST = 70;
  */
 export async function printPicture(
 	file: Uint8Array,
-	{ drawn, rooms, scale, pieces }: Omit<PrintedPlan, 'url'>
+	{ drawn, rooms, scale, pieces }: Omit<PrintedPlan, 'url' | 'drawing'>
 ): Promise<PrintPicture> {
 	// Never anything but a picture: the file comes from another site.
 	if (!pictureInfo(file)) throw new Error('Not a picture');
@@ -219,8 +248,11 @@ export async function printPicture(
 			y2: y2 * height
 		}))
 	);
-	for (let i = 0; i < grey.length; i++)
-		grey[i] = DARKEST + Math.round((grey[i] * (255 - DARKEST)) / 255);
+	const tone = await toneUnder(grey, { width, height });
+	for (let i = 0; i < grey.length; i++) {
+		const plain = tone[i] < LIGHT ? grey[i] : Math.min(255, (grey[i] * 255) / (tone[i] * EVEN));
+		grey[i] = DARKEST + Math.round((plain * (255 - DARKEST)) / 255);
+	}
 	const jpeg = await sharp(grey, { raw: { width, height, channels: 1 } })
 		.extract({
 			left: part.x1,

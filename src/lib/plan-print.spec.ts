@@ -4,7 +4,7 @@ import {
 	apart,
 	cornersOf,
 	drawnPart,
-	furnishingState,
+	furnishingOf,
 	numberFurniture,
 	partToPrint,
 	placeLabels,
@@ -27,21 +27,41 @@ const room = (name: string, x1: number, y1: number, x2: number, y2: number): Roo
 });
 const plan = (url: string, rooms: Room[], places: Record<string, Place>): PlanToPrint => ({
 	url,
+	drawing: 1,
 	scale: { ax: 0, ay: 0, bx: 1, by: 0, length_cm: 1000 },
 	rooms,
 	drawn: [],
 	places: new Map(Object.entries(places))
 });
 
-describe('furnishingState', () => {
-	const plans = [{ url: 'a' }, { url: 'b' }];
+describe('furnishingOf', () => {
+	const bare = { measured: true, hasRooms: false, placed: [] as string[] };
 	it('asks for a scale and for furniture on the same drawing', () => {
-		expect(furnishingState(plans, [], [{ plan_url: 'a' }])).toBe('none');
-		expect(furnishingState(plans, [{ plan_url: 'a' }], [{ plan_url: 'b' }])).toBe('empty');
-		expect(furnishingState(plans, [{ plan_url: 'b' }], [{ plan_url: 'b' }])).toBe('ready');
+		const state = (...plans: Parameters<typeof furnishingOf>[0]) =>
+			furnishingOf(plans, ['bed']).state;
+		expect(state({ ...bare, measured: false, placed: ['bed'] })).toBe('none');
+		expect(state(bare, { ...bare, measured: false, placed: ['bed'] })).toBe('empty');
+		expect(state(bare, { ...bare, placed: ['bed'] })).toBe('ready');
 	});
-	it('leaves out a drawing that the ad no longer has', () => {
-		expect(furnishingState(plans, [{ plan_url: 'old' }], [{ plan_url: 'old' }])).toBe('none');
+	it('counts what stands on no drawing, and not what stays behind', () => {
+		const plans = [
+			{ ...bare, placed: ['bed', 'old'] },
+			{ ...bare, hasRooms: true, placed: ['table'] },
+			{ ...bare, measured: false, placed: ['lamp'] }
+		];
+		expect(furnishingOf(plans, ['bed', 'table', 'lamp', 'chair'])).toEqual({
+			state: 'ready',
+			signs: true,
+			unplaced: 2
+		});
+		expect(furnishingOf([{ ...bare, placed: ['old'] }], ['bed']).state).toBe('empty');
+	});
+	it('makes no signs for the rooms of a drawing that is not printed', () => {
+		const plans = [
+			{ ...bare, placed: ['bed'] },
+			{ ...bare, hasRooms: true }
+		];
+		expect(furnishingOf(plans, ['bed']).signs).toBe(false);
 	});
 });
 
@@ -50,7 +70,9 @@ describe('printOutcome', () => {
 	it('reads only the answer to its own download', () => {
 		expect(printOutcome(said(printCookie('a-1', 'done')), 'a-1')).toBe('done');
 		expect(printOutcome(said(printCookie('a-1', 'failed')), 'a-1')).toBe('failed');
+		expect(printOutcome(said(printCookie('a-1', 'signed_out')), 'a-1')).toBe('signed_out');
 		expect(printOutcome(said(printCookie('a-1', 'done')), 'b-2')).toBeNull();
+		expect(printOutcome(said('a-1.other'), 'a-1')).toBeNull();
 		expect(printOutcome('theme=lamp', 'a-1')).toBeNull();
 	});
 	it('puts nothing in the cookie but a plain name', () => {
@@ -80,8 +102,8 @@ describe('numberFurniture', () => {
 			],
 			['bed', 'table', 'chair', 'bike', 'lamp'].map((id) => piece(id))
 		);
-		const lists = print.rooms.map(({ name, pieces }) => [
-			name,
+		const lists = print.rooms.map(({ room, pieces }) => [
+			room?.name ?? null,
 			pieces.map(({ number, piece: { id } }) => `${number} ${id}`)
 		]);
 		expect(lists).toEqual([
@@ -105,27 +127,34 @@ describe('numberFurniture', () => {
 			[piece('bed'), piece('table')]
 		);
 		expect(print.plans.map(({ pieces }) => pieces.map(({ number }) => number))).toEqual([[1], [2]]);
-		expect(print.rooms.map(({ name }) => name)).toEqual(['Kök 1', 'Sovrum 1', 'Kök 2', 'Sovrum 2']);
+		expect(print.rooms.map(({ room }) => room?.name)).toEqual([
+			'Kök 1',
+			'Sovrum 1',
+			'Kök 2',
+			'Sovrum 2'
+		]);
+		expect(print.rooms.map(({ plan }) => plan)).toEqual([0, 0, 1, 1]);
 		expect(print.unplaced).toEqual([]);
 	});
 });
 
 describe('placeLabels', () => {
 	const label = { width: 16, height: 13 };
-	const area = { width: 540, height: 760 };
+	const area = { x1: 0, y1: 0, x2: 540, y2: 760 };
+	const only = { within: [label], beside: [label] };
 	const apartFrom = (a: { x: number; y: number }, b: { x: number; y: number }) =>
 		Math.abs(a.x - b.x) >= label.width - 1e-6 || Math.abs(a.y - b.y) >= label.height - 1e-6;
 
 	it('puts the number in the middle of a piece that has room for it', () => {
 		const shape: Shape = { x: 100, y: 100, width: 80, height: 40, turn: 90 };
-		expect(placeLabels([shape], [label], area)).toEqual([{ x: 100, y: 100, to: null }]);
+		expect(placeLabels([shape], [only], area)).toEqual([{ x: 100, y: 100, to: null, look: label }]);
 	});
 
 	it('keeps a rug’s number clear of the table on it', () => {
 		const rug: Shape = { x: 200, y: 200, width: 120, height: 100, turn: 0 };
 		const table: Shape = { x: 200, y: 200, width: 40, height: 40, turn: 0 };
-		const [onRug, onTable] = placeLabels([rug, table], [label, label], area);
-		expect(onTable).toEqual({ x: 200, y: 200, to: null });
+		const [onRug, onTable] = placeLabels([rug, table], [only, only], area);
+		expect(onTable).toEqual({ x: 200, y: 200, to: null, look: label });
 		expect(onRug.to).toBeNull();
 		expect(Math.max(Math.abs(onRug.x - 200) - 8, Math.abs(onRug.y - 200) - 6.5)).toBeGreaterThan(
 			19.9
@@ -133,7 +162,7 @@ describe('placeLabels', () => {
 	});
 
 	it('puts the number of a small piece beside it, on the paper', () => {
-		const [spot] = placeLabels([{ x: 3, y: 3, width: 8, height: 8, turn: 0 }], [label], area);
+		const [spot] = placeLabels([{ x: 3, y: 3, width: 8, height: 8, turn: 0 }], [only], area);
 		expect(spot.to).toEqual({ x: 3, y: 3 });
 		expect(spot.x).toBeGreaterThanOrEqual(8);
 		expect(spot.y).toBeGreaterThanOrEqual(6.5);
@@ -142,8 +171,22 @@ describe('placeLabels', () => {
 	it('draws the line to where the piece is seen', () => {
 		const table: Shape = { x: 200, y: 200, width: 30, height: 14, turn: 0 };
 		const lamp: Shape = { x: 200, y: 200, width: 18, height: 14, turn: 0 };
-		const [onTable] = placeLabels([table, lamp], [label, label], area);
+		const [onTable] = placeLabels([table, lamp], [only, only], area);
 		expect(Math.abs(onTable.to!.x - 200)).toBeGreaterThan(9);
+	});
+
+	it('takes the best look that fits, and the smallest for all where it is crowded', () => {
+		const large = { width: 60, height: 30 };
+		const looks = { within: [large, label], beside: [label] };
+		const wide: Shape = { x: 100, y: 100, width: 80, height: 40, turn: 0 };
+		const narrow: Shape = { x: 300, y: 100, width: 20, height: 90, turn: 0 };
+		const found = placeLabels([wide, narrow], [looks, looks], area);
+		expect(found.map(({ look }) => look)).toEqual([large, label]);
+		const tight = { x1: 0, y1: 0, x2: 72, y2: 30 };
+		const small: Shape = { x: 36, y: 15, width: 70, height: 30, turn: 0 };
+		const both = placeLabels([small, small], [looks, looks], tight);
+		expect(both.map(({ look }) => look)).toEqual([label, label]);
+		expect(apartFrom(both[0], both[1])).toBe(true);
 	});
 
 	it('never puts one number on another, also with 60 pieces close together', () => {
@@ -163,7 +206,7 @@ describe('placeLabels', () => {
 		}).flat();
 		const spots = placeLabels(
 			shapes,
-			shapes.map(() => label),
+			shapes.map(() => only),
 			area
 		);
 		expect(spots).toHaveLength(60);

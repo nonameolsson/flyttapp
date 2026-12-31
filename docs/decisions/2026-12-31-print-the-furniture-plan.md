@@ -26,3 +26,11 @@ already placed the furniture in the app (issue #349).
   downloads not working in apps on an iPhone's home screen.
 - The PDFs keep the standard fonts. Letters they lack are written with the nearest one
   ("ż" as "z") and emoji are left out. Alphabets other than the Latin one still become "?".
+- After a design critique the same day, each sheet should do on its own: names on the
+  drawing, the list on the same sheet in a small home, and the room's part of the drawing
+  on its door sign. The numbers are not locked when something is printed. The papers have
+  the time they were made instead, and the page says to print them again.
+- The papers have a line for a phone number and the floor, but none for a door code. The
+  app never stores one, and a paper that many carry should not ask for it.
+- Someone whose sign-in has expired gets an error instead of the sign-in page, which the
+  browser would save as the PDF. After signing in they come back to the page they left.
