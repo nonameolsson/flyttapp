@@ -7,6 +7,7 @@ import { layoutsAbove, pageKey, type KeptPages } from './kept-pages.ts';
  */
 
 const TABS = ['/', '/ongoing', '/us'];
+const MOVE = '/move';
 /** What each tab leads on to: its section menu, or the list on its own page. */
 const SEARCH = ['/search', '/search/areas', '/search/landlords'];
 const US = [
@@ -27,12 +28,13 @@ const MAX_HOMES = 12;
 /** How long a home stays on screen before it is worth fetching. */
 const DWELL_MS = 400;
 
-/** The pages one tap away from a page, nearest first. */
-export function nextPages(pathname: string): string[] {
+/** The pages one tap away from a page, nearest first; `moving` when there is a tab for the move. */
+export function nextPages(pathname: string, moving = false): string[] {
+	const tabs = moving ? [MOVE, ...TABS] : TABS;
 	// Only from inside admin: to everyone else its pages do not exist. Its
 	// sections come first, since an admin goes through several in a row.
 	if (`${pathname}/`.startsWith(`${ADMIN}/`)) {
-		const pages = [ADMIN, ...ADMIN_SECTIONS.map((name) => `${ADMIN}/${name}`), ...TABS];
+		const pages = [ADMIN, ...ADMIN_SECTIONS.map((name) => `${ADMIN}/${name}`), ...tabs];
 		return pages.filter((path) => path !== pathname);
 	}
 	const sections =
@@ -43,7 +45,7 @@ export function nextPages(pathname: string): string[] {
 				: SEARCH.includes(pathname)
 					? SEARCH
 					: [];
-	return [...TABS, ...sections].filter((path) => path !== pathname);
+	return [...tabs, ...sections].filter((path) => path !== pathname);
 }
 
 type Connection = { saveData?: boolean; effectiveType?: string };
@@ -76,7 +78,8 @@ export class Ahead {
 			this.#homes = 0;
 			// Only the app's own pages: not the front door or the setup wizard.
 			if (!document.querySelector('.app-header')) return;
-			this.#add(nextPages(location.pathname));
+			const moving = document.querySelector('.tab-bar [data-tab="move"]') !== null;
+			this.#add(nextPages(location.pathname, moving));
 		}, delay);
 	}
 

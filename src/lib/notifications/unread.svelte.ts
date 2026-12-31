@@ -1,7 +1,8 @@
 // The unread count this tab shows, in the header and on the app's icon, and how
-// many homes have something to do today, for the mark on På gång. In the
-// browser only: on the server it would be shared by everyone.
+// many homes have something to do today, for the mark on På gång, and the move
+// that Flytten is about. In the browser only: on the server it would be shared by everyone.
 import { resolve } from '$app/paths';
+import type { MoveTab } from '#lib/server/move-plan.ts';
 import { showAppBadge } from './app-badge.ts';
 
 /** Moving between pages asks for the count again when it is older than this. */
@@ -11,17 +12,20 @@ class Unread {
 	count = $state(0);
 	/** Homes with something to do today (spec 7.3): another day, another number. */
 	dueToday = $state(0);
+	/** The move there is a tab for (spec 7.19): the other member may just have signed. */
+	move = $state.raw<MoveTab | null>(null);
 	/** Counts what the pages' data said, so a slower answer never replaces it. */
 	#follows = 0;
 	/** When the count was last heard or asked for. */
 	#at = 0;
 
 	/** The counts that came with a page's data. */
-	follow(count: number, dueToday: number): void {
+	follow(count: number, dueToday: number, move: MoveTab | null): void {
 		this.#follows++;
 		this.#at = Date.now();
 		this.#show(count);
 		this.dueToday = dueToday;
+		this.move = move;
 	}
 
 	/**
@@ -36,10 +40,16 @@ class Unread {
 		try {
 			const response = await fetch(resolve('/api/notifications/unread'));
 			if (!response.ok) return;
-			const { unread, dueToday } = (await response.json()) as { unread: number; dueToday: number };
+			const { unread, dueToday, move } = (await response.json()) as {
+				unread: number;
+				dueToday: number;
+				/** Left out when it could not be read. */
+				move?: MoveTab | null;
+			};
 			if (follows !== this.#follows) return;
 			this.#show(unread);
 			this.dueToday = dueToday;
+			if (move !== undefined) this.move = move;
 		} catch {
 			// Offline or signed out: what is shown stays.
 		}

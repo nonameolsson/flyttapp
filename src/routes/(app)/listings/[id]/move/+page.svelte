@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick as afterUpdate } from 'svelte';
 	import { onMount } from 'svelte';
+	import { browser } from '$app/env';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -28,6 +29,7 @@
 		refocus,
 		sameTap
 	} from '#lib/optimistic/optimistic.svelte.ts';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueDate } from '#lib/queues.ts';
@@ -40,6 +42,8 @@
 
 	type Task = NonNullable<typeof data.plan>['tasks'][number];
 
+	/** Flytten is about this home: it then has the way to the boxes and the home. */
+	const inTab = $derived((browser ? unread.move : data.move)?.id === data.listing.id);
 	const inspectionUrl = $derived(
 		resolve('/(app)/listings/[id]/move/inspection', { id: data.listing.id })
 	);
@@ -339,9 +343,13 @@
 </svelte:head>
 
 <p class="back">
-	<a class="tap" href={resolve('/(app)/listings/[id]', { id: data.listing.id })}>
-		← {listingName(data.listing)}
-	</a>
+	{#if inTab}
+		<a class="tap" href={resolve('/(app)/move')}>← {m.nav_move()}</a>
+	{:else}
+		<a class="tap" href={resolve('/(app)/listings/[id]', { id: data.listing.id })}>
+			← {listingName(data.listing)}
+		</a>
+	{/if}
 </p>
 <h1 id="move-title" tabindex="-1">{m.move_title()}</h1>
 
@@ -389,8 +397,10 @@
 			<a class="tap" href={boxesUrl}>{m.boxes_link()}</a>
 		</p>
 	{/if}
-	<!-- Always near the top: a box is looked up long after its task is done. -->
-	<p class="boxes"><a class="button secondary" href={boxesUrl}>{boxesLink}</a></p>
+	{#if !inTab}
+		<!-- Always near the top: a box is looked up long after its task is done. Flytten has its own way there. -->
+		<p class="boxes"><a class="button secondary" href={boxesUrl}>{boxesLink}</a></p>
+	{/if}
 
 	<div class="tools">
 		<details

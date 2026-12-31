@@ -4,6 +4,7 @@ import { SHIPPED_ANCHORS } from '#lib/changelog/shipped.ts';
 import { NOTIFICATIONS_DEPENDENCY } from '#lib/notifications.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { isAdmin } from '#lib/server/admin.ts';
+import { loadMoveTab } from '#lib/server/move-plan.ts';
 import { countDueToday } from '#lib/server/ongoing.ts';
 import { countUnread } from '#lib/server/notifications.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
@@ -36,7 +37,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		admin,
 		{ data: landlordRows },
 		unreadNotifications,
-		dueToday
+		dueToday,
+		move
 	] = await Promise.all([
 		locals.supabase.from('household').select('*').eq('id', profile.household_id).single(),
 		// The household's search areas (spec 7.10), used for scoring on every page.
@@ -51,7 +53,9 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		// without it the header just shows no number.
 		countUnread(locals.supabase, locals.user.id),
 		// The mark on På gång: homes with something to do today (spec 7.3).
-		countDueToday(locals.supabase, locals.user.id)
+		countDueToday(locals.supabase, locals.user.id),
+		// The move that Flytten is about, if there is one (spec 7.19).
+		loadMoveTab(locals.supabase, locals.user.id)
 	]);
 	if (!household) error(500, 'Household missing');
 	if (areasError) error(500, 'Search areas could not be loaded');
@@ -64,6 +68,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		landlordNames: landlordRows ?? [],
 		unreadNotifications: unreadNotifications ?? 0,
 		dueToday,
+		move: move ?? null,
 		// The changelog's addresses, newest first, so the tabs can mark what the member has not seen.
 		changelogAnchors: SHIPPED_ANCHORS
 	};

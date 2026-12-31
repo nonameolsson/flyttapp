@@ -34,7 +34,6 @@
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import { seenHomes, sortOngoing, type OngoingHome, type Step } from '#lib/listings/ongoing.ts';
 	import QueueAskSlip from '#lib/listings/QueueAskSlip.svelte';
-	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { isViewingTime } from '#lib/viewing.ts';
@@ -431,7 +430,6 @@
 	<div class="slips">
 		<ViewingSlip viewings={data.viewings} userId={data.userId} {timeZone} />
 		<QueueAskSlip listings={toRegister} userId={data.userId} />
-		{#if data.moving}<MoveSlip slip={data.moving} brief />{/if}
 	</div>
 
 	{#if all.length === 0}

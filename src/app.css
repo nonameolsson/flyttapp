@@ -1158,7 +1158,8 @@ a {
 }
 
 /* The icon of the tab that opens answers the tap once, each with what it is:
-   the glass sweeps, the tick is drawn and the one at the back steps up
+   the glass sweeps, the tick is drawn, the one at the back steps up and the
+   lid comes down on the box
    (src/lib/nav/TabIcon.svelte). */
 @media (prefers-reduced-motion: no-preference) {
 	.tab-bar [data-arrived] .moving {
@@ -1179,6 +1180,10 @@ a {
 		animation-name: icon-other;
 	}
 
+	.tab-bar [data-arrived] .lid {
+		animation-name: icon-lid;
+	}
+
 	.tab-bar [data-arrived] .tick {
 		stroke-dasharray: 1;
 		animation-name: icon-tick;
@@ -1194,6 +1199,12 @@ a {
 @keyframes icon-other {
 	from {
 		transform: translateX(-4px);
+	}
+}
+
+@keyframes icon-lid {
+	from {
+		transform: translateY(-4px);
 	}
 }
 

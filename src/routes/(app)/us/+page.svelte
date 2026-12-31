@@ -2,6 +2,8 @@
 	import { onMount } from 'svelte';
 	import { PUBLIC_VAPID_PUBLIC_KEY } from '$app/env/public';
 	import { resolve } from '$app/paths';
+	import type { AnswerRow } from '#lib/answer-rows.ts';
+	import AnswerRows from '#lib/AnswerRows.svelte';
 	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
 	import { unbroken } from '#lib/listings/labels.ts';
@@ -32,18 +34,7 @@
 			: m.us_device()
 	);
 
-	type Row = {
-		href: string;
-		label: string;
-		/** What is behind it, said in a few words. */
-		answer: string;
-		/** It needs a look: said in red. */
-		late?: boolean;
-		/** Something in it is new. */
-		fresh?: boolean;
-	};
-
-	let queues = $derived.by((): Pick<Row, 'answer' | 'late'> => {
+	let queues = $derived.by((): Pick<AnswerRow, 'answer' | 'late'> => {
 		if (data.renewal) {
 			const date = unbroken(formatQueueDate(data.renewal.on, getLocale()));
 			return data.renewal.state === 'overdue'
@@ -61,7 +52,7 @@
 		};
 	});
 
-	let groups = $derived<{ title: string; rows: Row[] }[]>([
+	let groups = $derived<{ title: string; rows: AnswerRow[] }[]>([
 		{
 			title: m.us_group_landlord(),
 			rows: [
@@ -171,102 +162,12 @@
 {#each groups as { title, rows } (title)}
 	<section>
 		<h2 class="group-title">{title}</h2>
-		<ul data-sveltekit-preload-code="viewport">
-			{#each rows as { href, label, answer, late, fresh } (href)}
-				<li>
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
-					<a {href}>
-						<span class="label">{label}</span>
-						{#if answer}<span class="answer" class:late class:fresh>{answer}</span>{/if}
-					</a>
-				</li>
-			{/each}
-		</ul>
+		<AnswerRows {rows} />
 	</section>
 {/each}
 
 <style>
 	section {
 		margin-bottom: 1.5rem;
-	}
-
-	ul {
-		margin: 0;
-		padding: 0;
-		list-style: none;
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
-	}
-
-	li {
-		margin: 0;
-	}
-
-	li + li {
-		border-top: 1px solid var(--color-border);
-	}
-
-	a {
-		position: relative;
-		display: grid;
-		align-content: center;
-		min-height: 3.5rem;
-		box-sizing: border-box;
-		padding: 0.5rem 2rem 0.5rem 0.75rem;
-		color: var(--color-text);
-		text-decoration: none;
-		overflow-wrap: anywhere;
-	}
-
-	/* The scheme's chevron, turned to point on to the page. */
-	a::after {
-		content: '';
-		position: absolute;
-		right: 0.75rem;
-		top: 50%;
-		width: 0.6rem;
-		height: 0.6rem;
-		background: var(--chevron) no-repeat center / contain;
-		transform: translateY(-50%) rotate(-90deg);
-	}
-
-	a:focus-visible {
-		outline-offset: -3px;
-	}
-
-	.label {
-		font-weight: 700;
-	}
-
-	@media (hover: hover) {
-		a:hover .label {
-			text-decoration: underline;
-			text-underline-offset: 0.15em;
-		}
-	}
-
-	.answer {
-		font-size: 0.95rem;
-		color: var(--color-muted);
-	}
-
-	.late {
-		color: var(--color-error);
-		font-weight: 700;
-	}
-
-	.fresh {
-		color: var(--color-text);
-		font-weight: 700;
-	}
-
-	/* The answer beside the name where there is room. */
-	@media (min-width: 40rem) {
-		a {
-			grid-template-columns: 11rem minmax(0, 1fr);
-			align-items: center;
-			gap: 1rem;
-		}
 	}
 </style>
