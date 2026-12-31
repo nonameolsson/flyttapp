@@ -24,6 +24,7 @@ const OWN: Record<string, Tab> = {
 	'/(app)/listings/new': 'find',
 	'/(app)/listings/ask': 'find',
 	'/(app)/compare': 'ongoing',
+	'/(app)/compare/plans': 'ongoing',
 	'/(app)/shortlists': 'ongoing',
 	'/(app)/search/places': 'us',
 	'/(app)/search/queues': 'us'
