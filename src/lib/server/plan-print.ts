@@ -86,6 +86,8 @@ export async function loadFurnishing(
 		supabase
 			.from('furniture')
 			.select('id, name, width_cm, depth_cm')
+			// What stays behind is not for those who carry.
+			.eq('coming', true)
 			.order('created_at')
 			.order('name')
 			.order('id'),

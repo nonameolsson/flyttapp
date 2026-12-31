@@ -11,6 +11,7 @@ Skriv ut ritningen med era möbler, så ser alla som bär var allt ska stå.
 Varje möbel har ett nummer på ritningen och samma nummer i en lista per rum, med en ruta att kryssa i. Möbler som inte är placerade står sist. Ni kan också skriva ut en skylt till varje dörr. Knapparna finns under ritningen på sidan Passar våra möbler? och i flyttplanen, som får en egen uppgift en vecka före flytten.
 
 Spec: 7.21, 7.19. Page: /.
+
 ## 2026-12-31 — Added — Se i listan om möblerna ser ut att få plats
 
 Bostäder med planlösning visar nu en uppskattning av om era möbler får plats, innan ni bokar en visning.
