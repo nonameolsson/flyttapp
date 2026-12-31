@@ -5,7 +5,7 @@
 // (private mode), and the callers go on without.
 
 /** Whose queue a kept photo belongs to; the viewing's photos have none. */
-export type PhotoScope = 'inspection';
+export type PhotoScope = 'inspection' | 'boxes';
 
 export type KeptPhoto = {
 	id: string;
@@ -16,7 +16,7 @@ export type KeptPhoto = {
 	/** Bytes rather than a Blob, which Safari has lost between visits. */
 	photo: ArrayBuffer;
 	small: ArrayBuffer;
-	/** What it shows: the check of a viewing, or a room or fault of an inspection. */
+	/** What it shows: the check of a viewing, or a room or fault of an inspection, or a moving box. */
 	item: string | null;
 	/** The listing had no room for it: opening the checklist is not enough to send it. */
 	full?: true;

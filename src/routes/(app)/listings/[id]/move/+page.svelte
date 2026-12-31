@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { hasKeptInspection } from '#lib/inspection.ts';
 	import { listingName } from '#lib/listings/labels.ts';
+	import { hasKeptBoxes } from '#lib/moving-boxes.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import {
 		doubleRent,
@@ -44,12 +45,22 @@
 	);
 	/** Offered for a signed home, and kept for one already inspected. */
 	const inspectable = $derived(data.signed || data.inspected);
+	const boxesUrl = $derived(resolve('/(app)/listings/[id]/move/boxes', { id: data.listing.id }));
+	const boxesLink = $derived(
+		data.boxCount === 0
+			? m.boxes_link()
+			: data.boxCount === 1
+				? m.boxes_link_count_one()
+				: m.boxes_link_count({ count: data.boxCount })
+	);
 	const furnitureUrl = $derived(resolve('/(app)/listings/[id]/furniture', { id: data.listing.id }));
 	/** What was written without a connection waits until the page is opened again. */
 	let unsent = $state(false);
+	let unsentBoxes = $state(false);
 	onMount(() => {
 		try {
 			unsent = hasKeptInspection(localStorage, data.userId, data.listing.id);
+			unsentBoxes = hasKeptBoxes(localStorage, data.userId, data.listing.id);
 		} catch {
 			// Storage off: nothing was kept.
 		}
@@ -138,6 +149,7 @@
 
 	const hints: Partial<Record<Task['kind'], () => string>> = {
 		electricity: () => m.move_hint_electricity(),
+		packing: () => m.move_hint_packing(),
 		mail: () => m.move_hint_mail(),
 		furnishing: () => m.move_hint_furnishing(),
 		photos: () => m.move_hint_photos(),
@@ -370,6 +382,14 @@
 			<a class="tap" href={inspectionUrl}>{m.inspection_link()}</a>
 		</p>
 	{/if}
+	{#if unsentBoxes}
+		<p class="warning">
+			{m.boxes_unsent()}
+			<a class="tap" href={boxesUrl}>{m.boxes_link()}</a>
+		</p>
+	{/if}
+	<!-- Always near the top: a box is looked up long after its task is done. -->
+	<p class="boxes"><a class="button secondary" href={boxesUrl}>{boxesLink}</a></p>
 
 	<div class="tools">
 		<details
@@ -629,7 +649,11 @@
 		<form
 			method="POST"
 			action="?/removePlan"
-			use:enhance={confirmed(() => m.move_remove_plan_confirm(), kept())}
+			use:enhance={confirmed(
+				() =>
+					data.boxCount > 0 ? m.move_remove_plan_confirm_boxes() : m.move_remove_plan_confirm(),
+				kept()
+			)}
 		>
 			<button type="submit" class="danger">{m.move_remove_plan()}</button>
 		</form>
@@ -701,6 +725,10 @@
 
 	.rent {
 		margin: 0.15rem 0 0;
+	}
+
+	.boxes {
+		margin: 0.6rem 0 0.35rem;
 	}
 
 	.figure {

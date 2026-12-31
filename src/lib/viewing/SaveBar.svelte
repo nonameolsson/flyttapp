@@ -34,11 +34,26 @@
 </div>
 
 <style>
+	/* A page shorter than the screen fills it, so that the bar is always at the
+	   bottom, with nothing under it. The page's own element is a column too. */
+	:global(main:has(.done-bar)) {
+		display: flex;
+		flex-direction: column;
+		padding-bottom: 0;
+	}
+
+	@media (min-height: 24.01em) {
+		:global(main:has(.done-bar)) {
+			min-height: calc(100dvh - var(--app-tabs-height) - 4px);
+		}
+	}
+
 	/* The paddings and heights stop growing with very large text, so the bar
 	   does not take the screen. */
 	.done-bar {
 		position: sticky;
 		bottom: 0;
+		margin-top: auto;
 		z-index: 10;
 		display: flex;
 		flex-wrap: wrap;
