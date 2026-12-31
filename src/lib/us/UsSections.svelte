@@ -26,6 +26,11 @@
 			under: ['/(app)/finances/autofill']
 		},
 		{
+			route: '/(app)/us/furniture',
+			href: resolve('/(app)/us/furniture'),
+			label: m.furniture_title()
+		},
+		{
 			route: '/(app)/search/places',
 			href: resolve('/(app)/search/places'),
 			label: m.search_nav_places()

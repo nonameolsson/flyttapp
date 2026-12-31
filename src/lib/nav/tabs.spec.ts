@@ -50,7 +50,7 @@ describe('menuOf', () => {
 	it('has only pages that exist', () => {
 		for (const route of routes) if (menuOf(route, false)) expect(tabOf(route)).not.toBeNull();
 		const listed = routes.filter((route) => menuOf(route, false));
-		expect(listed).toHaveLength(3 + 9 + 9);
+		expect(listed).toHaveLength(3 + 9 + 10);
 	});
 
 	it('leaves out the pages under Vi on a phone, where the tab lists them', () => {

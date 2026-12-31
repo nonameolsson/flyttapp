@@ -10,6 +10,7 @@ export const CHANGE_PAGES = [
 	'/',
 	'/ongoing',
 	'/us',
+	'/us/furniture',
 	'/shortlists',
 	'/listings/ask',
 	'/listings/new',

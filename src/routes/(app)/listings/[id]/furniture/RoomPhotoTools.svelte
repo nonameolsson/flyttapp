@@ -267,8 +267,10 @@
 {/if}
 
 <style>
-	.which {
-		max-width: 20rem;
+	@media (min-width: 40rem) {
+		.which {
+			max-width: 20rem;
+		}
 	}
 
 	fieldset {

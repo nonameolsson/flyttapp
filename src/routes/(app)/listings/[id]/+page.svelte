@@ -2430,7 +2430,15 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if !data.hasFurniture}<p>{m.room_no_furniture()}</p>{/if}
+			{#if !data.hasFurniture}
+				<p>
+					{m.room_no_furniture()}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, with a query -->
+					<a class="tap" href="{resolve('/(app)/us/furniture')}?home={listing.id}">
+						{m.furniture_go()}
+					</a>
+				</p>
+			{/if}
 			<p>
 				<a
 					class="button secondary"
