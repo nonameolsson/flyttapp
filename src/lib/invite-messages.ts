@@ -6,12 +6,16 @@
 import { z } from 'zod';
 import {
 	byTime,
+	jobStands,
+	notThen,
 	partName,
 	partWhen,
 	partWhere,
 	showsFrom,
 	showsToday,
-	type InvitePart
+	type InviteJob,
+	type InvitePart,
+	type InvitePerson
 } from '#lib/invite.ts';
 import { addDays } from '#lib/move-plan.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -23,7 +27,14 @@ import type {
 	MovePartPlace
 } from '#lib/supabase/database.types.ts';
 
-export const MESSAGE_KINDS = ['cancelled', 'invite', 'change', 'addresses', 'reminder'] as const;
+export const MESSAGE_KINDS = [
+	'cancelled',
+	'invite',
+	'change',
+	'jobs',
+	'addresses',
+	'reminder'
+] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
 type Part = MovePartFields & MovePartPlace & Pick<InvitePart, 'from' | 'to'> & { id: string };
@@ -57,11 +68,35 @@ export function changedSince(
 	});
 }
 
+/** A job that still takes somebody. */
+export type OpenJob = { part_id: string; name: string; taken: number; needed: number };
+
+/** Those left in parts that somebody comes to: only they can take one. */
+export function openJobs(
+	jobs: readonly InviteJob[],
+	people: readonly Pick<InvitePerson, 'id' | 'parts' | 'unconfirmed' | 'stays'>[],
+	parts: readonly (Pick<MovePartFields, 'starts_at' | 'ends_at'> & { id: string })[]
+): OpenJob[] {
+	return jobs.flatMap(({ part_id, name, needed, helpers }) => {
+		const part = parts.find(({ id }) => id === part_id);
+		const coming = people.filter(
+			({ parts, unconfirmed, stays }) =>
+				parts.includes(part_id) &&
+				!unconfirmed.includes(part_id) &&
+				!(part && notThen(part, stays[part_id]))
+		);
+		const taken = coming.filter(({ id }) => helpers.includes(id)).length;
+		return coming.length > 0 && taken < needed ? [{ part_id, name, taken, needed }] : [];
+	});
+}
+
 type About = {
 	parts: readonly Part[];
 	changed: readonly ChangedPart[];
 	/** Taken away just now, though friends had said yes to them. */
 	cancelled?: readonly Part[];
+	/** The jobs that are left, for those who have answered already. */
+	jobs?: readonly OpenJob[];
 	settings: InviteSettings;
 	today: string;
 };
@@ -81,6 +116,8 @@ export function offeredMessages(about: About): MessageKind[] {
 	return MESSAGE_KINDS.filter((kind) => {
 		if (kind === 'cancelled') return cancelled.length > 0;
 		if (kind === 'change') return left.some(({ id }) => changed.some((one) => one.id === id));
+		if (kind === 'jobs')
+			return left.some(({ id }) => about.jobs?.some((one) => one.part_id === id));
 		if (kind === 'addresses')
 			return (
 				settings.show_addresses !== 'now' &&
@@ -140,6 +177,8 @@ export function partsOf(kind: MessageKind, about: About): Part[] {
 	if (kind === 'cancelled') return [...(about.cancelled ?? [])].sort(byTime);
 	const left = ahead(about);
 	if (kind === 'change') return left.filter(({ id }) => about.changed.some((one) => one.id === id));
+	if (kind === 'jobs')
+		return left.filter(({ id }) => about.jobs?.some((one) => one.part_id === id));
 	if (kind === 'reminder') return left.filter(({ day }) => day === left[0].day);
 	return left;
 }
@@ -202,6 +241,19 @@ export function makeMessage(
 			list,
 			m.invite_message_cancelled_more({ url }, options),
 			m.invite_message_calendar({}, options)
+		);
+	if (kind === 'jobs')
+		return join(
+			m.invite_message_jobs({}, options),
+			...some.map((part) =>
+				[
+					`${partName(part, locale)}:`,
+					...(about.jobs ?? [])
+						.filter((one) => one.part_id === part.id)
+						.map((one) => `• ${one.name} (${jobStands(one, locale)})`)
+				].join('\n')
+			),
+			m.invite_message_jobs_take({ url }, options)
 		);
 	if (kind === 'invite') {
 		const by = answerBy(first, today);

@@ -1,4 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
+import { formText } from '#lib/form.ts';
 import { parseAnswerForm } from '#lib/invite.ts';
 import { COPY_HEADER } from '#lib/helpers/copy.ts';
 import { todayIn } from '#lib/queues.ts';
@@ -63,6 +64,12 @@ const REFUSED = {
 	invite_busy: 'busy',
 	invalid_stay: 'stay'
 } as const;
+const JOB_REFUSED = {
+	job_full: 'full',
+	job_gone: 'gone',
+	invite_closed: 'closed',
+	invite_busy: 'busy'
+} as const;
 
 export const actions: Actions = {
 	/** A friend answers, or changes their answer from the same browser. */
@@ -87,6 +94,26 @@ export const actions: Actions = {
 			return fail(known ? 400 : 500, { problem: known ?? ('failed' as const), values });
 		}
 		rememberGuest(cookies, guest);
+		return { answered: true };
+	},
+
+	/** A friend takes a job in a part they come to, or gives it back. */
+	job: async ({ cookies, locals, params, request }) => {
+		const form = await request.formData();
+		const guest = guestOf(cookies);
+		const job = formText(form, 'job');
+		if (!guest || !job) return fail(400, { jobProblem: 'gone' as const });
+		const { error: refused } = await locals.supabase.rpc('take_move_job', {
+			p_token: params.token,
+			p_guest: guest,
+			p_job_id: job,
+			p_take: form.get('take') === 'yes'
+		});
+		if (refused) {
+			const known = JOB_REFUSED[refused.message as keyof typeof JOB_REFUSED];
+			if (!known) console.error('Taking a job failed', refused.code);
+			return fail(known ? 400 : 500, { jobProblem: known ?? ('failed' as const) });
+		}
 		return { answered: true };
 	},
 

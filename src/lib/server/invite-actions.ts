@@ -1,6 +1,13 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
-import { parseAnswerForm, parseHeavyForm, parsePartForm, type PartErrors } from '#lib/invite.ts';
+import {
+	parseAnswerForm,
+	parseHeavyForm,
+	parseJobForm,
+	parsePartForm,
+	type JobProblem,
+	type PartErrors
+} from '#lib/invite.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
 /**
@@ -129,6 +136,66 @@ export const inviteActions = {
 		return { about };
 	},
 
+	/** Adds a job to a part (without an id), or changes one and who does it. */
+	job: async ({ request, locals }: Event) => {
+		const form = await request.formData();
+		const [id, part_id] = [formText(form, 'id'), formText(form, 'part')];
+		const about = id || `new-job-${part_id}`;
+		const { job, error: wrong } = parseJobForm(form);
+		const refuse = (jobProblem: JobProblem) => fail(400, { about, jobProblem });
+		if (wrong) return refuse(wrong);
+		if (!id) {
+			const part = await locals.supabase
+				.from('move_part')
+				.select('plan_id')
+				.eq('id', part_id)
+				.maybeSingle();
+			if (part.error || !part.data)
+				return failed('Adding a job', about, part.error ?? { message: 'the part is gone' });
+			const { error } = await locals.supabase
+				.from('move_job')
+				.insert({ ...job, part_id, plan_id: part.data.plan_id });
+			if (error?.message === 'too_many_jobs') return refuse('many');
+			if (error) return failed('Adding a job', about, error);
+			return { about };
+		}
+		const { data, error } = await locals.supabase
+			.from('move_job')
+			.update(job)
+			.eq('id', id)
+			.select('part_id, plan_id')
+			.maybeSingle();
+		if (error || !data) return failed('Changing a job', about, error ?? { message: 'it is gone' });
+		// Only what was changed here: a friend may have taken or left it meanwhile.
+		const all = (field: string) => form.getAll(field).filter((one) => typeof one === 'string');
+		const [had, who] = [all('had'), all('who')];
+		const gone = had.filter((one) => !who.includes(one));
+		if (gone.length > 0) {
+			const { error } = await locals.supabase
+				.from('move_helper_job')
+				.delete()
+				.eq('job_id', id)
+				.in('helper_id', gone);
+			if (error) return failed('Taking a job away', about, error);
+		}
+		for (const helper_id of who.filter((one) => !had.includes(one))) {
+			const { error } = await locals.supabase
+				.from('move_helper_job')
+				.insert({ ...data, job_id: id, helper_id });
+			// They don't come to the part any more.
+			if (error?.code === '23503') return refuse('left');
+			if (error && error.code !== '23505') return failed('Giving a job', about, error);
+		}
+		return { about };
+	},
+
+	removeJob: async ({ request, locals }: Event) => {
+		const id = formText(await request.formData(), 'id');
+		const { error } = await locals.supabase.from('move_job').delete().eq('id', id);
+		if (error) return failed('Removing a job', id, error);
+		return { about: id };
+	},
+
 	/** Whether who answered on the link is the one on the list with the same name. */
 	same: async ({ request, locals }: Event) => {
 		const form = await request.formData();
@@ -168,6 +235,7 @@ export type InviteForm = {
 	tooMany?: boolean;
 	personProblem?: PersonProblem;
 	heavyProblem?: 'many' | 'wrong';
+	jobProblem?: JobProblem;
 	savedPart?: string;
 	savedPerson?: string;
 	/** The link that opening the invite made; null when one worked already. */

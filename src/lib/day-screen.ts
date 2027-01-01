@@ -33,7 +33,16 @@ export type DayTask = Pick<
 >;
 /** A part of the move, as it is written in the invite to friends, with who comes to it. */
 export type DayPart = MovePartFields &
-	MovePartPlace & { id: string; from?: string | null; to?: string | null; coming: Comer[] };
+	MovePartPlace & {
+		id: string;
+		from?: string | null;
+		to?: string | null;
+		coming: Comer[];
+		/** What friends do in it. Not there in a copy kept before there were jobs, or when it could not be read. */
+		jobs?: DayJob[];
+	};
+/** A job in a part, with the names of those who come and do it. */
+export type DayJob = { id: string; name: string; needed: number; who: string[] };
 export type Comer = { name: string; stay: MoveStay | null };
 export type DayContact = Contact & {
 	/** What they are to be called about, when they have no role. */
@@ -139,8 +148,8 @@ export function dayEntries<P extends PartTime = DayPart>({
 	}));
 }
 
-/** Whether a part is over: its end has passed, or the next part has begun when it has none. */
-function isOver(
+/** Whether an entry is over: its end has passed, or the next part has begun when it has none. */
+export function isOver(
 	entry: Entry<PartTime>,
 	all: readonly Entry<PartTime>[],
 	today: string,

@@ -6,6 +6,10 @@ import {
 	comesLater,
 	INVITE_DEFAULTS,
 	inviteRow,
+	jobIdeas,
+	jobStands,
+	looksLikeAddress,
+	parseJobForm,
 	keptUntil,
 	lastDayOf,
 	looksLeftBehind,
@@ -461,12 +465,20 @@ describe('the notice', () => {
 	const can = (name: string) => ({
 		name,
 		declined: false,
+		jobs: [] as string[],
+		jobs_only: false,
 		parts: [
 			{ kind: 'out' as const, name: null, ...hours },
 			{ kind: 'other' as const, name: 'Måla', ...hours }
 		]
 	});
-	const cannot = (name: string) => ({ name, declined: true, parts: [] });
+	const cannot = (name: string) => ({
+		name,
+		declined: true,
+		jobs: [],
+		jobs_only: false,
+		parts: []
+	});
 
 	it('names one who answered and what they come to', () => {
 		expect(notice([can('Kim')])).toMatchObject({
@@ -486,6 +498,26 @@ describe('the notice', () => {
 		expect(notice([{ ...can('Kim'), parts: [some, other] }]).body).toBe(
 			'Flytta ut (till 12:00) och Måla'
 		);
+	});
+
+	it('says what they will do, and when only that is new', () => {
+		const kim = { ...can('Kim'), jobs: ['Köra', 'Laga mat'] };
+		expect(notice([kim]).body).toBe('Flytta ut och Måla. Uppgifter: Köra och Laga mat');
+		expect(notice([{ ...kim, jobs_only: true }])).toMatchObject({
+			title: 'Kim har tagit en uppgift',
+			body: 'Köra och Laga mat'
+		});
+		expect(notice([{ ...can('Kim'), jobs_only: true }])).toMatchObject({
+			title: 'Kim har lämnat tillbaka en uppgift',
+			body: 'Se vem som gör vad.'
+		});
+		expect(
+			notice([
+				{ ...kim, jobs_only: true },
+				{ ...can('Bo'), jobs_only: true }
+			]).title
+		).toBe('2 har ändrat sina uppgifter');
+		expect(notice([{ ...kim, jobs_only: true }, can('Bo')]).title).toBe('2 har svarat om flytten');
 	});
 
 	it('counts several, and names a few', () => {
@@ -607,5 +639,46 @@ describe('what the invite shows', () => {
 		expect(parseInviteSettings(formOf({ show_times: '5', keep_days: '400' }))).toEqual(
 			INVITE_DEFAULTS
 		);
+	});
+});
+
+describe('the jobs', () => {
+	it('suggests what is not on the list, in the page’s language', () => {
+		expect(jobIdeas('trip', [], 'sv')).toEqual([
+			{ name: 'Köra', needed: 1 },
+			{ name: 'Lasta bilen', needed: 2 }
+		]);
+		expect(jobIdeas('trip', [{ name: ' köra' }], 'sv').map(({ name }) => name)).toEqual([
+			'Lasta bilen'
+		]);
+		expect(jobIdeas('other', [], 'en')).toEqual([]);
+	});
+
+	it('says how many it still takes', () => {
+		expect(jobStands({ taken: 0, needed: 2 }, 'sv')).toBe('2 behövs');
+		expect(jobStands({ taken: 1, needed: 2 }, 'sv')).toBe('1 till behövs');
+		expect(jobStands({ taken: 2, needed: 2 }, 'sv')).toBe('det räcker');
+		expect(jobStands({ taken: 3, needed: 2 }, 'en')).toBe('that is enough');
+	});
+
+	it('reads a job as it is written', () => {
+		expect(parseJobForm(formOf({ name: ' Bära   soffan ', needed: '2', note: '' }))).toEqual({
+			job: { name: 'Bära soffan', note: null, needed: 2 },
+			error: null
+		});
+		expect(parseJobForm(formOf({ name: 'Köra' })).job.needed).toBe(1);
+		expect(parseJobForm(formOf({ name: ' ' })).error).toBe('name');
+		expect(parseJobForm(formOf({ name: 'x'.repeat(61) })).error).toBe('name');
+		expect(parseJobForm(formOf({ name: 'Ring 19900101-1234' })).error).toBe('name');
+		expect(parseJobForm(formOf({ name: 'Köra', note: 'x'.repeat(201) })).error).toBe('note');
+		for (const needed of ['0', '21', '1.5', 'två'])
+			expect(parseJobForm(formOf({ name: 'Köra', needed })).error).toBe('needed');
+	});
+
+	it('knows an address when it sees one', () => {
+		for (const text of ['Hämta på Exempelgatan 3', 'Nya vägen 12', '12 Example Street'])
+			expect(looksLikeAddress(text), text).toBe(true);
+		for (const text of ['Bära 2 lådor', 'Köra, B-körkort räcker', 'Städa gatan'])
+			expect(looksLikeAddress(text), text).toBe(false);
 	});
 });
