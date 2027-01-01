@@ -57,7 +57,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import OfferRules from '#lib/listings/OfferRules.svelte';
-	import { commuteText, factorDetail, longestStops } from '#lib/listings/factor-detail.ts';
+	import { commuteText, factorDetail } from '#lib/listings/factor-detail.ts';
 	import {
 		costAnswer,
 		descriptionAnswer,
@@ -402,35 +402,25 @@
 		return listing.lat === null ? rows.map((row): TravelRow => ({ ...row, minutes: {} })) : rows;
 	});
 	let commute = $derived(commuteStops(travelRows, data.preferences));
-	/** The commute on the key tag, once the member lets it count (spec 6). */
-	let commuteLine = $derived(
-		data.preferences.weight_commute > 0
-			? commuteText(commute, data.preferences.commute_mode, 2)
-			: null
-	);
-	/** Under Travel times: the trips the tag leaves out, or where to when it has them all. */
+	/** Under Travel times: the two longest of the trips that the row Location counts, else of them all. */
 	let travelAnswer = $derived.by(() => {
 		const rows = travelRows;
 		if (rows.length === 0) return m.travel_no_places();
-		const onTag = commuteLine ? longestStops(commute, 2) : [];
-		const left = rows.filter((row) => !onTag.some((stop) => stop.name === row.place.name));
+		const counted = commuteText(commute, data.preferences.commute_mode, 2);
+		if (counted) return counted;
 		// The commute's own mode first: bus and train times are only for own places.
 		const modes: TravelMode[] = [data.preferences.commute_mode, 'walking', 'cycling', 'driving'];
-		const mode = modes.find((by) => left.some((row) => typeof row.minutes[by] === 'number'));
-		const timed = mode ? left.filter((row) => row.minutes[mode] !== undefined) : [];
+		const mode = modes.find((by) => rows.some((row) => typeof row.minutes[by] === 'number'));
 		const trips =
 			mode &&
 			commuteText(
-				// Without "and 2 more": beside the tag's own that would be counted twice.
-				longestStops(
-					timed.map((row) => ({ name: row.place.name, minutes: row.minutes[mode] })),
-					2
-				),
-				mode
+				rows
+					.filter((row) => row.minutes[mode] !== undefined)
+					.map((row) => ({ name: row.place.name, minutes: row.minutes[mode] })),
+				mode,
+				2
 			);
-		if (!trips) return m.travel_to({ places: rows.map((row) => row.place.name).join(', ') });
-		// The tag has the longest trips, so a short one here is not the whole answer.
-		return onTag.length > 0 ? m.travel_more({ trips }) : trips;
+		return trips || m.travel_to({ places: rows.map((row) => row.place.name).join(', ') });
 	});
 	let result = $derived(
 		scoreListing(
@@ -1821,31 +1811,34 @@
 	let ratingSaved = $derived(Boolean(form && 'ratingSaved' in form && form.ratingSaved));
 
 	// Each row's answer: what decides, in a line or two, and what needs a look below it in red.
-	let homeAnswer = $derived(
-		[
-			askCount === 1
-				? m.row_home_question()
-				: askCount > 1 && m.row_home_questions({ count: askCount }),
+	let homeAnswer = $derived.by(() => {
+		const toAsk =
+			askCount === 0
+				? null
+				: askCount === 1
+					? m.row_home_question()
+					: m.row_home_questions({ count: askCount });
+		// One fact makes room for what there is to ask.
+		const facts = [tellingFacts(told, toAsk ? 1 : 2), toAsk].filter(Boolean).join(' · ');
+		return [
 			data.furnitureRoom && 'left' in data.furnitureRoom
 				? roomText(data.furnitureRoom.left)
 				: drawings.length > 0 && m.row_home_plan(),
-			tellingFacts(told)
+			facts || m.facts_none()
 		]
 			.filter(Boolean)
-			.join('. ')
-	);
+			.join('. ');
+	});
+	/** The longest trip, which decides; without any, where it is. */
 	let placeAnswer = $derived(
 		listing.lat === null
 			? m.listing_no_position()
-			: [
+			: (travelRows.length > 0 && commuteText(commute, data.preferences.commute_mode, 1)) ||
 					[listing.area, result.distanceKm === null ? null : distanceText(result.distanceKm)]
 						.filter(Boolean)
-						.join(' · '),
-					travelRows.length > 0 && (commuteLine ?? travelAnswer)
-				]
-					.filter(Boolean)
-					.join('. ')
+						.join(' · ')
 	);
+	/** Moving in and the income are answers of their own, inside the row. */
 	let moneyAnswer = $derived(
 		cost
 			? [
@@ -1856,15 +1849,10 @@
 					compared?.state === 'compared' &&
 						compared.verdict === 'above' &&
 						!compared.farApart &&
-						m.row_rent_above({ percent: formatNumber(compared.difference) }),
-					moveIn &&
-						(moveIn.incomplete
-							? m.row_move_in_at_least({ total: formatAmount(moveIn.total) })
-							: m.row_move_in({ total: formatAmount(moveIn.total) })),
-					incomeOnTag
+						m.rent_compare_tag_above({ percent: formatNumber(compared.difference) })
 				]
 					.filter(Boolean)
-					.join('. ')
+					.join(' · ')
 			: m.cost_no_rent()
 	);
 	/** The check's count, once it is close to being used: on a saved home it reads as work left undone. */
@@ -4139,6 +4127,7 @@
 				<Fold
 					row
 					title={m.row_visit()}
+					icon="eye"
 					answer={visitAnswer}
 					bind:open={folds.visit}
 					id={ratingNow ? undefined : 'rating'}
@@ -4150,6 +4139,7 @@
 				<Fold
 					row
 					title={m.listing_group_application()}
+					icon="document"
 					answer={applicationAnswer}
 					bind:open={folds.application}
 					id="application"
@@ -4158,13 +4148,20 @@
 					{@render applicationParts()}
 				</Fold>
 			{:else if row === 'home'}
-				<Fold row title={m.listing_group_home()} answer={homeAnswer} bind:open={folds.home}>
+				<Fold
+					row
+					title={m.listing_group_home()}
+					icon="home"
+					answer={homeAnswer}
+					bind:open={folds.home}
+				>
 					{@render homeParts()}
 				</Fold>
 			{:else if row === 'place'}
 				<Fold
 					row
 					title={m.listing_group_place()}
+					icon="pin"
 					answer={placeAnswer}
 					bind:open={folds.place}
 					alert={noise}
@@ -4175,6 +4172,7 @@
 				<Fold
 					row
 					title={m.row_money()}
+					icon="money"
 					answer={moneyAnswer}
 					class="whole"
 					bind:open={folds.money}
@@ -4186,6 +4184,7 @@
 				<Fold
 					row
 					title={m.row_trust()}
+					icon="shield"
 					answer={trustAnswer}
 					bind:open={folds.trust}
 					alert={warned ? warningsAnswer : null}

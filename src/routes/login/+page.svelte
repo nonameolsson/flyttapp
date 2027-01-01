@@ -19,6 +19,7 @@
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { dropKeptLayouts } from '#lib/kept-layout.ts';
+	import { dropKeptOpenings } from '#lib/kept-openings.ts';
 	import { dropPhotoMarks } from '#lib/photo-marks.ts';
 	import { dropTemplateDrafts } from '#lib/template-draft.ts';
 	import { SENTENCE_KEY } from '#lib/kept-sentence.ts';
@@ -58,6 +59,7 @@
 			);
 			if (left) forgetChangelogSeen();
 			if (left) dropKeptLayouts(sessionStorage);
+			if (left) dropKeptOpenings(sessionStorage);
 			if (left) sessionStorage.removeItem(SENTENCE_KEY);
 			// The same goes for a listing or a message template being added.
 			dropTemplateDrafts(localStorage, left ? 'all' : 'old');
@@ -94,6 +96,9 @@
 
 	{#if data.accountDeleted && !sent}
 		<p role="status" class="success">{m.login_account_deleted()}</p>
+	{/if}
+	{#if data.label && !sent}
+		<p class="helper">{m.login_helper()}</p>
 	{/if}
 	{#if !sent}
 		<h2>{m.login_title()}</h2>
@@ -159,3 +164,11 @@
 		<p><a href={resolve('/login')} data-sveltekit-reload>{m.login_use_other_email()}</a></p>
 	{/if}
 </main>
+
+<style>
+	.helper {
+		padding: 0.75rem;
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+	}
+</style>

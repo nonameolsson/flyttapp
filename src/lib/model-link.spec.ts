@@ -68,6 +68,7 @@ const model: SharedModelHome = {
 	doors: [{ x: 0.475, y: 0.3 }],
 	wardrobes: [],
 	windows: [],
+	mirrored: false,
 	furniture: [
 		{ name: 'Stol', width_cm: 45, depth_cm: 45, x: 0.2, y: 0.2, turn: 90 },
 		{ name: 'Stol', width_cm: 45, depth_cm: 45, x: 0.3, y: 0.2, turn: 0 }
@@ -154,5 +155,20 @@ describe('sharedHome', () => {
 	it('is null when there is nothing to show', () => {
 		expect(sharedHome(null, 1.25, 'sv')).toBeNull();
 		expect(sharedHome({ ...model, rooms: [] }, 1.25, 'sv')).toBeNull();
+	});
+
+	it('turns all of a mirrored plan left to right', () => {
+		const windows = [{ x1: 0.2, y1: 0.1, x2: 0.3, y2: 0.1 }];
+		const one = sharedHome({ ...model, windows }, 1.25, 'sv')!;
+		const other = sharedHome({ ...model, windows, mirrored: true }, 1.25, 'sv')!;
+		expect(other.sizes).toEqual(one.sizes);
+		expect(other.looks).toEqual(one.looks);
+		expect(other.home?.floors[0].x1).toBeCloseTo(10 - one.home!.floors[0].x2, 3);
+		expect(other.home?.panes[0].x1).toBeCloseTo(10 - one.home!.panes[0].x2, 3);
+		expect(other.home?.passages).toHaveLength(1);
+		expect(other.pieces.map(({ place }) => place)).toEqual([
+			{ x: 0.8, y: 0.2, turn: 270 },
+			{ x: 0.7, y: 0.2, turn: 0 }
+		]);
 	});
 });

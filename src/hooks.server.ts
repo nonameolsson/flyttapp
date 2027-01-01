@@ -7,7 +7,7 @@ import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { isPublicPath } from '#lib/auth.ts';
 import { startupLinks } from '#lib/install/startup-images.ts';
 import { PRINT_COOKIE, printCookie } from '#lib/plan-print.ts';
-import { helperPathFor } from '#lib/server/helper-link.ts';
+import { helperPathFor, signInPath } from '#lib/server/helper-link.ts';
 import { rememberReturnPath } from '#lib/server/return-path.ts';
 import { createUserClient } from '#lib/server/supabase.ts';
 import { SHELL_COLORS, THEME_COOKIE, themeOrDefault } from '#lib/theme/theme.ts';
@@ -75,7 +75,10 @@ const handleAuthGuard: Handle = async ({ event, resolve }) => {
 		}
 		// Someone new meets the public page (spec 7.22). A member whose session ran
 		// out while the app was open asks for data, and signs in again.
-		redirect(303, event.url.pathname === '/' && !event.isDataRequest ? '/welcome' : '/login');
+		redirect(
+			303,
+			event.url.pathname === '/' && !event.isDataRequest ? '/welcome' : signInPath(event.url)
+		);
 	}
 	if (event.locals.user && event.url.pathname === '/login') {
 		redirect(303, '/');

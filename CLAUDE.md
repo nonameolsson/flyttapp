@@ -486,6 +486,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   or what is in a box. `src/lib/server/helper-link.ts` keeps an opened link in a cookie, so
   that `hooks.server.ts` can answer a label's code with the room in place of the login page.
   `helpers/[token]/now` answers a page that is open already, without counting a view.
+  `src/lib/helpers/copy.ts` keeps the page on the helper's phone and `static/helpers-worker.js` shows it
+  without reception, for two days at most: change both together. The front door in the sketch is
+  only the one a member has chosen (`plan_door.is_front`), put in a wall by `frontOf()`.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
@@ -752,6 +755,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   pure), `src/lib/server/furniture-estimate.ts` loads it for the feed and the listing page, and
   `src/lib/room-text.ts` words it: never that something fits. `src/lib/server/plan-ahead.ts` reads plans in the
   hourly run (`pending_plan_readings()`, stage `plan_readings`) and looks up the shape (`ratio`) of older drawings.
+  Windows, doors and the balcony are corrected (issue #399) in `openings.svelte.ts` beside the page (the draft; `OpeningTools.svelte`
+  under the picture, `things` on `PlanBoard.svelte`) with the rules in `src/lib/plan-openings.ts` (pure: what goes to which wall,
+  `movedBalcony()`, `leftOut()`, `withOwn()` lays them over the reading), saved in `plan_correction` by `save_plan_openings()`, which also
+  moves the doors' `plan_door` rows. Every change to the draft goes through `#change()`, which makes it undoable; `src/lib/kept-openings.ts` keeps it in
+  sessionStorage (`dropKeptOpenings()` at sign-out), and `marksOf()` is what the drawing shows of a saved correction. A mirrored plan is only `plan_correction.mirrored`: everything is saved as the landlord's drawing has it,
+  turned when it is loaded and back when it is saved (`src/lib/plan-mirror.ts`). Whoever loads something with a place on a plan turns it
+  too, a form that saves one has `PlanInput.svelte`, and whatever shows the picture flips it.
   The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
   `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
   far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps
@@ -786,6 +796,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Go to a fold from elsewhere with its `show()` (it opens the row around it), never
   `scrollIntoView()` right after opening it. `applicationFirst` (applied for when the page
   opened) decides the layout.
+  Rows in a fixed menu (`AnswerRows`, a `Fold` with `row` on the listing page) take an icon from
+  `src/lib/RowIcon.svelte`: add one there for a new row.
   `score-reasons.ts` picks what raises and lowers a score, for the sentence above
   the feed's breakdown. A status changed on a tag goes through `changeStatus()` in
   `listing-changes.ts`, whose `onchanged` gives the slip what its undo needs.
@@ -842,7 +854,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   instead (`src/app.html`: a script for iPhone, `text-scale` for Android).
 - `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
   Keeps the app's own files (this version's and the one before), never pages
-  or data.
+  or data. `src/lib/install/worker.ts` registers it, never on a page that a link opens
+  (`LINK_PATHS` in `src/lib/auth.ts`).
 - `messages/sv.json`, `messages/en.json`: UI text (Paraglide). Swedish is the
   base locale. Add every new string to both files.
 - `.claude/`: Impeccable design skills (`/impeccable`, see impeccable.style),
@@ -1066,6 +1079,14 @@ app from a member's point of view, not only in the code:
   can use today, unless the request already covers it.
 - Say briefly in the plan or the pull request which other parts of the app are
   affected, and what you changed, simplified or suggest removing because of it.
+
+**Keep the public page true, not complete** (`/welcome`, spec 7.22). When a
+pull request changes what members can do or see, check the page and correct
+anything that is no longer true, including its pictures of the app. Mention a
+new feature only if it would help a visitor decide to sign up, and then reword
+or replace a line before adding one. Never mention what members don't have yet,
+such as admin tests. Most features need no change: write
+`Public page: no change` in the pull request.
 
 ## Working style
 

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { costAnswer, descriptionAnswer, factsText, openingText, rulesInText } from './facts.ts';
+import {
+	costAnswer,
+	descriptionAnswer,
+	factsText,
+	openingText,
+	rulesInText,
+	tellingFacts
+} from './facts.ts';
 
 const nothing = {
 	balcony: null,
@@ -34,6 +41,31 @@ describe('factsText', () => {
 
 	it('says so when the listing says nothing', () => {
 		expect(factsText(nothing)).toBe('Annonsen säger inget mer.');
+	});
+});
+
+describe('tellingFacts', () => {
+	it('names the two facts that tell most, and not what most homes have in common', () => {
+		expect(
+			tellingFacts({
+				...nothing,
+				balcony: true,
+				garden: false,
+				furnished: false,
+				pets: 'agreed',
+				renovation_year: 2019
+			})
+		).toBe('Balkong eller uteplats, husdjur efter överenskommelse');
+	});
+
+	it('names only the first when there is room for one', () => {
+		expect(tellingFacts({ ...nothing, balcony: true, pets: true }, 1)).toBe(
+			'Balkong eller uteplats'
+		);
+	});
+
+	it('is null when the listing says none of them', () => {
+		expect(tellingFacts({ ...nothing, garden: false, smoking: false })).toBeNull();
 	});
 });
 

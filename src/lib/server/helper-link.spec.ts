@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { helperPathFor } from './helper-link.ts';
+import { helperPathFor, signInPath } from './helper-link.ts';
 
 const HOME = 'bbbbbbbb-0000-4000-8000-000000000001';
 const TOKEN = 'a'.repeat(64);
@@ -42,5 +42,12 @@ describe('a label scanned by a helper', () => {
 			expect(await path).toBeNull();
 			expect(rpc).not.toHaveBeenCalled();
 		}
+	});
+
+	it('has a sign-in page that knows a label led there', () => {
+		const at = (path: string) => signInPath(new URL(path, 'https://flyttapp.example'));
+		expect(at(`/listings/${HOME}/move/boxes?box=12`)).toBe('/login?label');
+		expect(at(`/listings/${HOME}/move/boxes`)).toBe('/login');
+		expect(at('/us')).toBe('/login');
 	});
 });

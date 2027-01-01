@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
 	endsTooEarly,
+	hasBoxes,
 	helperPage,
 	helperRow,
+	longerUntil,
 	parseHelperLinkForm,
 	suggestedUntil,
 	whereTo
@@ -30,6 +32,9 @@ const payload: HelperPayload = {
 	plans: [
 		{
 			ratio: 2,
+			// In the kitchen's outer wall, a little beside it.
+			front: { x: 0.195, y: 0.3 },
+			mirrored: false,
 			rooms: [
 				{ name: 'Kök', x1: 0.2, y1: 0.2, x2: 0.4, y2: 0.6 },
 				{ name: 'Sovrum', x1: 0.4, y1: 0.2, x2: 0.6, y2: 0.4 },
@@ -43,7 +48,7 @@ const payload: HelperPayload = {
 				{ name: 'Cykel', x: 0.9, y: 0.9 }
 			]
 		},
-		{ ratio: null, rooms: null, furniture: [] }
+		{ ratio: null, front: null, mirrored: false, rooms: null, furniture: [] }
 	]
 };
 
@@ -89,6 +94,25 @@ describe('helperPage', () => {
 		expect(rooms[0].x2).toBeCloseTo(0.5);
 	});
 
+	it('marks the front door in the wall it is in', () => {
+		const front = (at: { x: number; y: number } | null) =>
+			helperPage({ ...payload, plans: [{ ...payload.plans[0], front: at }] }, 'sv').sketches[0]
+				.front;
+		expect(front({ x: 0.195, y: 0.3 })).toMatchObject({ x: 0, to: 'right', room: 'Kök' });
+		expect(front({ x: 0.3, y: 0.61 })).toMatchObject({ y: 1, to: 'up', room: 'Kök' });
+		expect(front({ x: 0.5, y: 0.2 })).toMatchObject({ y: 0, to: 'down', room: 'Sovrum 1' });
+		// Beside an inner wall, but at the outer one.
+		expect(front({ x: 0.6, y: 0.42 })).toMatchObject({ x: 1, to: 'left', room: 'Sovrum 2' });
+		expect(front({ x: 0.9, y: 0.9 })).toBeNull();
+		expect(front(null)).toBeNull();
+	});
+
+	it('asks for a number only when there are boxes', () => {
+		expect(hasBoxes(page)).toBe(true);
+		expect(hasBoxes(helperPage({ ...payload, boxes: [] }, 'sv'))).toBe(false);
+		expect(hasBoxes(helperPage({ ...payload, boxes: [box(3, null)] }, 'sv'))).toBe(true);
+	});
+
 	it('works before anything is packed or drawn', () => {
 		expect(helperPage({ boxes: [], rooms: [], plans: [] }, 'sv')).toEqual({
 			rooms: [],
@@ -96,6 +120,23 @@ describe('helperPage', () => {
 			furniture: [],
 			sketches: []
 		});
+	});
+});
+
+describe('a mirrored plan', () => {
+	it('is drawn left to right, with the same things in the same rooms', () => {
+		const plans = payload.plans.map((plan) => ({ ...plan, mirrored: true }));
+		const [one, other] = [helperPage(payload, 'sv'), helperPage({ ...payload, plans }, 'sv')];
+		expect(other.furniture.map(({ name, room }) => `${name} ${room.name}`).sort()).toEqual(
+			one.furniture.map(({ name, room }) => `${name} ${room.name}`).sort()
+		);
+		const [kitchen] = one.sketches[0].rooms;
+		const [flipped] = other.sketches[0].rooms;
+		expect(flipped.x1).toBeCloseTo(1 - kitchen.x2, 5);
+		expect(flipped.y1).toBeCloseTo(kitchen.y1, 5);
+		// The front door is in the kitchen's outer wall, which is now to the right.
+		expect(one.sketches[0].front).toMatchObject({ x: 0, to: 'right', room: 'Kök' });
+		expect(other.sketches[0].front).toMatchObject({ x: 1, to: 'left', room: 'Kök' });
 	});
 });
 
@@ -118,6 +159,15 @@ describe('whereTo', () => {
 });
 
 describe('how long a link works', () => {
+	it('can be extended in its last days, once the move has come', () => {
+		expect(longerUntil('2027-02-04', '2027-02-01', '2027-02-02')).toBe('2027-02-11');
+		expect(longerUntil('2027-02-04', '2027-02-01', '2027-02-04')).toBe('2027-02-11');
+		expect(longerUntil('2027-02-04', null, '2027-02-04')).toBe('2027-02-11');
+		expect(longerUntil('2027-02-04', '2027-02-01', '2027-02-01')).toBeNull();
+		expect(longerUntil('2027-02-04', '2027-02-05', '2027-02-04')).toBeNull();
+		expect(longerUntil('2027-02-04', '2027-02-01', '2027-02-05')).toBeNull();
+	});
+
 	it('suggests three days after the move, within what is allowed', () => {
 		expect(suggestedUntil('2031-05-10', '2031-05-01')).toBe('2031-05-13');
 		expect(suggestedUntil('2031-08-01', '2031-05-01')).toBe('2031-05-31');

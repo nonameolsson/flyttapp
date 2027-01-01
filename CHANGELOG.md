@@ -14,6 +14,22 @@ Du väljer själv antalet dagar, eller stänger av påminnelsen, under Vi > Noti
 
 Spec: 7.7, 7.6, 7.3. Page: /settings.
 
+## 2027-01-01 — Improved — Mindre text och fler ikoner
+
+Korten i Hitta och raderna på en bostads sida är kortare, och raderna under Vi och Flytten och på bostadens sida har fått ikoner.
+
+På korten står nu bara de datum som avgör: när bostaden är ledig och sista dagen att söka. Inkomsten jämfört med hyran, vad ni bör fråga om, när annonsen publicerades och var den finns står på bostadens sida.
+
+Spec: 7.2, 9. Page: /us.
+
+## 2027-01-01 — Added — Rätta fönster, dörrar och balkong på planlösningen
+
+Saknas ett fönster eller sitter balkongen på fel sida kan ni nu rätta planlösningen, och 3D-vyn följer med.
+
+Under Rätta ritningen lägger ni till, flyttar och tar bort fönster och dörrar. När ni flyttar balkongen följer dörren och fönstren mot den med. Ritningen visar det ni har rättat i blått och kryssar över det som inte stämmer. Är hela ritningen spegelvänd mot hemmet vänder ni den med ett tryck, och möblerna och måtten vänds också. Appen säger också till om ett fönster på ritningen inte kunde placeras i 3D.
+
+Spec: 7.21.
+
 ## 2027-01-01 — Improved — Appen är lättare att gå runt i på telefonen
 
 Sveper du tillbaka på en iPhone kommer du nu dit pilen leder, aldrig till en annan flik.
@@ -76,7 +92,7 @@ Spec: 7.19.
 
 De som bär skriver lådans nummer i sin telefon och ser vilket rum den ska till, utan konto.
 
-Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, eller under Flytten när flytten närmar sig, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något.
+Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, eller under Flytten när flytten närmar sig, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, med ytterdörren om ni har pekat ut den, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något, och går att öppna igen även utan täckning.
 
 Vad som ligger i lådorna, adressen, era namn och datum visas aldrig. Länken slutar gälla av sig själv, och ni kan stänga av den eller förlänga den om flytten skjuts upp.
 

@@ -12,6 +12,7 @@ import {
 	type PlanToPrint,
 	type PrintedPlan
 } from '#lib/plan-print.ts';
+import { mirrorBox, mirrorMeasure, mirrorPlace, mirrorScale, turnIf } from '#lib/plan-mirror.ts';
 import { correctPlan } from '#lib/plan-measure.ts';
 import { pictureInfo, savedReading } from '#lib/plan-reading.ts';
 import type { Database, Json } from '#lib/supabase/database.types.ts';
@@ -79,7 +80,7 @@ export async function loadFurnishing(
 	supabase: Client,
 	id: string
 ): Promise<{ home: string; print: FurnishingPrint } | 'failed' | null> {
-	const [listing, furniture, scales, places, rooms, readings, cleared, measures] =
+	const [listing, furniture, scales, places, rooms, readings, cleared, turned, measures] =
 		await Promise.all([
 			supabase
 				.from('listing')
@@ -105,12 +106,13 @@ export async function loadFurnishing(
 			supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', id),
 			supabase.from('plan_reading').select('plan_url, reading').eq('listing_id', id),
 			supabase.from('plan_cleared').select('plan_url, pieces').eq('listing_id', id),
+			supabase.from('plan_correction').select('plan_url, mirrored').eq('listing_id', id),
 			loadMeasures(supabase, id)
 		]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') return null;
 	// A list without its rooms, or with furniture left out, is worse than none.
-	const failed = [listing, furniture, scales, places, rooms, readings, cleared].find(
+	const failed = [listing, furniture, scales, places, rooms, readings, cleared, turned].find(
 		({ error }) => error
 	)?.error;
 	if (failed) {
@@ -126,17 +128,22 @@ export async function loadFurnishing(
 			const lengths = measures.filter((row) => row.plan_url === url);
 			if (!scale && lengths.length === 0) return [];
 			const reading = savedReading(readings.data?.find((row) => row.plan_url === url)?.reading);
+			const mirrored = turned.data?.some((row) => row.plan_url === url && row.mirrored) ?? false;
+			const turn = turnIf(mirrored);
+			const all = (boxes: Room[]) => boxes.map((box) => turn(box, mirrorBox));
 			return [
 				{
 					url,
 					drawing: i + 1,
-					scale,
-					measures: lengths,
-					rooms: roomsOf(url, rooms.data ?? [], readings.data ?? []),
-					drawn:
+					mirrored,
+					scale: turn(scale, mirrorScale),
+					measures: lengths.map((measure) => turn(measure, mirrorMeasure)),
+					rooms: all(roomsOf(url, rooms.data ?? [], readings.data ?? [])),
+					drawn: all(
 						parseRooms(cleared.data?.find((row) => row.plan_url === url)?.pieces) ??
-						reading?.furniture ??
-						[],
+							reading?.furniture ??
+							[]
+					),
 					places: new Map(
 						(places.data ?? [])
 							.filter(
@@ -144,7 +151,10 @@ export async function loadFurnishing(
 									place.plan_url === url &&
 									furniture.data?.some(({ id }) => id === place.furniture_id)
 							)
-							.map(({ furniture_id, x, y, turn }) => [furniture_id, { x, y, turn }])
+							.map((place) => {
+								const { x, y, turn: way } = turn(place, mirrorPlace);
+								return [place.furniture_id, { x, y, turn: way }];
+							})
 					)
 				}
 			];
@@ -207,13 +217,15 @@ async function toneUnder(grey: Uint8Array, { width, height }: { width: number; h
  */
 export async function printPicture(
 	file: Uint8Array,
-	{ drawn, rooms, scale, measures, pieces }: Omit<PrintedPlan, 'url' | 'drawing'>
+	{ drawn, rooms, scale, measures, mirrored, pieces }: Omit<PrintedPlan, 'url' | 'drawing'>
 ): Promise<PrintPicture> {
 	// Never anything but a picture: the file comes from another site.
 	if (!pictureInfo(file)) throw new Error('Not a picture');
 	const { default: sharp } = await import('sharp');
 	const { data, info } = await sharp(file)
 		.autoOrient()
+		// The app shows it left to right, and the rooms and the furniture are turned already.
+		.flop(mirrored)
 		.resize({ width: LONG_SIDE_PX, height: LONG_SIDE_PX, fit: 'inside', withoutEnlargement: true })
 		.flatten({ background: '#fff' })
 		.toColourspace('srgb')

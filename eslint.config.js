@@ -39,9 +39,9 @@ export default defineConfig(
 		}
 	},
 	{
-		// Plain Node scripts outside the TypeScript project (scripts/towns), and the
-		// scripts a shortcut runs on a page (scripts/autofill).
-		files: ['scripts/**/*.{js,mjs}'],
+		// Plain Node scripts outside the TypeScript project (scripts/towns), the scripts
+		// a shortcut runs on a page (scripts/autofill), and the helpers' service worker.
+		files: ['scripts/**/*.{js,mjs}', 'static/*.js'],
 		extends: [ts.configs.disableTypeChecked]
 	},
 	{

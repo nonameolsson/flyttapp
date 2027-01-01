@@ -192,7 +192,7 @@
 
 	let boxes = $derived.by((): AnswerRow | null => {
 		if (!data.plan) return null;
-		const row = { href: stageUrl, label: m.boxes_title() };
+		const row = { href: stageUrl, label: m.boxes_title(), icon: 'boxes' as const };
 		if (unsentBoxes) return { ...row, answer: m.move_tab_unsent(), late: true };
 		if (!data.boxes) return { ...row, answer: '' };
 		const { count, out, in: inside, done } = data.boxes;
@@ -235,7 +235,8 @@
 		if (!data.helpers) return null;
 		const row = {
 			href: resolve('/(app)/listings/[id]/move/helpers', { id }),
-			label: m.helpers_title()
+			label: m.helpers_title(),
+			icon: 'link' as const
 		};
 		if (data.helpers === 'suggest') return { ...row, answer: m.move_tab_helpers_none() };
 		const { until, early } = data.helpers;
@@ -248,7 +249,7 @@
 
 	/** From the day they move in, and as the record of the home after that. */
 	let inspection = $derived.by((): AnswerRow | null => {
-		const row = { href: inspectionUrl, label: m.inspection_title() };
+		const row = { href: inspectionUrl, label: m.inspection_title(), icon: 'key' as const };
 		const ticked = tasks.some((task) => task.kind === 'photos' && task.done_at);
 		if (!data.inspection) {
 			// Ticked without one: they have said it is done in some other way.
@@ -273,6 +274,7 @@
 			plan && {
 				href: planUrl,
 				label: m.move_title(),
+				icon: 'calendar' as const,
 				answer: m.move_progress({ done: plan.done, total: plan.total }),
 				figures: true,
 				alert: late
@@ -283,6 +285,7 @@
 			data.furnishing.state !== 'none' && {
 				href: resolve('/(app)/listings/[id]/furniture', { id }),
 				label: m.fit_title(),
+				icon: 'sofa' as const,
 				answer:
 					data.furnishing.state === 'empty'
 						? m.move_furnishing_empty()
@@ -296,6 +299,7 @@
 			{
 				href: resolve('/(app)/listings/[id]', { id }),
 				label: m.move_tab_home(),
+				icon: 'home' as const,
 				answer: listingName(data.listing)
 			}
 		].filter((row): row is AnswerRow => Boolean(row))

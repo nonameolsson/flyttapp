@@ -1,7 +1,8 @@
 /** The link for those who help with the move (spec 7.19, issue #356). Pure, so it is tested. */
 import { formText } from '#lib/form.ts';
-import { parseRooms, roomAt, type Room } from '#lib/furniture.ts';
+import { parseRooms, roomAt, type Point, type Room } from '#lib/furniture.ts';
 import { addDays } from '#lib/move-plan.ts';
+import { mirrorBox, mirrorPoint, turnIf } from '#lib/plan-mirror.ts';
 import { roomNamed, tapeLabel } from '#lib/moving-day.ts';
 import { daysBetween, isDay } from '#lib/queues.ts';
 import type { HelperPayload, Language } from '#lib/supabase/database.types.ts';
@@ -30,6 +31,19 @@ export function endsTooEarly(
 	if (!moveOn || moveOn < today || lastDay >= moveOn) return undefined;
 	const until = suggestedUntil(moveOn, today);
 	return { extendTo: until >= moveOn ? until : null };
+}
+
+/** From how long before its last day a link can be extended, and by how much. */
+const LAST_DAYS = { left: 2, more: 7 } as const;
+
+/**
+ * The day a link in its last days can be extended to, for those who carry longer
+ * than they thought. Null before the move, and while the link has longer left.
+ */
+export function longerUntil(lastDay: string, moveOn: string | null, today: string): string | null {
+	if (moveOn && today < moveOn) return null;
+	const left = daysBetween(today, lastDay);
+	return left >= 0 && left <= LAST_DAYS.left ? addDays(lastDay, LAST_DAYS.more) : null;
 }
 
 /** How long before the move Flytten suggests a link, when none works. */
@@ -90,6 +104,8 @@ export type HelperRoom = {
 export type Sketch = {
 	ratio: number;
 	rooms: (Room & { letter: string | null })[];
+	/** The front door, when the household has said which one it is: which way it leads in, and to where. */
+	front: { x: number; y: number; to: 'up' | 'down' | 'left' | 'right'; room: string } | null;
 };
 export type HelperPage = {
 	rooms: HelperRoom[];
@@ -104,6 +120,11 @@ export type HelperPage = {
 const USUAL_RATIO = Math.SQRT2;
 
 const key = (name: string) => name.trim().toLocaleLowerCase('sv');
+export const sameRoom = (one: string, other: string) => key(one) === key(other);
+
+/** Whether there is a number to ask for. */
+export const hasBoxes = ({ rooms, loose }: HelperPage) =>
+	loose.length > 0 || rooms.some(({ boxes }) => boxes.length > 0);
 
 /**
  * The plans' rooms, named as the boxes' page names them (`roomChoices()`): with a
@@ -121,29 +142,88 @@ function namedRooms(plans: readonly Room[][]): Room[][] {
 	);
 }
 
+/** How far from a room's wall the front door may be marked, as a share of the sketch. */
+const AT_WALL = 0.08;
+
+/** The wall the front door is in, outer walls first; null when it is at none of the rooms. */
+function frontOf(rooms: Room[], { x, y }: Point): Sketch['front'] {
+	const within = (at: number, from: number, to: number) => at > from && at < to;
+	const walls = rooms
+		.flatMap((room) => {
+			const [alongX, alongY] = [
+				Math.min(Math.max(x, room.x1), room.x2),
+				Math.min(Math.max(y, room.y1), room.y2)
+			];
+			return [
+				{ room, to: 'down' as const, x: alongX, y: room.y1, outX: alongX, outY: room.y1 - AT_WALL },
+				{ room, to: 'up' as const, x: alongX, y: room.y2, outX: alongX, outY: room.y2 + AT_WALL },
+				{
+					room,
+					to: 'right' as const,
+					x: room.x1,
+					y: alongY,
+					outX: room.x1 - AT_WALL,
+					outY: alongY
+				},
+				{ room, to: 'left' as const, x: room.x2, y: alongY, outX: room.x2 + AT_WALL, outY: alongY }
+			];
+		})
+		.map((wall) => ({
+			...wall,
+			far: Math.hypot(wall.x - x, wall.y - y),
+			inner: rooms.some(
+				(other) =>
+					other !== wall.room &&
+					within(wall.outX, other.x1, other.x2) &&
+					within(wall.outY, other.y1, other.y2)
+			)
+		}))
+		.filter(({ far }) => far <= AT_WALL)
+		.sort((a, b) => Number(a.inner) - Number(b.inner) || a.far - b.far);
+	const wall = walls[0];
+	return wall ? { x: wall.x, y: wall.y, to: wall.to, room: wall.room.name } : null;
+}
+
 /** The rooms in place to each other, without the empty paper around them. */
-function sketchOf(rooms: Room[], ratio: number, letterOf: (name: string) => string | null): Sketch {
+function sketchOf(
+	rooms: Room[],
+	ratio: number,
+	front: Point | null,
+	letterOf: (name: string) => string | null
+): Sketch {
 	const left = Math.min(...rooms.map(({ x1 }) => x1));
 	const top = Math.min(...rooms.map(({ y1 }) => y1));
 	const width = Math.max(...rooms.map(({ x2 }) => x2)) - left;
 	const height = Math.max(...rooms.map(({ y2 }) => y2)) - top;
+	const placed = rooms.map(({ name, x1, y1, x2, y2 }) => ({
+		name,
+		letter: letterOf(name),
+		x1: (x1 - left) / width,
+		y1: (y1 - top) / height,
+		x2: (x2 - left) / width,
+		y2: (y2 - top) / height
+	}));
 	return {
 		ratio: (width / height) * ratio,
-		rooms: rooms.map(({ name, x1, y1, x2, y2 }) => ({
-			name,
-			letter: letterOf(name),
-			x1: (x1 - left) / width,
-			y1: (y1 - top) / height,
-			x2: (x2 - left) / width,
-			y2: (y2 - top) / height
-		}))
+		rooms: placed,
+		front: front && frontOf(placed, { x: (front.x - left) / width, y: (front.y - top) / height })
 	};
 }
 
 /** What the page shows: every room that something goes to, by letter and then by name. */
 export function helperPage(payload: HelperPayload, locale: Language): HelperPage {
-	const drawn = payload.plans.map((plan) => parseRooms(plan.rooms) ?? []);
-	const plans = namedRooms(drawn).map((rooms, i) => ({ ...payload.plans[i], rooms }));
+	const drawn = payload.plans.map(({ rooms, mirrored }) =>
+		(parseRooms(rooms) ?? []).map((room) => turnIf(mirrored)(room, mirrorBox))
+	);
+	const plans = namedRooms(drawn).map((rooms, i) => {
+		const { ratio, mirrored, front, furniture } = payload.plans[i];
+		return {
+			ratio,
+			rooms,
+			front: turnIf(mirrored)(front, mirrorPoint),
+			furniture: furniture.map((piece) => turnIf(mirrored)(piece, mirrorPoint))
+		};
+	});
 	const byName = new Map<string, HelperRoom>();
 	const room = (name: string): HelperRoom => {
 		const known = byName.get(key(name));
@@ -188,10 +268,11 @@ export function helperPage(payload: HelperPayload, locale: Language): HelperPage
 		loose: payload.boxes.filter((box) => !box.room),
 		sketches: plans
 			.filter(({ rooms }) => rooms.length > 0)
-			.map(({ rooms, ratio }) =>
+			.map(({ rooms, ratio, front }) =>
 				sketchOf(
 					rooms,
 					ratio ?? USUAL_RATIO,
+					front,
 					(name) => roomNamed(payload.rooms, name)?.letter ?? null
 				)
 			)

@@ -286,6 +286,8 @@ export type SharedModelHome = {
 	doors: { x: number; y: number; width_cm?: number }[];
 	wardrobes: Json;
 	windows: { x1: number; y1: number; x2: number; y2: number }[];
+	/** All of it is as on the landlord's drawing, and is to be shown left to right. */
+	mirrored: boolean;
 	furniture: {
 		name: string;
 		width_cm: number;
@@ -319,6 +321,10 @@ export type HelperPayload = {
 	plans: {
 		/** The drawing's width over its height; null when it is not known. */
 		ratio: number | null;
+		/** The middle of the front door, when the household has said which one it is. */
+		front: { x: number; y: number } | null;
+		/** To be shown left to right. */
+		mirrored: boolean;
 		rooms: Json;
 		furniture: { name: string; x: number; y: number }[];
 	}[];
@@ -1330,6 +1336,34 @@ export type Database = {
 				Relationships: [
 					{
 						foreignKeyName: 'plan_rooms_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_correction: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					windows: Json | null;
+					doors: Json | null;
+					mirrored: boolean;
+					updated_at: string;
+				};
+				Insert: {
+					listing_id: string;
+					plan_url: string;
+					windows?: Json | null;
+					doors?: Json | null;
+					mirrored?: boolean;
+				};
+				Update: { windows?: Json | null; doors?: Json | null; mirrored?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_correction_listing_id_fkey';
 						columns: ['listing_id'];
 						isOneToOne: false;
 						referencedRelation: 'listing';
@@ -2523,6 +2557,17 @@ export type Database = {
 				Returns: { path: string; small_path: string }[];
 			};
 			/** Whether the caller is to read this floor plan now (service role only). */
+			/** Windows, doors and rooms in one go; null leaves what there is (spec 7.21). */
+			save_plan_openings: {
+				Args: {
+					p_listing_id: string;
+					p_plan_url: string;
+					p_windows: Json | null;
+					p_doors: Json | null;
+					p_rooms: Json | null;
+				};
+				Returns: undefined;
+			};
 			claim_plan_reading: {
 				Args: { p_listing_id: string; p_plan_url: string };
 				Returns: boolean;
