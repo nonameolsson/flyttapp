@@ -6,10 +6,11 @@
 	import { saveOnLeaving } from '#lib/autosave/leaving.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
-	import { KEEP_CHOICES, SHOW_CHOICES, showLabel } from '#lib/invite.ts';
+	import { KEEP_CHOICES, SHOW_CHOICES, showLabel, showSays, showsFrom } from '#lib/invite.ts';
 	import { listingName } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { InviteShowFrom } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -20,6 +21,14 @@
 	saveOnLeaving(save, () => false);
 	// Read once: a save that is answered must not undo what is chosen since.
 	let draft = $state(untrack(() => ({ ...data.settings })));
+	const says = (choice: InviteShowFrom) => showSays(choice, data.parts, data.today, locale);
+	const capital = (text: string | null) => (text ?? '').replace(/^./, (c) => c.toUpperCase());
+	/** Friends' phones can hold it from now on. */
+	const showing = (choice: InviteShowFrom) => {
+		const from = showsFrom(choice, data.parts);
+		return choice === 'now' || (from !== null && from <= data.today);
+	};
+	const wasShowing = untrack(() => showing(data.settings.show_addresses));
 	/** The preview: as it is today, or once everything has appeared. */
 	let when = $state<'now' | 'later'>('now');
 	const seen = $derived(when === 'now' ? data.now : data.later);
@@ -57,11 +66,19 @@
 	<form class="card" method="POST" use:enhance={save.submit} {@attach save.form}>
 		<div class="field">
 			<label for="show-times">{m.invite_set_times()}</label>
-			<select id="show-times" name="show_times" bind:value={draft.show_times}>
+			<select
+				id="show-times"
+				name="show_times"
+				bind:value={draft.show_times}
+				aria-describedby={says(draft.show_times) ? 'times-from' : undefined}
+			>
 				{#each SHOW_CHOICES as choice (choice)}
 					<option value={choice}>{showLabel(choice)}</option>
 				{/each}
 			</select>
+			{#if says(draft.show_times)}
+				<p id="times-from">{capital(says(draft.show_times))}</p>
+			{/if}
 		</div>
 		<div class="field">
 			<label for="show-addresses">{m.invite_set_addresses()}</label>
@@ -69,25 +86,36 @@
 				id="show-addresses"
 				name="show_addresses"
 				bind:value={draft.show_addresses}
-				aria-describedby="addresses-hint"
+				aria-describedby="addresses-from addresses-hint"
 			>
 				{#each SHOW_CHOICES as choice (choice)}
 					<option value={choice}>{showLabel(choice)}</option>
 				{/each}
 			</select>
-			<p class="muted small" id="addresses-hint">
-				{#if draft.show_addresses === 'never'}
-					{m.invite_set_addresses_never()}
-				{:else}
-					{#if data.hasParts && !data.hasStreet}{m.invite_set_addresses_none()}{/if}
-					{m.invite_set_addresses_copy()}
-				{/if}
-			</p>
+			{#if data.parts.length > 0 && !data.hasStreet}
+				<p id="addresses-from">
+					{m.invite_set_addresses_none()}
+					<a
+						class="tap"
+						href={resolve('/(app)/listings/[id]/move/helpers', { id: data.listing.id })}
+					>
+						{m.invite_set_addresses_write()}
+					</a>
+				</p>
+			{:else if says(draft.show_addresses)}
+				<p id="addresses-from">{capital(says(draft.show_addresses))}</p>
+			{/if}
+			{#if draft.show_addresses === 'never' || wasShowing || showing(draft.show_addresses)}
+				<p class="muted small" id="addresses-hint">
+					{#if draft.show_addresses === 'never'}{m.invite_set_addresses_never()}{/if}
+					{#if wasShowing || showing(draft.show_addresses)}{m.invite_set_addresses_copy()}{/if}
+				</p>
+			{/if}
 		</div>
 		{#if draft.show_addresses === 'never'}
 			<input type="hidden" name="addresses_to" value={draft.addresses_to} />
 		{:else}
-			<fieldset>
+			<fieldset aria-describedby="to-hint">
 				<legend>{m.invite_set_to()}</legend>
 				<label class="choice">
 					<input type="radio" name="addresses_to" value="coming" bind:group={draft.addresses_to} />
@@ -102,14 +130,14 @@
 					/>
 					{m.invite_set_to_everyone()}
 				</label>
-				<p class="muted small">
+				<p class="muted small" id="to-hint">
 					{draft.addresses_to === 'coming'
 						? m.invite_set_to_coming_hint()
 						: m.invite_set_to_everyone_hint()}
 				</p>
 			</fieldset>
 		{/if}
-		<fieldset>
+		<fieldset aria-describedby={draft.show_names ? 'names-hint' : undefined}>
 			<legend>{m.invite_set_names()}</legend>
 			<label class="choice">
 				<input
@@ -131,7 +159,9 @@
 				/>
 				{m.invite_names_yes()}
 			</label>
-			{#if draft.show_names}<p class="muted small">{m.invite_set_names_hint()}</p>{/if}
+			{#if draft.show_names}<p class="muted small" id="names-hint">
+					{m.invite_set_names_hint()}
+				</p>{/if}
 		</fieldset>
 		<div class="field">
 			<label for="keep-days">{m.invite_set_keep()}</label>
@@ -156,7 +186,7 @@
 
 	<section class="card" aria-labelledby="look-title">
 		<h2 id="look-title">{m.invite_look_title()}</h2>
-		{#if data.hasParts && seen}
+		{#if data.parts.length > 0 && seen}
 			<fieldset>
 				<legend class="visually-hidden">{m.invite_look_title()}</legend>
 				<label class="choice">
@@ -207,6 +237,7 @@
 	}
 
 	fieldset {
+		gap: 0;
 		min-width: 0;
 		padding: 0;
 		border: none;
@@ -217,7 +248,13 @@
 		font-weight: 700;
 	}
 
+	fieldset p,
+	.field p {
+		margin: 0.5rem 0 0;
+	}
+
 	.choice {
+		margin: 0;
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;

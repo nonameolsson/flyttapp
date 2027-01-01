@@ -13,6 +13,8 @@ import {
 	noAddress,
 	parseAnswerForm,
 	parseInviteSettings,
+	settingsSay,
+	showsFrom,
 	parsePartForm,
 	partName,
 	partStands,
@@ -375,6 +377,22 @@ describe('what the invite shows', () => {
 		expect(whoComes({ coming: 3, who: [] }, 'sv')).toBe('');
 		expect(whoComes({ coming: 1, who: ['Kim'] }, 'sv')).toBe('Kim');
 		expect(whoComes({ coming: 4, who: ['Kim', 'Bo'] }, 'sv')).toBe('Kim, Bo och 2 till');
+	});
+
+	it('says from which day, as the database counts it', () => {
+		const parts = [
+			{ kind: 'other' as const, day: '2031-05-01', street: null },
+			{ kind: 'out' as const, day: '2031-05-16', street: 'Exempelgatan 1' },
+			{ kind: 'in' as const, day: '2031-05-17', street: null }
+		];
+		expect(showsFrom('7', parts)).toBe('2031-05-09');
+		expect(showsFrom('7', parts.slice(0, 1))).toBe('2031-04-24');
+		expect(showsFrom('never', parts)).toBeNull();
+		expect(showsFrom('7', [])).toBeNull();
+		const say = (today: string, some = parts) => settingsSay(INVITE_DEFAULTS, some, today, 'sv')[1];
+		expect(say('2031-05-08')).toContain('från 9 maj, för dem som kommer');
+		expect(say('2031-05-09')).toContain('visas nu, för dem som kommer');
+		expect(say('2031-05-08', parts.slice(2))).toContain('inte skrivna än');
 	});
 
 	it('is read from the form, with the start for anything else', () => {

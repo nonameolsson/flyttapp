@@ -275,7 +275,9 @@
 			<div class="shows">
 				<h3>{m.invite_settings_title()}</h3>
 				<ul>
-					{#each settingsSay(data.settings) as line (line)}<li>{line}</li>{/each}
+					{#each settingsSay(data.settings, data.parts, data.today, data.language) as line (line)}<li>
+							{line}
+						</li>{/each}
 				</ul>
 				<a
 					class="tap"

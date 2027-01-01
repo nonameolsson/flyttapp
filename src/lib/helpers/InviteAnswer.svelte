@@ -353,12 +353,10 @@
 								/>
 								{@render about(part)}
 								{#each part.addresses as { street }, i (i)}<span>{street}</span>{/each}
-								<span class="stands">
-									{partStands(part, locale)}{#if whoComes(part, locale)}: {whoComes(
-											part,
-											locale
-										)}{/if}
-								</span>
+								<span class="stands">{partStands(part, locale)}</span>
+								{#if whoComes(part, locale)}
+									<span class="stands">{whoComes(part, locale)}</span>
+								{/if}
 							</label>
 						</li>
 					{/each}

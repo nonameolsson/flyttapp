@@ -567,16 +567,53 @@ const showFrom: Record<InviteShowFrom, () => string> = {
 /** "1 vecka före", in the app's language. */
 export const showLabel = (choice: InviteShowFrom) => showFrom[choice]();
 
+/** The first day the choice shows something, as private.shown_from() counts it. Null: now or never. */
+export function showsFrom(
+	choice: InviteShowFrom,
+	parts: readonly Pick<MovePartFields, 'kind' | 'day'>[]
+): string | null {
+	if (choice === 'now' || choice === 'never' || parts.length === 0) return null;
+	const days = (some: typeof parts) => some.map(({ day }) => day).sort();
+	const carrying = parts.filter(({ kind }) => ['out', 'trip', 'in'].includes(kind));
+	return addDays(days(carrying.length > 0 ? carrying : parts)[0], -Number(choice));
+}
+
+/** "1 vecka före, från 13 januari", or that the day has been. */
+export function showSays(
+	choice: InviteShowFrom,
+	parts: readonly Pick<MovePartFields, 'kind' | 'day'>[],
+	today: string,
+	locale: Language
+): string | null {
+	const from = showsFrom(choice, parts);
+	if (!from) return null;
+	return from <= today
+		? m.invite_shows_already()
+		: m.invite_shows_from({ date: showDay(from, locale) });
+}
+
 /** What friends see, a line each, on the Helpers page. */
-export const settingsSay = (settings: InviteSettings): string[] => [
-	`${m.invite_set_times()}: ${showLabel(settings.show_times)}`,
-	`${m.invite_set_addresses()}: ${showLabel(settings.show_addresses)}${
-		settings.show_addresses === 'never'
-			? ''
-			: `, ${settings.addresses_to === 'coming' ? m.invite_say_to_coming() : m.invite_say_to_everyone()}`
-	}`,
-	`${m.invite_set_names()}: ${settings.show_names ? m.invite_names_yes() : m.invite_names_no()}`
-];
+export function settingsSay(
+	settings: InviteSettings,
+	parts: readonly (Pick<MovePartFields, 'kind' | 'day'> & Pick<MovePartPlace, 'street'>)[],
+	today: string,
+	locale: Language
+): string[] {
+	const when = (choice: InviteShowFrom) =>
+		[showLabel(choice), showSays(choice, parts, today, locale)].filter(Boolean).join(', ');
+	const to =
+		settings.addresses_to === 'coming' ? m.invite_say_to_coming() : m.invite_say_to_everyone();
+	const addresses = !parts.some(({ street }) => street)
+		? m.invite_say_no_street()
+		: settings.show_addresses === 'never'
+			? showLabel('never')
+			: `${when(settings.show_addresses)}, ${to}`;
+	return [
+		`${m.invite_set_times()}: ${when(settings.show_times)}`,
+		`${m.invite_set_addresses()}: ${addresses}`,
+		`${m.invite_say_who()}: ${settings.show_names ? m.invite_say_names() : m.invite_say_count()}`
+	];
+}
 
 /** When the names and answers are deleted. */
 export const keptUntil = (

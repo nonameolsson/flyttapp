@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			.maybeSingle(),
 		locals.supabase
 			.from('move_plan')
-			.select('id, move_in_on, move_part (day, street)')
+			.select('id, move_in_on, move_part (kind, day, street)')
 			.eq('listing_id', params.id)
 			.maybeSingle()
 	]);
@@ -45,7 +45,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		today,
 		open: invite.data?.open ?? false,
 		settings: invite.data ?? INVITE_DEFAULTS,
-		hasParts: parts.length > 0,
+		parts,
 		hasStreet: parts.some(({ street }) => street !== null),
 		now: now.data,
 		later: later.data
