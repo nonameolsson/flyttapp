@@ -1247,6 +1247,7 @@
 								// Storage off: nothing was kept.
 							}
 							// In the form's place: the way back from the home leads past it.
+							// eslint-disable-next-line svelte/no-navigation-without-resolve -- the server's own redirect
 							await goto(result.location, { replace: true, refreshAll: true });
 							busy = null;
 							return;

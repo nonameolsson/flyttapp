@@ -8,13 +8,9 @@ Datumen är dagen funktionen kom till main.
 
 Sveper du tillbaka på en iPhone kommer du nu dit pilen leder, aldrig till en annan flik.
 
-Det här är också nytt på telefonen:
+Trycker du på den öppna fliken kommer du tillbaka till listan, på samma ställe som förut. En bostad som tar tid att hämta visar genast adress, hyra och rum. Har din iPhone stängt appen i bakgrunden öppnas den där du var, om det är samma dag och högst tre timmar sedan.
 
-- Trycker du på den öppna fliken kommer du tillbaka till listan där du var i den.
-- En bostad som tar tid att hämta visar genast adress, bild, hyra och rum.
-- Har din iPhone stängt appen i bakgrunden öppnas den där du var, om det är samma dag och högst tre timmar sedan.
-- Lägg till annons kommer upp nerifrån och stängs med Avbryt. Det du har skrivit finns kvar.
-- Kartan slutar ovanför flikarna, så att alla knappar syns.
+Lägg till annons kommer nu upp nerifrån och stängs med Avbryt, och det du har skrivit finns kvar. Kartan slutar ovanför flikarna, så att alla knappar syns.
 
 Spec: 7.8, 9.
 
@@ -25,6 +21,7 @@ Spec: 7.8, 9.
 Du behöver inte ta bort appen och lägga till den igen. Efter den här uppdateringen syns nyckeln från och med andra gången du öppnar appen. Kommer sidan genast hoppar appen över nyckeln.
 
 Spec: 9.
+
 ## 2027-01-01 — Improved — På gång säger mer om varje bostad
 
 Under Att göra ser ni nu hyra, rum och poäng för bostäder med en sista ansökningsdag, och markerar dem som sökta med ett tryck.
