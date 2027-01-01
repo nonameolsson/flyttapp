@@ -45,7 +45,16 @@
 	import Report from './Report.svelte';
 	import RoomCard from './RoomCard.svelte';
 
-	let { data, state: saved }: { data: PageData; state: InspectionState } = $props();
+	let {
+		data,
+		inTab,
+		state: saved
+	}: {
+		data: PageData;
+		/** The plan stands on Flytten. */
+		inTab: boolean;
+		state: InspectionState;
+	} = $props();
 
 	const listingId = untrack(() => data.listing.id);
 	const sync = untrack(
@@ -372,7 +381,9 @@
 	let faultsSection = $state<{ focusHeading: () => void }>();
 
 	let page = $state<HTMLElement>();
-	const planUrl = resolve('/(app)/listings/[id]/move', { id: listingId });
+	const planUrl = $derived(
+		inTab ? resolve('/(app)/move') : resolve('/(app)/listings/[id]/move', { id: listingId })
+	);
 </script>
 
 <svelte:window ononline={() => (leaveBlocked = null)} onpagehide={removal.settle} />
@@ -380,7 +391,7 @@
 <div class="inspection" data-sveltekit-preload-data="false" bind:this={page}>
 	<header>
 		<p class="back">
-			<a class="tap" href={planUrl}>← {m.move_title()}</a>
+			<a class="tap" href={planUrl}>← {inTab ? m.nav_move() : m.move_title()}</a>
 		</p>
 		<h1>{m.inspection_title()}</h1>
 		<p class="home">{listingName(data.listing)}</p>

@@ -42,7 +42,7 @@
 	import { externalMapUrl } from '#lib/map/pins.ts';
 	import FurnishTools from './FurnishTools.svelte';
 	import { Furnishing } from './furnishing.svelte.ts';
-	import PrintFurnishing from '../PrintFurnishing.svelte';
+	import PrintFurnishing from '#lib/move-plan/PrintFurnishing.svelte';
 	import Fold from '../Fold.svelte';
 	import { HomeSun } from './home-sun.svelte.ts';
 	import LooksState from './LooksState.svelte';

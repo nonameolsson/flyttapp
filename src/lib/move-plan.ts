@@ -68,8 +68,8 @@ export const MAX_MOVE_NOTE = 500;
 /** How far from today a move-in date may be. */
 const MOVE_IN_DAYS_BACK = 60;
 const MOVE_IN_DAYS_AHEAD = 730;
-/** How long after the move the household is asked whether the search is over. */
-export const SEARCH_QUESTION_DAYS = 14;
+/** How long after the move a plan that was left half ticked still counts. */
+export const HALF_TICKED_DAYS = 14;
 
 export function addDays(day: string, days: number): string {
 	return new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -392,9 +392,9 @@ export type PlanState = {
 	 * deposit: the home depends on it, so it comes right after what is late.
 	 */
 	next: { id: string; due_on: string | null } | null;
-	/** Everything is done, or two weeks have passed since the move. */
-	over: boolean;
-	/** Still worth a place at the top of På gång when the question is answered. */
+	/** The open tasks by what comes first, `next` before the others. */
+	order: string[];
+	/** Something in it is still ahead: the tab Flytten stays for it. */
 	active: boolean;
 };
 
@@ -417,19 +417,25 @@ export function planState(
 		...dated.filter((task) => !isLate(task))
 	];
 	const next = first(ranked) ?? first(open);
-	const settled = daysBetween(moveIn, today) >= SEARCH_QUESTION_DAYS;
+	const settled = daysBetween(moveIn, today) >= HALF_TICKED_DAYS;
 	return {
 		done: tasks.length - open.length,
 		total: tasks.length,
 		late: dated.filter(isLate).length,
 		next: next ? { id: next.id, due_on: next.due_on } : null,
-		// The last boxes can take a month, and say nothing about the search.
-		over: (tasks.length > 0 && open.every((task) => task.kind === 'boxes')) || settled,
+		order: next
+			? [
+					next,
+					...[...ranked, ...open.filter((task) => !ranked.includes(task))].filter(
+						(task) => task !== next
+					)
+				].map((task) => task.id)
+			: [],
 		// The old lease can run on for months: a plan stays while something is
 		// ahead, but one that was left half ticked does not stay for ever.
 		active:
 			open.length > 0 &&
-			(!settled || dated.some((t) => daysBetween(t.due_on, today) < SEARCH_QUESTION_DAYS))
+			(!settled || dated.some((t) => daysBetween(t.due_on, today) < HALF_TICKED_DAYS))
 	};
 }
 
