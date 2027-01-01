@@ -52,10 +52,12 @@ describe('a question whether the landlord has answered', () => {
 	const asked = (more: Partial<NoticeListing> = {}) =>
 		view({ kind: 'follow_up', listing: listing({ listing_status: [applied], ...more }) }).over;
 
-	it('is over once the home has moved on or they keep waiting', () => {
+	it('is over once the home has moved on, they have written again or they keep waiting', () => {
 		expect(asked()).toBe(false);
 		expect(asked({ kept_waiting_at: '2027-01-05T09:00:00Z' })).toBe(false);
 		expect(asked({ kept_waiting_at: '2027-01-13T10:00:00Z' })).toBe(true);
+		expect(asked({ letter_at: '2027-01-05T09:00:00Z' })).toBe(false);
+		expect(asked({ letter_at: '2027-01-13T10:00:00Z' })).toBe(true);
 		expect(asked({ listing_status: [{ ...applied, status: 'offered' }] })).toBe(true);
 	});
 });

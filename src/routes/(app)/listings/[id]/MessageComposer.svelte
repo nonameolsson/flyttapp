@@ -428,13 +428,21 @@
 		announce(m.message_questions_added());
 	}
 
+	/** The short letter asked for while a text of their own was there, which is kept. */
+	let ownText = $state<'goOn' | 'followUp' | null>(null);
+
 	/**
 	 * One of the app's short letters, after a viewing or some time after the
 	 * application, unless the member has a text of their own under way.
 	 */
-	export function write(kind: 'goOn' | 'followUp') {
+	export function write(kind: 'goOn' | 'followUp', replace = false) {
 		if (drafting) return announce(m.message_ai_working());
-		if (body !== composed) return;
+		if (body !== composed && !replace) {
+			// A short letter that is there already, changed or not, is the one asked for.
+			if (lastStep?.reason !== kind) ownText = kind;
+			return;
+		}
+		ownText = null;
 		undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: kind });
 		body = fillTemplate(
 			shortLetter(kind, chosen.language),
@@ -442,6 +450,12 @@
 		);
 		copied = null;
 		announce(stepText[kind].done());
+	}
+
+	/** Their own text for the short letter; the undo above the text brings it back. */
+	function swapOwn() {
+		if (ownText) write(ownText, true);
+		void refocus(() => textarea);
 	}
 
 	const stepText: Record<UndoReason, { done: () => string; undo: () => string }> = {
@@ -864,6 +878,13 @@
 		</p>
 	{/if}
 
+	{#if ownText && body !== composed}
+		<div class="own-text" role="status">
+			<p class="small fallback">{m.message_own_kept()}</p>
+			<button type="button" class="link" onclick={swapOwn}>{m.message_own_swap()}</button>
+		</div>
+	{/if}
+
 	<!-- Right above the text it is about, and near the choice that changed it. -->
 	{#if lastStep}
 		<div class="text-undo" tabindex="-1" bind:this={slip}>
@@ -1224,8 +1245,17 @@
 		margin: -0.5rem 0 0.5rem;
 	}
 
+	.own-text {
+		margin-bottom: 0.5rem;
+	}
+
+	.own-text .fallback {
+		margin-bottom: 0;
+	}
+
 	/* Thumb-sized hit areas that keep the words aligned with the text around them. */
 	.attach-offer button,
+	.own-text button,
 	.renew button,
 	.text-undo button,
 	.choices-line button,

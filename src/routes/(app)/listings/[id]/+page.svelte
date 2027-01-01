@@ -1240,7 +1240,7 @@
 			? followUpDay(application, followUpDays, timeZone)
 			: null
 	);
-	const agoOf = (value: string) => formatAgo(value, timeZone);
+	const agoOf = (value: string) => formatAgo(value, timeZone).replace(/(\d) /, '$1\u00a0');
 	const asksAgainText = (day: string) =>
 		m.follow_up_next({ date: shortDate(day).replace(/\.$/, '') });
 	/** The letter sent since the application, to ask how it goes. */
@@ -4589,6 +4589,7 @@
 
 	.now h2 {
 		margin: 0 0 0.35rem;
+		hyphens: auto;
 	}
 
 	.now h2.pressing {

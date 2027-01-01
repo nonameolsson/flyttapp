@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { NOTIFICATION_LIST_DEPENDENCY, NOTIFICATION_PAGE_SIZE } from '#lib/notifications.ts';
+import { isSentNote } from '#lib/messages.ts';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -31,8 +32,29 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
 		console.error('Loading notifications failed', listError.message);
 		error(500, 'Notifications could not be loaded');
 	}
+	// Has the household written again since they were asked about the application?
+	const asked = notifications.filter(({ kind }) => kind === 'follow_up');
+	const letters = new Map<string, string>();
+	if (asked.length > 0) {
+		const { data: notes, error: notesError } = await locals.supabase
+			.from('listing_note')
+			.select('listing_id, body, created_at')
+			.in('listing_id', [...new Set(asked.flatMap(({ listing_id }) => listing_id ?? []))])
+			.gt('created_at', asked.at(-1)!.created_at)
+			.order('created_at');
+		// Without them the question only stands open a little longer.
+		if (notesError) console.error('Loading sent letters failed', notesError.message);
+		for (const { listing_id, body, created_at } of notes ?? [])
+			if (isSentNote(body)) letters.set(listing_id, created_at);
+	}
 	return {
-		notifications,
+		notifications: notifications.map((item) => ({
+			...item,
+			listing: item.listing && {
+				...item.listing,
+				letter_at: letters.get(item.listing_id ?? '') ?? null
+			}
+		})),
 		timeZone: preferences?.time_zone ?? 'Europe/Stockholm'
 	};
 };

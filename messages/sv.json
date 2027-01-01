@@ -5212,5 +5212,7 @@
 	"settings_follow_up_hint": "På gång frågar samma dag. Väljer du Aldrig får du ingen notis, men På gång frågar ändå efter 7 dagar. Dagarna räknas från att ni sökte eller senast skrev, tidigast från sista ansökningsdagen.",
 	"follow_up_ago": "Det var {ago}.",
 	"ongoing_wrote": "ni skrev igen {date}",
-	"message_sent_hint_again": "Spara texten som en anteckning, så ser ni båda vad som skickades. Då räknar appen dagarna från i dag innan den frågar igen."
+	"message_sent_hint_again": "Spara texten som en anteckning, så ser ni båda vad som skickades. Då räknar appen dagarna från i dag innan den frågar igen.",
+	"message_own_kept": "Din egen text är kvar.",
+	"message_own_swap": "Byt till det korta brevet"
 }
