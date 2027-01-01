@@ -282,6 +282,25 @@ describe('where to look from', () => {
 		// One that something stands in front of does not count.
 		expect(firstHeading(flat, [down, right], 0.5, (_, at) => at === down)).toBeCloseTo(quarter);
 	});
+	it('goes on through a door as one walked in, or towards the next door', () => {
+		const flat = { x1: 0, x2: 4, z1: 0, z2: 6 };
+		const quarter = Math.PI / 2;
+		const [up, right, down] = [
+			{ x: 2, z: 0 },
+			{ x: 4, z: 3 },
+			{ x: 2, z: 6 }
+		];
+		const from = (through: typeof up, others: (typeof up)[], wide = 1) =>
+			firstHeading(flat, [through, ...others], wide, () => false, through);
+		// The door one came through is no way on.
+		expect(from(up, [])).toBeCloseTo(2 * quarter);
+		expect(from(up, [down])).toBeCloseTo(2 * quarter);
+		expect(Math.cos(from(down, [up]))).toBeCloseTo(1);
+		// One at the side is turned to, no more than is needed.
+		const aside = from(up, [right], 0.4);
+		expect(aside).toBeGreaterThan(quarter * 0.5);
+		expect(aside).toBeLessThan(2 * quarter);
+	});
 
 	it('steps back further on a narrow screen, and no further than a wide home needs', () => {
 		const far = (heading: number, aspect: number) => distanceTo(flat, heading, 1.1, 40, aspect);

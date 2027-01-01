@@ -102,7 +102,8 @@ type Grid = {
 
 const middleOf = (box: Flat): Spot => ({ x: (box.x1 + box.x2) / 2, z: (box.z1 + box.z2) / 2 });
 
-function gridOf(home: HomeModel, front: Passage | null, goal: number): Grid {
+/** `goal` is the only balcony that counts as floor; null when they all do. */
+function gridOf(home: HomeModel, front: Passage | null, goal: number | null): Grid {
 	const [x, z] = [home.bounds.x1 - LANDING_M, home.bounds.z1 - LANDING_M];
 	const wide = Math.ceil((home.bounds.x2 + LANDING_M - x) / CELL_M);
 	const high = Math.ceil((home.bounds.z2 + LANDING_M - z) / CELL_M);
@@ -118,7 +119,7 @@ function gridOf(home: HomeModel, front: Passage | null, goal: number): Grid {
 			for (let i = Math.max(0, x1); i < Math.min(wide, x2); i++) set(j * wide + i);
 	};
 	/** Where the way comes in from a balcony or patio, its floor and what is beyond it. */
-	const yard = front && !leadsOut(front) ? outsideOf(home, front, goal) : null;
+	const yard = front && !leadsOut(front) ? outsideOf(home, front, goal ?? -1) : null;
 	if (front && leadsOut(front)) {
 		const side = front.rooms[0] === null ? -1 : 1;
 		const at = middleOf(front);
@@ -145,7 +146,7 @@ function gridOf(home: HomeModel, front: Passage | null, goal: number): Grid {
 	const areas = [...home.floors.map((floor, i) => ({ ...floor, room: i })), ...home.extras];
 	for (const area of areas) {
 		// Nobody carries a sofa over the balcony, unless it is to stand there.
-		const isOpen = !home.floors[area.room].outside || area.room === goal;
+		const isOpen = goal === null || !home.floors[area.room].outside || area.room === goal;
 		fill(area, (cell) => {
 			room[cell] = area.room;
 			free[cell] = isOpen ? 1 : 0;
@@ -247,6 +248,31 @@ function walk(grid: Grid, from: number, to: number): number[] | null {
 		}
 	}
 	return null;
+}
+
+/**
+ * The way someone walks from one spot in the home to another, through its open doors, or null
+ * when the drawing shows none all the way. Spots by a wall are taken to be just beside it.
+ */
+export function stroll(home: HomeModel, from: Spot, to: Spot): Spot[] | null {
+	const grid = gridOf(home, null, null);
+	const nearest = (at: Spot) => {
+		const reach = Math.ceil(0.5 / CELL_M);
+		const middle = cellAt(grid, at);
+		let [best, least] = [-1, Infinity];
+		for (let j = -reach; j <= reach; j++)
+			for (let i = -reach; i <= reach; i++) {
+				const cell = middle + j * grid.wide + i;
+				if (!grid.free[cell]) continue;
+				const spot = spotAt(grid, cell);
+				const off = Math.hypot(spot.x - at.x, spot.z - at.z);
+				if (off < least) [best, least] = [cell, off];
+			}
+		return best;
+	};
+	const [start, end] = [nearest(from), nearest(to)];
+	const cells = start < 0 || end < 0 ? null : walk(grid, start, end);
+	return cells && cells.map((cell) => spotAt(grid, cell));
 }
 
 /** Fewer points for the same line, none of them further than this from it. */
