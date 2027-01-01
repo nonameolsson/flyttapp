@@ -1,6 +1,8 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
+	import { keepsApp, registerWorker } from '#lib/install/worker.ts';
 	import { rememberHomeScreen } from '#lib/no-page/start-page.ts';
 	import { holdPageSize } from '#lib/zoom/page-zoom.ts';
 	import favicon from '#lib/assets/favicon.svg';
@@ -9,6 +11,9 @@
 	let { children }: LayoutProps = $props();
 
 	onMount(holdPageSize);
+	afterNavigate(({ to }) => {
+		if (to && keepsApp(to.url.pathname)) registerWorker();
+	});
 	onMount(() => void rememberHomeScreen());
 </script>
 

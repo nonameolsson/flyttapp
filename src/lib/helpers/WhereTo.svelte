@@ -1,7 +1,13 @@
 <script lang="ts">
 	// What a link for helpers shows (spec 7.19): a box's number gives its room, large, and
 	// below it the rooms with their boxes and furniture. Also the sender's preview.
-	import { whereTo, type HelperBox, type HelperPage } from '#lib/helper-link.ts';
+	import {
+		hasBoxes,
+		sameRoom,
+		whereTo,
+		type HelperBox,
+		type HelperPage
+	} from '#lib/helper-link.ts';
 	import { markLabel } from '#lib/moving-boxes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Language } from '#lib/supabase/database.types.ts';
@@ -9,22 +15,84 @@
 	let {
 		shown,
 		locale,
+		old = '',
 		number = $bindable('')
 	}: {
 		shown: HelperPage;
 		/** The page's own, which need not be the app's. */
 		locale: Language;
+		/** Says that what is shown may be out of date; the page itself says it aloud. */
+		old?: string;
 		number?: string;
 	} = $props();
 
 	const options = $derived({ locale });
 	const answer = $derived(whereTo(shown, number));
+	/** The room is not on any sketch, so nothing lights up there. */
+	const offSketch = $derived.by(() => {
+		const name = answer?.room?.name;
+		return name &&
+			!shown.sketches.some(({ rooms }) => rooms.some((room) => sameRoom(room.name, name)))
+			? name
+			: null;
+	});
 	const marksOf = (box: HelperBox) =>
 		(['fragile', 'heavy'] as const)
 			.filter((mark) => box[mark])
 			.map((mark) => markLabel[mark](locale));
 	/** How long a room's longest word is: its name in the sketch is made to fit. */
 	const longest = (name: string) => Math.max(4, ...name.split(/\s+/).map((word) => word.length));
+	/** Smaller than this (px) a name in the sketch cannot be read: the letter stands alone,
+	    or the name is broken where there is no letter. */
+	const READABLE = 12;
+	/** The lines round a room (px), which its name does not get. */
+	const LINES = 3;
+	let drawn = $state<number[]>([]);
+	/** The size a room's name gets in the sketch, as the styles below work it out. */
+	const nameSize = (width: number, height: number, name: string, tall: boolean) =>
+		Math.min(
+			((tall ? height : width) - LINES) * (0.92 / (longest(name) * 0.62)),
+			tall ? (width - LINES) * 0.4 : (height - LINES) * 0.25
+		);
+
+	/** The answer as it is said aloud. */
+	const spoken = $derived.by(() => {
+		if (!answer) return '';
+		if (!answer.number) return m.helpers_page_how({}, options);
+		const box = { number: answer.number };
+		if (answer.room && answer.box) {
+			const { letter, name, tape } = answer.room;
+			return [
+				`${m.boxes_number(box, options)}: ${letter ? `${letter}, ` : ''}${name}`,
+				tape,
+				...marksOf(answer.box)
+			]
+				.filter(Boolean)
+				.join('. ');
+		}
+		return answer.box
+			? `${m.helpers_page_no_room(box, options)}. ${m.helpers_page_ask({}, options)}`
+			: `${m.boxes_missing_number(box, options)}. ${m.helpers_page_missing({}, options)}`;
+	});
+	/** Said once the number is whole: "12" is not first answered as box 1. */
+	const SETTLED_MS = 700;
+	let said = $state('');
+	$effect(() => {
+		const text = spoken;
+		const timer = setTimeout(() => (said = text), text ? SETTLED_MS : 0);
+		return () => clearTimeout(timer);
+	});
+	const sketchLabel = (sketch: HelperPage['sketches'][number]) => {
+		const here = sketch.rooms.find(({ name }) => sameRoom(name, answer?.room?.name ?? ''));
+		return [
+			m.helpers_page_sketch_label(
+				{ rooms: sketch.rooms.map(({ name }) => name).join(', ') },
+				options
+			),
+			...(sketch.front ? [m.helpers_page_sketch_front({ room: sketch.front.room }, options)] : []),
+			...(here ? [m.helpers_page_sketch_here({ room: here.name }, options)] : [])
+		].join('. ');
+	};
 </script>
 
 {#snippet letter(text: string | null)}
@@ -44,7 +112,7 @@
 {/snippet}
 
 <div class="where">
-	{#if shown.rooms.some((room) => room.boxes.length > 0) || shown.loose.length > 0}
+	{#if hasBoxes(shown)}
 		<form
 			role="search"
 			onsubmit={(event) => {
@@ -64,12 +132,14 @@
 				maxlength="12"
 				bind:value={number}
 				onfocus={(event) => event.currentTarget.select()}
+				onclick={(event) => event.currentTarget.select()}
 			/>
 		</form>
-		<div class="answer" role="status">
+		<p class="visually-hidden" role="status">{said}</p>
+		<div class="answer">
 			{#if answer?.room && answer.box}
 				{@const marks = marksOf(answer.box)}
-				<p class="small">{m.boxes_number({ number: answer.box.number }, options)}</p>
+				<p class="which">{m.boxes_number({ number: answer.box.number }, options)}</p>
 				<p class="room">{@render letter(answer.room.letter)}{answer.room.name}</p>
 				{#if answer.room.tape || marks.length > 0}
 					<p class="tags">
@@ -91,6 +161,7 @@
 	{:else}
 		<p>{m.helpers_page_empty({}, options)}</p>
 	{/if}
+	{#if old}<p class="old">{old}</p>{/if}
 
 	{#if shown.sketches.length > 0}
 		<section>
@@ -99,18 +170,24 @@
 				<div
 					class="sketch"
 					role="img"
-					aria-label={m.helpers_page_sketch_label(
-						{ rooms: sketch.rooms.map(({ name }) => name).join(', ') },
-						options
-					)}
+					aria-label={sketchLabel(sketch)}
 					style:--ratio={sketch.ratio}
+					bind:clientWidth={drawn[i]}
 				>
 					{#each sketch.rooms as room, at (at)}
 						{@const [width, height] = [room.x2 - room.x1, room.y2 - room.y1]}
+						{@const tall = height > width * sketch.ratio * 1.8}
+						{@const across = drawn[i] ?? 0}
+						{@const small =
+							across > 0 &&
+							nameSize(width * across, (height * across) / sketch.ratio, room.name, tall) <
+								READABLE}
+						{@const alone = small && room.letter !== null}
 						<div
-							class:here={answer?.room?.name.toLocaleLowerCase('sv') ===
-								room.name.toLocaleLowerCase('sv')}
-							class:tall={height > width * sketch.ratio * 1.8}
+							class:here={sameRoom(room.name, answer?.room?.name ?? '')}
+							class:tall={tall && !small}
+							class:alone
+							class:broken={small && !alone}
 							style:left="{room.x1 * 100}%"
 							style:top="{room.y1 * 100}%"
 							style:width="{width * 100}%"
@@ -119,13 +196,28 @@
 						>
 							<span>
 								{#if room.letter}<b>{room.letter}</b>{/if}
-								{room.name}
+								{#if !alone}{room.name}{/if}
 							</span>
 						</div>
 					{/each}
+					{#if sketch.front}
+						<svg
+							class="front {sketch.front.to}"
+							viewBox="0 0 24 24"
+							style:left="{sketch.front.x * 100}%"
+							style:top="{sketch.front.y * 100}%"
+						>
+							<path d="M3 4h18l-9 17z" />
+						</svg>
+					{/if}
 				</div>
 			{/each}
-			<p class="muted small">{m.helpers_page_sketch_note({}, options)}</p>
+			{#if offSketch}<p>{m.helpers_page_sketch_off({ room: offSketch }, options)}</p>{/if}
+			<p class="muted small">
+				{shown.sketches.some(({ front }) => front)
+					? m.helpers_page_sketch_note_front({}, options)
+					: m.helpers_page_sketch_note({}, options)}
+			</p>
 		</section>
 	{/if}
 
@@ -145,17 +237,14 @@
 		</section>
 	{/if}
 
-	{#if shown.rooms.length > 0 || shown.loose.length > 0}
+	{#if hasBoxes(shown)}
 		<section>
 			<h2>{m.helpers_page_rooms({}, options)}</h2>
-			{#each shown.rooms as room (room.name)}
+			{#each shown.rooms.filter(({ boxes }) => boxes.length > 0) as room (room.name)}
 				<div class="one">
 					<h3>{@render letter(room.letter)}{room.name}</h3>
 					{#if room.tape}<p class="small">{room.tape}</p>{/if}
-					{#if room.boxes.length > 0}{@render boxes(room.boxes)}{/if}
-					{#if room.furniture.length > 0}
-						<p>{m.helpers_page_furniture({ names: room.furniture.join(', ') }, options)}</p>
-					{/if}
+					{@render boxes(room.boxes)}
 				</div>
 			{/each}
 			{#if shown.loose.length > 0}
@@ -178,7 +267,11 @@
 	}
 
 	.where {
-		gap: 1.25rem;
+		gap: 1rem;
+	}
+
+	.where > section {
+		margin-top: 0.5rem;
 	}
 
 	p,
@@ -207,7 +300,14 @@
 		display: grid;
 		align-content: start;
 		gap: 0.3rem;
-		min-height: 7rem;
+		min-height: 7.5rem;
+	}
+
+	/* Large enough to see that the number is not whole yet. */
+	.answer .which {
+		font-size: 1.35rem;
+		font-weight: 700;
+		line-height: 1.2;
 	}
 
 	.answer .room {
@@ -222,6 +322,13 @@
 
 	.answer .room-letter {
 		margin: 0;
+	}
+
+	.old {
+		padding: 0.6rem 0.75rem;
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+		font-weight: 700;
 	}
 
 	.answer .none {
@@ -264,6 +371,40 @@
 		color: var(--color-surface);
 	}
 
+	/* Points in through the front door, from outside the wall. */
+	.front {
+		position: absolute;
+		z-index: 2;
+		width: 1.5rem;
+		height: 1.5rem;
+		translate: -50% -50%;
+		fill: var(--color-action);
+		stroke: var(--color-surface);
+		stroke-width: 2;
+		stroke-linejoin: round;
+	}
+
+	.front.up {
+		rotate: 180deg;
+	}
+
+	.front.left {
+		rotate: 90deg;
+	}
+
+	.front.right {
+		rotate: -90deg;
+	}
+
+	/* High contrast mode takes the backgrounds away. */
+	@media (forced-colors: active) {
+		.sketch .here {
+			forced-color-adjust: none;
+			background: Highlight;
+			color: HighlightText;
+		}
+	}
+
 	.sketch span {
 		/* The longest word fits across the room, and a letter and two lines fit in its height,
 		   also with large text. */
@@ -282,6 +423,17 @@
 	.sketch .tall span {
 		writing-mode: vertical-rl;
 		font-size: clamp(7px, min(92cqb / (var(--letters) * 0.62), 40cqi), 1rem);
+	}
+
+	.sketch .alone span {
+		font-size: min(60cqi, 60cqb, 1.2rem);
+	}
+
+	.sketch .broken span {
+		max-width: 100%;
+		font-size: clamp(10px, 30cqb, 12px);
+		hyphens: auto;
+		overflow-wrap: anywhere;
 	}
 
 	.one {

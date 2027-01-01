@@ -82,7 +82,7 @@ Spec: 7.19.
 
 De som bär skriver lådans nummer i sin telefon och ser vilket rum den ska till, utan konto.
 
-Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, eller under Flytten när flytten närmar sig, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något.
+Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, eller under Flytten när flytten närmar sig, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, med ytterdörren om ni har pekat ut den, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något, och går att öppna igen även utan täckning.
 
 Vad som ligger i lådorna, adressen, era namn och datum visas aldrig. Länken slutar gälla av sig själv, och ni kan stänga av den eller förlänga den om flytten skjuts upp.
 
