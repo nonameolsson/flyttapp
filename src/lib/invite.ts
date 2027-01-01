@@ -17,7 +17,8 @@ import type {
 	MovePartPlace,
 	MoveStay,
 	PendingAddressNotice,
-	PendingHelperAnswers
+	PendingHelperAnswers,
+	PendingMoveEve
 } from '#lib/supabase/database.types.ts';
 
 /** In the order they usually happen; 'other' has a name of its own. */
@@ -386,10 +387,17 @@ export function boxesFirst(
 }
 
 /** What the page says to a friend who has answered: a heading. */
-export const thanks = ({ name, parts }: MoveAnswer, options: { locale: Language }) =>
-	parts.length > 0
+export const thanks = (
+	{ name, parts }: MoveAnswer,
+	options: { locale: Language },
+	today: string
+) => {
+	const ahead = parts.filter(({ day }) => day >= today);
+	if (ahead.some(newDay)) return m.invite_page_new_day({ name }, options);
+	return parts.length > 0
 		? m.invite_page_thanks({ name }, options)
 		: m.invite_page_thanks_no({ name }, options);
+};
 
 /** Words with digits that could open a door, which a text that is sent on should not hold. */
 export function looksLikeCode(text: string): boolean {
@@ -423,13 +431,43 @@ export type InvitePerson = {
 	parts: string[];
 	/** When they can, for those of the parts they come to only part of the time. */
 	stays: Record<string, MoveStay>;
-	/** Those of them that have been moved since this person said yes. */
+	/** Those of them that have another time since this person said yes, which still counts. */
 	moved: string[];
+	/** Those that have another day: a yes was for its day, so they do not count until they say it again. */
+	unconfirmed: string[];
 };
 
+/** What a friend said yes to beside what the part is now. */
+type SaidYes = { part_id: string; day: string; starts_at: string | null; time_known: boolean };
+type Dated = Pick<MovePartFields, 'day' | 'starts_at'> & { id: string };
+
+/** Which parts have another day, or only another time, than the one that was said yes to. */
+export function sinceYes(
+	said: readonly SaidYes[],
+	parts: readonly Dated[]
+): Pick<InvitePerson, 'moved' | 'unconfirmed'> {
+	const moved: string[] = [];
+	const unconfirmed: string[] = [];
+	for (const one of said) {
+		const part = parts.find(({ id }) => id === one.part_id);
+		if (!part) continue;
+		if (part.day !== one.day) unconfirmed.push(part.id);
+		else if (one.time_known && part.starts_at !== one.starts_at) moved.push(part.id);
+	}
+	return { moved, unconfirmed };
+}
+
+/** On a friend's page: the part has another day, which their yes was not for. */
+export const newDay = ({ day, was }: Pick<AnsweredPart, 'day' | 'was'>) =>
+	was !== null && was.day !== day;
+
 /** Who comes, who can't, and who has not said. */
-export const standing = ({ declined, parts }: Pick<InvitePerson, 'declined' | 'parts'>) =>
-	parts.length > 0 ? 'coming' : declined ? 'declined' : 'waiting';
+export const standing = ({
+	declined,
+	parts,
+	unconfirmed
+}: Pick<InvitePerson, 'declined' | 'parts' | 'unconfirmed'>) =>
+	parts.some((id) => !unconfirmed.includes(id)) ? 'coming' : declined ? 'declined' : 'waiting';
 
 const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('sv');
 
@@ -446,7 +484,9 @@ export function samePeople<T extends Named>(people: readonly T[]): { answer: T; 
 }
 
 /** How many come, can't and have not said. Who may be on the list twice counts by their own answer. */
-export function countPeople(people: readonly (Named & Pick<InvitePerson, 'declined' | 'parts'>)[]) {
+export function countPeople(
+	people: readonly (Named & Pick<InvitePerson, 'declined' | 'parts' | 'unconfirmed'>)[]
+) {
 	const twice = new Set(samePeople(people).map(({ added }) => added.id));
 	const all = people.filter(({ id }) => !twice.has(id)).map(standing);
 	const count = (which: ReturnType<typeof standing>) => all.filter((is) => is === which).length;
@@ -695,6 +735,37 @@ export function answersNotice({
 	};
 }
 
+/** To a message that is ready to send. */
+const messagePath = (listingId: string, kind: 'addresses' | 'reminder' | 'change') =>
+	`/listings/${listingId}/move/helpers?message=${kind}#messages-title`;
+
+/** The evening before, to both members: a message to the friends is ready. */
+export function eveNotice({
+	language,
+	listing_id,
+	coming,
+	unsaid
+}: Pick<PendingMoveEve, 'language' | 'listing_id' | 'coming' | 'unsaid'>): Notice {
+	const options = { locale: language };
+	return {
+		title:
+			coming > 0
+				? m.invite_eve_notice_title({}, options)
+				: m.invite_eve_notice_title_none({}, options),
+		body:
+			coming === 0
+				? m.invite_eve_notice_none({ unsaid }, options)
+				: unsaid > 0
+					? m.invite_eve_notice_some({ count: coming, unsaid }, options)
+					: m.invite_eve_notice_body({ count: coming }, options),
+		// Who has not said whether the new day suits them needs to hear of it first.
+		url: messagePath(listing_id, coming > 0 ? 'reminder' : 'change'),
+		tag: `helper-eve-${listing_id}`,
+		kind: 'helper_answer',
+		listingId: null
+	};
+}
+
 /** Friends can see the addresses from today: said to the members, who may want to tell them. */
 export function addressNotice({
 	language,
@@ -708,7 +779,7 @@ export function addressNotice({
 			to === 'everyone'
 				? m.invite_address_notice_everyone({}, options)
 				: m.invite_address_notice_coming({}, options),
-		url: `/listings/${listing_id}/move/helpers#invite-title`,
+		url: messagePath(listing_id, 'addresses'),
 		tag: `helper-addresses-${listing_id}`,
 		kind: 'helper_answer',
 		listingId: null

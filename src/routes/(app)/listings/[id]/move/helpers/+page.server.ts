@@ -10,7 +10,8 @@ import {
 	suggestedUntil
 } from '#lib/helper-link.ts';
 import { addDays } from '#lib/move-plan.ts';
-import { INVITE_DEFAULTS, keptUntil, lastDayOf, withRoute } from '#lib/invite.ts';
+import { INVITE_DEFAULTS, keptUntil, lastDayOf, sinceYes, withRoute } from '#lib/invite.ts';
+import { changedSince } from '#lib/invite-messages.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { todayIn } from '#lib/queues.ts';
 import { inviteActions } from '#lib/server/invite-actions.ts';
@@ -129,16 +130,16 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 						{ from: stays_from?.slice(0, 5) ?? null, until: stays_until?.slice(0, 5) ?? null }
 					])
 			),
-			moved: move_helper_part
-				.filter((said) => {
-					const part = parts.data.find(({ id }) => id === said.part_id);
-					return (
-						part &&
-						(part.day !== said.day || (said.time_known && part.starts_at !== said.starts_at))
-					);
-				})
-				.map(({ part_id }) => part_id)
+			...sinceYes(move_helper_part, parts.data)
 		})),
+		/** What a part was when friends said yes to it, for those that have been changed since. */
+		changed: changedSince(
+			people.data.flatMap((one) => one.move_helper_part),
+			parts.data
+		),
+		/** Which message to begin with, as a notice asks for. */
+		message: url.searchParams.get('message'),
+		userId: locals.user!.id,
 		open: invite.data?.open ?? false,
 		keptUntil: keptUntil(
 			parts.data,

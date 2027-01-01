@@ -104,7 +104,7 @@
 			: boxesLead
 				? m.helpers_page_title({}, options)
 				: answered && (invite || yes.length > 0)
-					? thanks(answered, { locale: link.locale })
+					? thanks(answered, { locale: link.locale }, today)
 					: invite
 						? m.invite_page_title({}, options)
 						: m.invite_page_closed_title({}, options)

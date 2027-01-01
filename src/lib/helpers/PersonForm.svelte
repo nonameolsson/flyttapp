@@ -48,7 +48,10 @@
 	const first = untrack(() => person);
 	let name = $state(first?.name ?? '');
 	let note = $state(first?.note ?? '');
-	let answer = $state<'coming' | 'waiting' | 'declined'>(first ? standing(first) : 'waiting');
+	let answer = $state<'coming' | 'waiting' | 'declined'>(
+		// Who said yes to another day is asked about it here, with what they said.
+		!first ? 'waiting' : first.parts.length > 0 ? 'coming' : standing(first)
+	);
 	let ticked = $state<string[]>([...(first?.parts ?? [])]);
 	let stays = $state<Record<string, MoveStay>>({ ...first?.stays });
 	const typed = $derived(
@@ -182,7 +185,7 @@
 					</div>
 				{/each}
 			</div>
-			{#if person && person.moved.length > 0}
+			{#if person && person.moved.length + person.unconfirmed.length > 0}
 				<p class="small">{m.invite_person_moved_hint()}</p>
 			{/if}
 		</fieldset>

@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { addressNotice, answersNotice } from '#lib/invite.ts';
+import type { Notice } from '#lib/alerts.ts';
+import { addressNotice, answersNotice, eveNotice } from '#lib/invite.ts';
 import { remindersHeld } from '#lib/reminders.ts';
-import type { Database } from '#lib/supabase/database.types.ts';
+import type { Database, PendingAddressNotice } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
 import { recordNotifications, unreadWith } from './notifications.ts';
 import type { PushSender } from './push.ts';
@@ -27,6 +28,8 @@ export type HelperAnswersRunResult = {
 	removedSubscriptions: number;
 	/** Members told that friends can see the addresses. */
 	addresses: number;
+	/** Members told, the evening before, to remind the friends. */
+	eves: number;
 	/** People deleted because their move is over. */
 	pruned: number;
 	error?: string;
@@ -45,6 +48,7 @@ export async function sendHelperAnswers(
 		failed: 0,
 		removedSubscriptions: 0,
 		addresses: 0,
+		eves: 0,
 		pruned: 0
 	};
 	// First, as the pages promise it, whatever happens to the notices.
@@ -93,38 +97,75 @@ export async function sendHelperAnswers(
 			: await admin.from('move_helper_notice').delete().match({ plan_id, user_id });
 		if (undoError) console.error("Releasing a notice of helpers' answers failed", undoError);
 	}
-	await tellAddresses(admin, send, now, result);
+	result.addresses = await tellOnce(admin, send, now, result, {
+		what: 'an address notice',
+		load: () => admin.rpc('pending_address_notices'),
+		table: 'move_address_notice',
+		row: (day) => ({ shown_on: day }),
+		day: ({ shown_on }) => shown_on,
+		notice: addressNotice
+	});
+	result.eves = await tellOnce(admin, send, now, result, {
+		what: 'a notice the evening before',
+		load: () => admin.rpc('pending_move_eves'),
+		table: 'move_eve_notice',
+		row: (day) => ({ day }),
+		day: ({ day }) => day,
+		notice: eveNotice
+	});
 	return result;
 }
 
-/** Tells the members once that the addresses have begun to show by themselves. */
-async function tellAddresses(
+type Due = Pick<
+	PendingAddressNotice,
+	'plan_id' | 'user_id' | 'subscriptions' | 'preferences' | 'told'
+>;
+
+/**
+ * Tells each member once about a day of the move: that the addresses have begun to show, or
+ * that friends help tomorrow. Returns how many were told.
+ */
+async function tellOnce<T extends Due>(
 	admin: SupabaseClient<Database>,
 	send: PushSender | null,
 	now: Date,
-	result: HelperAnswersRunResult
-): Promise<void> {
-	const { data: recipients, error } = await admin.rpc('pending_address_notices');
-	if (error) {
-		result.error ??= `Loading address notices failed: ${error.message}`;
-		return;
+	result: HelperAnswersRunResult,
+	about: {
+		what: string;
+		load: () => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+		table: 'move_address_notice' | 'move_eve_notice';
+		/** The column that says which day a member knows of. */
+		row: (day: string) => { shown_on: string } | { day: string };
+		day: (recipient: T) => string;
+		notice: (recipient: T) => Notice;
 	}
-	for (const recipient of recipients) {
-		const { plan_id, user_id, subscriptions, shown_on } = recipient;
+): Promise<number> {
+	let told = 0;
+	const { data: recipients, error } = await about.load();
+	if (error) {
+		result.error ??= `Loading ${about.what} failed: ${error.message}`;
+		return told;
+	}
+	// The tables differ only in the name of the day.
+	const table = admin.from(about.table as 'move_eve_notice');
+	const row = (day: string) => about.row(day) as { day: string };
+	for (const recipient of recipients ?? []) {
+		const { plan_id, user_id, subscriptions } = recipient;
 		const devices = send ? subscriptions : [];
 		if (devices.length > 0 && remindersHeld(recipient.preferences, now)) {
 			result.held += 1;
 			continue;
 		}
-		const { error: claimError } = await admin
-			.from('move_address_notice')
-			.upsert({ plan_id, user_id, shown_on }, { onConflict: 'plan_id,user_id' });
+		const { error: claimError } = await table.upsert(
+			{ plan_id, user_id, ...row(about.day(recipient)) },
+			{ onConflict: 'plan_id,user_id' }
+		);
 		if (claimError) {
-			console.error('Recording an address notice failed', claimError);
+			console.error(`Recording ${about.what} failed`, claimError);
 			result.failed += 1;
 			continue;
 		}
-		const notices = [addressNotice(recipient)];
+		const notices = [about.notice(recipient)];
 		const { delivered, removed } =
 			send && devices.length > 0
 				? await deliver(admin, devices, notices, send, await unreadWith(admin, user_id, notices))
@@ -132,16 +173,14 @@ async function tellAddresses(
 		result.removedSubscriptions += removed;
 		if (delivered || devices.length === 0) {
 			await recordNotifications(admin, user_id, notices, now);
-			result.addresses += 1;
+			told += 1;
 			continue;
 		}
 		result.failed += 1;
 		const { error: undoError } = recipient.told
-			? await admin
-					.from('move_address_notice')
-					.update({ shown_on: recipient.told })
-					.match({ plan_id, user_id })
-			: await admin.from('move_address_notice').delete().match({ plan_id, user_id });
-		if (undoError) console.error('Releasing an address notice failed', undoError);
+			? await table.update(row(recipient.told)).match({ plan_id, user_id })
+			: await table.delete().match({ plan_id, user_id });
+		if (undoError) console.error(`Releasing ${about.what} failed`, undoError);
 	}
+	return told;
 }
