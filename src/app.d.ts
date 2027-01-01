@@ -16,6 +16,8 @@ declare global {
 			photoViewer?: boolean;
 			/** Homes are being picked on På gång, closed by "back" in the same way. */
 			picking?: boolean;
+			/** The picking began with the homes seen, which then stand first. */
+			seenFirst?: boolean;
 			/** The map's camera view is open, closed by "back" in the same way. */
 			cameraView?: boolean;
 		}

@@ -14,6 +14,7 @@
 	import { inMemory, pageOpened, reloadPage } from '#lib/instant/instant.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
+	import { lateQueuesLabel } from '#lib/queues.ts';
 	import { tabSeen } from '#lib/move-plan/tab-seen.svelte.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { COMPARE_PARAM } from '#lib/listings/compare.ts';
@@ -86,9 +87,15 @@
 	$effect(() => whatsNew.follow(data.changelogAnchors, data.profile.changelog_seen));
 
 	// Unread notifications, in the header and on the app's icon.
-	$effect.pre(() => unread.follow(data.unreadNotifications, data.dueToday, data.move));
+	$effect.pre(() =>
+		unread.follow(data.unreadNotifications, data.dueToday, data.lateQueues, data.move)
+	);
 
 	let dueToday = $derived(browser ? unread.dueToday : data.dueToday);
+	/** Said on Vi itself, so its tab has no mark for it there. */
+	let lateQueues = $derived(
+		page.route.id === TAB_ROUTE.us ? 0 : browser ? unread.lateQueues : data.lateQueues
+	);
 	/** The move there is a tab for (spec 7.19). */
 	let move = $derived(browser ? unread.move : data.move);
 
@@ -762,9 +769,12 @@
 		>
 			<TabIcon name={tab} />
 			{tabLabel[tab]()}
-			{#if tab === 'us' && whatsNew.count > 0}
+			{#if tab === 'us' && lateQueues + whatsNew.count > 0}
 				<span class="tab-new" aria-hidden="true"></span>
-				<span class="visually-hidden">{unseenLabel(whatsNew.count)}</span>
+				<span class="visually-hidden">
+					{#if lateQueues > 0}{lateQueuesLabel(lateQueues)}{/if}
+					{#if whatsNew.count > 0}{unseenLabel(whatsNew.count)}{/if}
+				</span>
 			{:else if tab === 'ongoing' && dueToday > 0 && page.route.id !== TAB_ROUTE.ongoing}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">{m.ongoing_due_today({ count: dueToday })}</span>

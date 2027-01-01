@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	addMonths,
+	countOverdue,
 	daysBetween,
 	formatTimeInQueue,
 	groupByMember,
@@ -9,8 +10,10 @@ import {
 	parseQueueUrl,
 	queueName,
 	queueReminderNotice,
+	queuesAnswer,
 	queueState,
 	queueUrl,
+	type QueueOnUs,
 	timeInQueue,
 	todayIn
 } from './queues.ts';
@@ -259,5 +262,76 @@ describe('queueReminderNotice', () => {
 		expect(queueReminderNotice({ ...due, lead_days: [0, -7] }, 'sv').title).toBe(
 			'Köplatsen är inte förnyad'
 		);
+	});
+});
+
+describe('queuesAnswer', () => {
+	const me = 'alex';
+	const row = (user_id: string, name: string, last: string | null): QueueOnUs => ({
+		user_id,
+		name,
+		landlord_id: null,
+		joined_on: '2021-03-01',
+		renew_every_months: last ? 12 : null,
+		last_renewed_on: last
+	});
+	const answer = (...queues: QueueOnUs[]) =>
+		queuesAnswer(queues, {
+			me,
+			members: [
+				{ id: 'alex', name: 'Alex' },
+				{ id: 'sam', name: 'Sam' }
+			],
+			landlords: [],
+			today: '2027-01-01',
+			language: 'sv'
+		});
+	const plain = (text: string) => text.replaceAll('\u00a0', ' ');
+
+	it('counts when nothing is due, also the queues of the other member', () => {
+		expect(answer(row(me, 'A', '2026-12-20'), row(me, 'B', null))).toEqual({
+			answer: 'Du står i 2 köer',
+			late: false
+		});
+		expect(answer(row('sam', 'A', null)).answer).toBe('Sam står i en kö');
+		expect(answer(row(me, 'A', null), row('sam', 'B', null), row('sam', 'C', null)).answer).toBe(
+			'Du står i en kö · Sam står i 2 köer'
+		);
+	});
+
+	it('names the queue to renew within 30 days', () => {
+		const soon = answer(row(me, 'Exempelkö', '2026-01-20'), row(me, 'B', null));
+		expect(plain(soon.answer)).toBe('Förnya Exempelkö senast 20 januari 2027');
+		expect(soon.late).toBe(false);
+		expect(answer(row('sam', 'Exempelkö', '2026-01-01')).answer).toBe(
+			'Sam: Förnya Exempelkö i dag'
+		);
+	});
+
+	it('puts what is overdue first, and says whose it is when it is not your own', () => {
+		const mine = answer(row(me, 'Exempelkö', '2025-12-20'), row(me, 'B', '2026-01-05'));
+		expect(plain(mine.answer)).toBe('Exempelkö skulle ha förnyats 20 december 2026');
+		expect(mine.late).toBe(true);
+		expect(answer(row('sam', 'A', '2025-12-20'), row('sam', 'B', '2025-12-21')).answer).toBe(
+			'Sam: 2 köer skulle ha förnyats'
+		);
+		expect(answer(row(me, 'A', '2025-12-20'), row('sam', 'B', '2025-12-21')).answer).toBe(
+			'2 köer skulle ha förnyats'
+		);
+	});
+
+	it('says what noting queues is good for when there are none', () => {
+		expect(answer()).toEqual({ answer: 'Notera dem och bli påmind i tid', late: false });
+	});
+});
+
+describe('countOverdue', () => {
+	it('leaves out queues that are not due or never need renewing', () => {
+		expect(
+			countOverdue(
+				[queue(), queue({ renew_every_months: null }), queue({ last_renewed_on: '2025-03-10' })],
+				'2025-04-01'
+			)
+		).toBe(1);
 	});
 });

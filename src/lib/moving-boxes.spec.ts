@@ -155,6 +155,8 @@ describe('searchBoxes', () => {
 		const found = (query: string) => searchBoxes(more, query).map((one) => one.number);
 		expect(found('bok')).toEqual([3]);
 		expect(found('kokbocker')).toEqual([3]);
+		expect(found('trasig')).toEqual([4]);
+		expect(found('sönder')).toEqual([4]);
 		expect(found('uppackad')).toEqual([4]);
 		expect(found('glaset')).toEqual([4]);
 		expect(numbers('parmar')).toEqual([1]);

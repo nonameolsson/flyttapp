@@ -157,6 +157,30 @@ export function applicationReadiness(
 	};
 }
 
+/** What is left of the household's papers, for the row on Vi: never what a paper says. */
+export type PapersLeft = {
+	done: number;
+	total: number;
+	/** Ready once, but older than landlords accept. */
+	stale: number;
+	/** Per member, only those with something left. */
+	left: { userId: string; count: number }[];
+};
+
+export function papersLeft({ members, done, total }: Readiness): PapersLeft {
+	return {
+		done,
+		total,
+		stale: members
+			.flatMap(({ items }) => items)
+			.filter(({ state, optional, atContract }) => state === 'stale' && !optional && !atContract)
+			.length,
+		left: members
+			.map((member) => ({ userId: member.userId, count: member.total - member.done }))
+			.filter(({ count }) => count > 0)
+	};
+}
+
 export type ParsedCheck =
 	| {
 			ok: true;

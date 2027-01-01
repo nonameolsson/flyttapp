@@ -45,6 +45,7 @@
 		numberRanges,
 		openBox,
 		openedLabelsKey,
+		packingRoomKey,
 		parseOpenedLabels,
 		roomBefore,
 		searchBoxes,
@@ -55,7 +56,7 @@
 		type BoxProblem,
 		type ShownBox
 	} from '#lib/moving-boxes.ts';
-	import { sameTap } from '#lib/optimistic/optimistic.svelte.ts';
+	import { groupKey, usualBoxes } from '#lib/moving-stage.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import PhotoStage from '#lib/viewing/PhotoStage.svelte';
@@ -64,15 +65,18 @@
 	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
 	import SaveBar from '#lib/viewing/SaveBar.svelte';
 	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
+	import ProgressBar from '#lib/ProgressBar.svelte';
+	import { daysBetween } from '#lib/queues.ts';
+	import { keepScreenOn } from '#lib/screen-on.ts';
 	import type { ScanAnswer } from '#lib/scan/answer.ts';
 	import Scanner from '#lib/scan/Scanner.svelte';
 	import BoxCard from './BoxCard.svelte';
 	import { BoxSync } from './box-sync.svelte.ts';
-	import type { DayItem, UnpackItem } from './day-item.ts';
+	import type { DayItem, UnpackAt, UnpackItem } from './day-item.ts';
 	import DayView from './DayView.svelte';
 	import RoomTapes from './RoomTapes.svelte';
 	import UnpackView from './UnpackView.svelte';
-	import { SvelteMap } from 'svelte/reactivity';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 
 	let {
 		data,
@@ -202,6 +206,8 @@
 	/** The address names a box that is not here: an old label, or removed on the other phone. */
 	let missing = $derived(asked !== null && box === null);
 	let removing = false;
+	/** The field to go to on the box that is being opened, instead of its number. */
+	let focusNext: string | null = null;
 	$effect(() => {
 		// The card, and what had focus in it, is gone: say what happened.
 		if (missing && !removing) focusTitle();
@@ -211,7 +217,12 @@
 		lastOpen = box?.id ?? null;
 		photoProblem = null;
 		labelProblem = null;
-		if (asked) focusTitle();
+		const field = focusNext && document.getElementById(focusNext);
+		focusNext = null;
+		if (field) {
+			field.scrollIntoView({ block: 'center' });
+			field.focus({ preventScroll: true });
+		} else if (asked) focusTitle();
 		else if (day) document.getElementById('day-title')?.focus({ preventScroll: true });
 		else if (unpacking && !left)
 			document.getElementById('unpack-title')?.focus({ preventScroll: true });
@@ -221,7 +232,8 @@
 	function focusRow(id: string, block: ScrollLogicalPosition) {
 		const found = document.getElementById(unpacking ? `unpack-box-${id}` : `box-${id}`);
 		const room = found?.closest<HTMLDetailsElement>('details[data-room]');
-		if (room) room.open = true;
+		// Unpacking shows one box at a time: its row only where the member had opened the room.
+		if (room && !unpacking) room.open = true;
 		// A box that is done by now is in the fold of those.
 		const row = found?.closest('details:not([open])') ? null : found;
 		row?.scrollIntoView({ block });
@@ -230,8 +242,40 @@
 		});
 	}
 
-	/** A new box; null when there is no room for one. */
-	function make(number?: number): string | null {
+	// Packing
+
+	/** The room being packed: the next box goes there too, until the member picks another. */
+	let packRoom = $state<string | null>(null);
+	const roomKey = packingRoomKey(
+		untrack(() => data.userId),
+		listingId
+	);
+	onMount(() => {
+		try {
+			packRoom = localStorage.getItem(roomKey);
+		} catch {
+			// Storage is off: asked with the first box.
+		}
+	});
+	function packFor(room: string | null) {
+		packRoom = room;
+		try {
+			if (room) localStorage.setItem(roomKey, room);
+			else localStorage.removeItem(roomKey);
+		} catch {
+			// Known until the page is left.
+		}
+	}
+	/** Made here to be packed now: its room is the one being packed. */
+	let fresh = $state<string | null>(null);
+	$effect(() => {
+		if (!box || box.id !== fresh) return;
+		const { room } = box;
+		untrack(() => room !== packRoom && packFor(room));
+	});
+
+	/** A new box; null when there is no place for one. */
+	function make(number?: number, room?: string | null): string | null {
 		// A box just removed makes room on the server too.
 		if (boxes.length >= MAX_BOXES - 1) removal.settle();
 		if (boxes.length >= MAX_BOXES) {
@@ -239,15 +283,25 @@
 			announced = m.boxes_full({ max: MAX_BOXES });
 			return null;
 		}
-		return sync.add(number);
+		return sync.add(number, room ?? undefined);
 	}
 
+	let madeAt = -Infinity;
 	/** One tap: the box is there, with its number, before anything is written. */
 	async function add(number?: number) {
-		// A double tap is one box.
-		if (sameTap()) return;
-		const id = make(number);
+		// A double tap is one box: the button for the next one stands in the same place.
+		if (performance.now() - madeAt < 500) {
+			// The second tap took the focus from the field.
+			if (fresh && packRoom) document.getElementById('box-contents')?.focus();
+			return;
+		}
+		madeAt = performance.now();
+		const room = packRoom;
+		const id = make(number, room);
 		if (id === null) return;
+		fresh = id;
+		// Number and room are there: what goes in it is all there is to write.
+		focusNext = room ? 'box-contents' : null;
 		await go(boxUrl(id));
 		const added = boxes.find((one) => one.id === id);
 		if (added) announced = m.boxes_added({ number: added.number });
@@ -270,6 +324,7 @@
 			letter: letterOf(one.room),
 			tape: tapeOf(one.room),
 			marks: BOX_MARKS.filter((mark) => one[mark]).map((mark) => markLabel[mark]()),
+			first: one.open_first,
 			ticks: one.ticks
 		}))
 	);
@@ -283,6 +338,7 @@
 			letter: null,
 			tape: null,
 			marks: [],
+			first: false,
 			ticks: shownTicks(piece, sync.pending.quick, 'piece', piece.id)
 		}))
 	);
@@ -366,12 +422,14 @@
 
 	function tapTick(item: DayItem, end: End) {
 		if (doubleTap(item.id)) return;
+		typedAnswer = null;
 		setTick(item, end, !item.ticks[end]);
 	}
 
 	/** Back to the ticks there were before this one, as the slip or the scanner asks. */
 	function undoTick({ item, end, made }: Ticked): string {
 		ticked.take();
+		typedAnswer = null;
 		if (made) {
 			sync.remove(item.id);
 			announced = m.boxes_removed({ number: item.number ?? '' });
@@ -397,6 +455,35 @@
 		(row ?? document.getElementById('box-title') ?? titleOfList)?.focus({ preventScroll: true });
 	}
 
+	/** Counts when the thumb was in the bar or the scanner, so that the list can be tidied. */
+	let tidied = $state(0);
+	let typed = $state('');
+	/** What became of the number typed in the bar. */
+	let typedAnswer = $state.raw<ScanAnswer | null>(null);
+	$effect(() => {
+		void day;
+		typedAnswer = null;
+	});
+
+	/** A number typed in the bar is ticked off, as when its label is scanned. */
+	function tickTyped(event: SubmitEvent) {
+		event.preventDefault();
+		const number = typed.trim();
+		if (!number) return;
+		typedAnswer = typedNumber(number);
+		if (typedAnswer.ok) typed = '';
+		announced = [typedAnswer.place?.name, typedAnswer.text].filter(Boolean).join('. ');
+		tidied += 1;
+	}
+
+	function chooseTyped(act: () => ScanAnswer) {
+		typedAnswer = act();
+		typed = '';
+		tidied += 1;
+		flushSync();
+		document.getElementById('day-number')?.focus({ preventScroll: true });
+	}
+
 	let nearMove = $derived(ticksOffered(data.moveOn, today, [...boxItems, ...pieceItems]));
 	let boxTicks = $derived(
 		box && nearMove
@@ -413,10 +500,18 @@
 	// Unpacking
 
 	/** In the address too: `?unpack`. */
+	let fromUnpack = $derived(asked !== null && page.url.searchParams.has('unpack'));
+	/** The box that shows and those put off, also after one has been looked at. */
+	let unpackAt = $state<UnpackAt>({ group: null, box: null, finished: null });
+	const skipped = new SvelteSet<string>();
+	function openBroken({ id }: UnpackItem) {
+		focusNext = 'box-damage';
+		void go(`${here}?unpack&box=${id}`);
+	}
 	let unpacking = $derived(asked === null && day === null && page.url.searchParams.has('unpack'));
 	/** The open box was opened from the unpacking, and leads back there. */
 	let backTo = $derived(
-		asked !== null && page.url.searchParams.has('unpack')
+		fromUnpack
 			? { href: `${here}?unpack`, label: m.boxes_unpack_back() }
 			: { href: here, label: m.boxes_all() }
 	);
@@ -430,7 +525,8 @@
 				.filter((mark) => one[mark])
 				.map((mark) => markLabel[mark]()),
 			contents: one.contents,
-			first: one.open_first,
+			damage: one.damage,
+			photos: photosPerBox[one.id] ?? 0,
 			done: one.done
 		}))
 	);
@@ -472,6 +568,11 @@
 		finished.take();
 		const now = boxes.find((one) => one.id === id);
 		if (!now) return '';
+		if (!before) {
+			skipped.delete(id);
+			const group = groupKey({ first: now.open_first, room: now.room });
+			unpackAt = { group, box: id, finished: null };
+		}
 		// Over a later decision, the one before it has to be made anew to count.
 		sync.setDone(id, before?.as ?? null, now.done, now.done ? undefined : before?.at);
 		lastTap = { id: '', at: 0 };
@@ -496,7 +597,7 @@
 	let boxUnpack = $derived(
 		box && (unpackable || box.done)
 			? {
-					asked: page.url.searchParams.has('unpack'),
+					asked: fromUnpack,
 					stamp,
 					ondone: (as: DoneAs | null) => {
 						const item = unpackItems.find((one) => one.id === box?.id);
@@ -563,7 +664,12 @@
 			choices: [
 				{
 					label: m.boxes_make_number({ number }),
-					act: () => (make(number) === null ? full() : scanned(number))
+					act: () => {
+						const id = make(number, unpacking || fromUnpack ? null : packRoom);
+						if (id === null) return full();
+						if (!unpacking) fresh = id;
+						return scanned(number);
+					}
 				}
 			]
 		};
@@ -604,7 +710,8 @@
 			return item ? unpackAnswer(item) : unknownBox(number);
 		}
 		// A number without a box has a page that offers to make it.
-		void go(boxUrl(found?.id ?? String(number)));
+		const opens = found?.id ?? String(number);
+		void go(fromUnpack ? `${here}?unpack&box=${opens}` : boxUrl(opens));
 		return { ok: true, text: m.boxes_number({ number }), close: true };
 	}
 
@@ -1014,6 +1121,23 @@
 
 	let backOnline = $state(false);
 
+	// The screen stays on while both hands are full.
+	$effect(() => {
+		if (day || unpacking) return keepScreenOn();
+	});
+
+	/** Before the move: how far the packing has come, by what a home of this size usually fills. */
+	let packing = $derived(!unpackable);
+	let usual = $derived(usualBoxes(data.size));
+	let daysLeft = $derived(data.moveOn ? daysBetween(today, data.moveOn) : 0);
+	let newLabel = $derived(
+		packing && packRoom
+			? box && box.id === fresh
+				? m.boxes_next_in({ room: packRoom })
+				: m.boxes_new_in({ room: packRoom })
+			: m.boxes_new()
+	);
+
 	let boxesToGo = $derived(day ? boxItems.filter((item) => !item.ticks[day]).length : 0);
 	/** Which home it is and how many are left, wherever in the list the member is. */
 	let dayStatus = $derived.by(() => {
@@ -1238,7 +1362,7 @@
 	data-sveltekit-reload={offline || undefined}
 	bind:this={root}
 >
-	<header>
+	<header class:inside={asked || day || unpacking}>
 		{#if !offline}
 			<p class="back"><a class="tap" href={planUrl}>← {m.move_title()}</a></p>
 		{/if}
@@ -1287,15 +1411,25 @@
 					{here}
 					boxes={boxItems}
 					pieces={pieceItems}
-					onlyLeft={page.url.searchParams.has('left')}
+					{tidied}
 					{kept}
 					{stamp}
 					ontick={tapTick}
-					onmake={(number: number) => day && makeTicked(number, day)}
 					{papers}
 				/>
 			{:else if unpacking}
-				<UnpackView {here} boxes={unpackItems} {folds} {letterOf} {stamp} ondone={tapDone} />
+				<UnpackView
+					{here}
+					planUrl={offline ? null : planUrl}
+					boxes={unpackItems}
+					bind:at={unpackAt}
+					{skipped}
+					{folds}
+					{letterOf}
+					{stamp}
+					ondone={tapDone}
+					onbroken={openBroken}
+				/>
 			{:else if box}
 				{#key box.id}
 					<BoxCard
@@ -1306,6 +1440,7 @@
 						letter={letterOf(box.room)}
 						ticks={boxTicks}
 						unpack={boxUnpack}
+						fresh={box.id === fresh && !fromUnpack}
 						before={roomBefore(boxes, box.number)}
 						fromPlan={data.roomChoices.fromPlan}
 						photos={boxPhotos}
@@ -1379,7 +1514,14 @@
 					<div class="found">
 						<p class="count" role="status">
 							{#if !searching}
-								{boxCount(boxes.length)}
+								{packing && daysLeft > 0
+									? [
+											boxCount(boxes.length),
+											daysLeft === 1
+												? m.boxes_days_left_one()
+												: m.boxes_days_left({ count: daysLeft })
+										].join(' · ')
+									: boxCount(boxes.length)}
 							{:else if found.length === 0}
 								{m.boxes_found_none({ query: query.trim() })}
 							{:else}
@@ -1396,6 +1538,29 @@
 						{/if}
 					</div>
 					{#if !searching}
+						{#if packing}
+							<div class="packing">
+								{#if usual && boxes.length <= usual.to}
+									<ProgressBar done={boxes.length} total={(usual.from + usual.to) / 2} />
+									<p class="small muted">
+										{m.boxes_usual({ size: data.size ?? 0, from: usual.from, to: usual.to })}
+									</p>
+								{/if}
+								<div class="pack-room">
+									<label for="pack-room">{m.boxes_packing()}</label>
+									<select
+										id="pack-room"
+										value={packRoom ?? ''}
+										onchange={(event) => packFor(event.currentTarget.value || null)}
+									>
+										<option value="">{m.boxes_no_room()}</option>
+										{#each withRooms(rooms, [packRoom]) as room (room)}
+											<option value={room}>{room}</option>
+										{/each}
+									</select>
+								</div>
+							</div>
+						{/if}
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here` -->
 						<p class="day">
 							<a class="button secondary" href="{here}?day={lastEnd}">{m.boxes_day_link()}</a>
@@ -1403,11 +1568,6 @@
 								<a class="button secondary" href="{here}?unpack">{m.boxes_unpack_link()}</a>
 							{/if}
 						</p>
-						{#if !offline && (kept || !keeps)}
-							<p class="small muted">
-								{kept ? m.boxes_offline_ready() : m.boxes_offline_open_once()}
-							</p>
-						{/if}
 					{/if}
 					{#if searching && freeNumber(query) !== null && !boxes.some((one) => one.number === freeNumber(query))}
 						{@const number = freeNumber(query) ?? 0}
@@ -1432,6 +1592,11 @@
 								{/each}
 							</ul>
 						{/if}
+					{/if}
+					{#if !searching && !offline && (kept || !keeps)}
+						<p class="small muted">
+							{kept ? m.boxes_offline_ready() : m.boxes_offline_open_once()}
+						</p>
 					{/if}
 				</div>
 				{#if !searching}
@@ -1623,6 +1788,20 @@
 					>
 						{m.viewing_retry()}
 					</button>
+				{:else if typedAnswer && (day === 'in' || !typedAnswer.undo)}
+					<!-- What was ticked is said by the slip with its undo; here is where it goes. -->
+					{#if typedAnswer.place}
+						<strong class="at goes">
+							{#if typedAnswer.place.letter}
+								<span class="room-letter">{typedAnswer.place.letter}</span>
+							{/if}
+							{typedAnswer.place.name}
+						</strong>
+					{/if}
+					{typedAnswer.undo ? typedAnswer.detail : typedAnswer.text}
+					{#each typedAnswer.choices ?? [] as { label, act } (label)}
+						<button type="button" class="link tap" onclick={() => chooseTyped(act)}>{label}</button>
+					{/each}
 				{:else if dayStatus}
 					<!-- A tick is sent within the second: the bar does not flicker for it. -->
 					<strong class="at">{dayStatus}</strong>
@@ -1632,18 +1811,42 @@
 					{m.viewing_all_saved()}
 				{/if}
 			{/snippet}
-			{#if (day || unpacking) && boxes.length > 0}
-				{@render scan()}
-				{#if day && boxesToGo === 0}
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `here` -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `here` -->
+			{#if day && boxes.length > 0}
+				{#if boxesToGo === 0}
+					{@render scan()}
 					<a class="button" href={day === 'out' ? `${here}?day=in` : `${here}?unpack`}>
 						{day === 'out' ? m.boxes_day_to_new() : m.boxes_unpack_link()}
 					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{:else}
+					<form class="by-number" onsubmit={tickTyped}>
+						<label class="visually-hidden" for="day-number">{m.boxes_day_number()}</label>
+						<input
+							id="day-number"
+							type="text"
+							inputmode="numeric"
+							autocomplete="off"
+							enterkeyhint="done"
+							maxlength="3"
+							placeholder={m.boxes_day_number_short()}
+							bind:value={typed}
+						/>
+						<button type="submit" class="secondary">{m.boxes_scan_tick()}</button>
+						{@render scan()}
+					</form>
+				{/if}
+			{:else if unpacking && boxes.length > 0}
+				{@render scan()}
+			{:else if fromUnpack}
+				{#if box?.done}
+					<a class="button" href="{here}?unpack">{m.boxes_unpack_next()}</a>
+				{:else}
+					{@render scan()}
 				{/if}
 			{:else}
-				<button type="button" class="new" onclick={() => add()}>{m.boxes_new()}</button>
+				<button type="button" class="new" onclick={() => add()}>{newLabel}</button>
 			{/if}
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</SaveBar>
 	{/if}
 </div>
@@ -1661,6 +1864,7 @@
 	goLabel={day ? m.boxes_scan_tick() : unpacking ? m.boxes_scan_show() : m.boxes_scan_go()}
 	onread={readLabel}
 	onnumber={typedNumber}
+	onclosed={() => (tidied += 1)}
 />
 
 {#if finished.what !== null}
@@ -1710,6 +1914,83 @@
 
 	.intro {
 		max-width: 40rem;
+	}
+
+	.inside {
+		display: contents;
+	}
+
+	/* One box, ticking off and unpacking need the height more than the name of the home. */
+	.inside .home {
+		display: none;
+	}
+
+	/* On a phone the bar at the top has the title. */
+	@media (max-width: 40rem) {
+		.inside h1 {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	.packing {
+		display: grid;
+		gap: 0.3rem;
+	}
+
+	.packing p {
+		margin: 0;
+	}
+
+	.pack-room,
+	.by-number {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
+	}
+
+	.pack-room select {
+		flex: 1 1 10rem;
+		min-width: 0;
+		min-height: 2.75rem;
+	}
+
+	form.by-number.by-number {
+		flex: 1 0 100%;
+		margin: 0;
+		padding-block: 0;
+	}
+
+	form.by-number input {
+		flex: 1 1 4.5rem;
+		min-width: 0;
+		max-width: 12rem;
+	}
+
+	form.by-number input,
+	form.by-number button {
+		/* Stops growing with very large text, as the bar's paddings do: the list needs the room. */
+		font-size: min(1rem, 18px);
+		padding-inline: min(0.65rem, 10px);
+		min-height: min(2.75rem, 56px);
+	}
+
+	.by-number .scan svg {
+		width: min(1.4rem, 24px);
+		height: min(1.4rem, 24px);
+	}
+
+	form.by-number .scan {
+		margin-left: 0;
+	}
+
+	.goes {
+		font-size: 1.2rem;
 	}
 
 	.home {

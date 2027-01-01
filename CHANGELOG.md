@@ -25,6 +25,31 @@ Spec: 7.8, 9.
 Du behöver inte ta bort appen och lägga till den igen. Efter den här uppdateringen syns nyckeln från och med andra gången du öppnar appen. Kommer sidan genast hoppar appen över nyckeln.
 
 Spec: 9.
+## 2027-01-01 — Improved — På gång säger mer om varje bostad
+
+Under Att göra ser ni nu hyra, rum och poäng för bostäder med en sista ansökningsdag, och markerar dem som sökta med ett tryck.
+
+Ett erbjudande har en egen stämpel från första dagen. Gå vidare eller tacka nej leder alltid till just den frågan, även om du inte har satt betyg. Under Väntar på svar står hur länge sedan ni sökte och om annonsen är borta, och efter två veckor utan svar kan ni skriva igen eller säga att det inte blev något. När inget har bråttom påminner sidan om sparade bostäder som ni inte har sökt. Har ni sett fler än tre bostäder väljer ni själva vilka ni jämför.
+
+Spec: 7.3.
+
+## 2027-01-01 — Improved — Vi säger mer om hur det står till
+
+Raderna under Vi säger vem som har papper kvar, vilken kö som ska förnyas och hur många länkar som är öppna.
+
+Köerna gäller nu er båda, och står med namn när de är den andras. Har du en kö som skulle ha förnyats får fliken Vi en prick. Nyheter ligger överst så länge det finns något oläst, och Hushåll har flyttat upp till era möbler, platser och köer. Att notiser är av på en enhet är inte längre rött, om de kommer fram på en annan.
+
+Spec: 7.14, 9. Page: /us.
+
+## 2027-01-01 — Improved — Enklare att packa, bocka av och packa upp
+
+Flyttlådorna visar nu det ni behöver just då, från första lådan till den sista.
+
+När ni packar väljer ni rummet en gång, och nästa låda får samma rum. På flyttdagen leder Flytten till lådorna med ett tryck. Listan visar bara det som är kvar, och ni kan skriva lådans nummer längst ner för att bocka av den.
+
+När ni packar upp visas en låda i taget, med nästa låda så fort ni är klara. Skärmen hålls tänd under tiden, och skannern har en knapp för lampan om telefonen tillåter det.
+
+Spec: 7.19.
 
 ## 2027-01-01 — Added — Fliken Flytten när kontraktet är skrivet
 

@@ -67,7 +67,7 @@ export type Step<H extends OngoingHome = OngoingHome> = {
 
 export type Ongoing<H extends OngoingHome = OngoingHome> = {
 	todo: Step<H>[];
-	/** Applied for, or said yes to after the viewing: the landlord has the next word. */
+	/** Applied for, or said yes to after the viewing: the landlord has the next word. Long silent ones first. */
 	waiting: H[];
 	/** Saved, with no day to keep: the best for the reader first. */
 	saved: H[];
@@ -82,6 +82,11 @@ export function viewingOver(home: Pick<OngoingHome, 'viewingAt'>, now: Date): bo
 
 /** Rating is asked for while the visit is fresh; then only the decision is. */
 const RATE_WITHIN_MS = 7 * 86_400_000;
+
+/** The viewing was over a week ago: the decision is asked for, rated or not. */
+export const decisionIsDue = (viewingAt: string, now: Date): boolean =>
+	now.getTime() - Date.parse(viewingAt) >= RATE_WITHIN_MS;
+
 /** What comes after a viewing stands below the days up to this many ahead. */
 const AFTER_DAYS = 3;
 
@@ -99,8 +104,7 @@ function stepOf<H extends OngoingHome>(home: H, timeZone: string, now: Date): St
 			if (!home.viewingAt) return { kind: 'when', home, due: null, today: false };
 			if (viewingOver(home, now)) {
 				if (home.saidYes) return null;
-				const fresh = now.getTime() - Date.parse(home.viewingAt) < RATE_WITHIN_MS;
-				const kind = !home.rated && fresh ? 'rate' : 'decide';
+				const kind = home.rated || decisionIsDue(home.viewingAt, now) ? 'decide' : 'rate';
 				return { kind, home, due: home.viewingAt, today: false };
 			}
 			return { kind: 'viewing', home, due: home.viewingAt, today: isToday(home.viewingAt) };
@@ -129,6 +133,21 @@ function order(step: Step, timeZone: string, now: Date): number {
 	return Math.max(0, daysUntil(step.due, timeZone, now));
 }
 
+/** To be done today or tomorrow, or an offer nobody knows the last day of. These stand first. */
+export const isPressing = (step: Step, timeZone: string, now: Date): boolean =>
+	order(step, timeZone, now) <= 1;
+
+const SILENT_AFTER_DAYS = 14;
+
+/**
+ * Applied for two weeks ago or more without an answer: time to ask again, or to
+ * let it go. Where homes are let by queue time, silence is how it works.
+ */
+export const isSilent = (home: OngoingHome, timeZone: string, now: Date): boolean =>
+	home.status === 'applied' &&
+	!home.byQueue &&
+	daysUntil(home.changedAt, timeZone, now) <= -SILENT_AFTER_DAYS;
+
 const newestFirst = (a: OngoingHome, b: OngoingHome) => b.changedAt.localeCompare(a.changedAt);
 
 export function sortOngoing<H extends OngoingHome>(
@@ -151,6 +170,8 @@ export function sortOngoing<H extends OngoingHome>(
 	);
 	for (const list of [result.waiting, result.saved, result.signed, result.ended])
 		list.sort(newestFirst);
+	const silent = (home: H) => Number(isSilent(home, timeZone, now));
+	result.waiting.sort((a, b) => silent(b) - silent(a));
 	result.saved.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 	return result;
 }
