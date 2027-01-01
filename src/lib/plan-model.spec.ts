@@ -290,6 +290,13 @@ describe('where to look from', () => {
 		expect(far(Math.PI / 2, 3)).toBeLessThan(far(0, 3));
 	});
 
+	it('steps back for whole walls on the far side, without a jump while the home is turned', () => {
+		const far = (heading: number, tall: number) => distanceTo(flat, heading, 1.1, 40, 1.2, 1, tall);
+		expect(far(0.4, 2.4)).toBeGreaterThan(far(0.4, 1.1));
+		for (let heading = 0; heading < Math.PI * 2; heading += 0.02)
+			expect(Math.abs(far(heading + 0.02, 2.4) - far(heading, 2.4))).toBeLessThan(0.2);
+	});
+
 	it('never shows a room wider than 82 degrees', () => {
 		const wide = (aspect: number) =>
 			(Math.atan(Math.tan((fovInside(aspect) * Math.PI) / 360) * aspect) * 360) / Math.PI;

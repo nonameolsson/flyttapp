@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Hela fönster i 3D
+
+I 3D-vyn syns nu hela fönstren, med karm, fönsterbräda och himmel och träd utanför.
+
+Ovanifrån står väggarna längst bort i full höjd, så att ni ser var fönstren sitter. De byter plats när ni vrider på hemmet, så att inget rum skyms. Inne i rummen finns det också ett tak.
+
+Utsikten är påhittad och likadan för alla bostäder. Det står på bilden när ni är inne i ett rum med fönster.
+
+Spec: 7.21.
+
 ## 2027-01-01 — Added — Påminnelse om att följa upp en ansökan
 
 En vecka efter att ni har sökt en bostad frågar appen om hyresvärden har svarat.

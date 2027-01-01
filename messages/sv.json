@@ -380,6 +380,7 @@
 	"fit_3d_doors": "Dörrarna har AI läst av på ritningen. De visas 80 cm breda tills ni har mätt dem.",
 	"fit_3d_no_doors": "Appen vet inte var dörrarna är, så rummen ser stängda ut.",
 	"fit_3d_rough": "Ungefärlig bild",
+	"fit_3d_rough_view": "Ungefärlig bild, påhittad utsikt",
 	"fit_3d_enter": "Gå in i {room}",
 	"fit_3d_to_drawing": "Visa ritningen",
 	"fit_3d_keys": "Med tangentbordet: R vrider en möbel ett kvarts varv, Skift och R vrider lite och Esc avmarkerar.",

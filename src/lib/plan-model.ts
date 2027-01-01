@@ -880,7 +880,8 @@ const half = (degrees: number) => Math.tan((degrees * Math.PI) / 360);
 
 /**
  * How far from its middle the whole home is in view from above, whichever way it is turned.
- * `share` is how much of the picture's height is free.
+ * `share` is how much of the picture's height is free, and `tall` how high the far side of the
+ * home is. It grows as a corner turns away, so that the home keeps its size while it is turned.
  */
 export function distanceTo(
 	bounds: Flat,
@@ -888,16 +889,19 @@ export function distanceTo(
 	high: number,
 	fov: number,
 	aspect: number,
-	share = 1
+	share = 1,
+	tall = high
 ): number {
 	const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
 	const [middleX, middleZ] = [(bounds.x1 + bounds.x2) / 2, (bounds.z1 + bounds.z2) / 2];
 	const [across, up] = [half(fov) * aspect * FILLS, half(fov) * share * FILLS];
+	const radius = Math.hypot(bounds.x2 - middleX, bounds.z2 - middleZ);
 	let far = 0;
 	for (const x of [bounds.x1 - middleX, bounds.x2 - middleX]) {
 		for (const z of [bounds.z1 - middleZ, bounds.z2 - middleZ]) {
-			for (const y of [0, high]) {
-				const ahead = x * dx + z * dz;
+			const ahead = x * dx + z * dz;
+			const away = Math.min(1, Math.max(0, (2 * ahead) / radius));
+			for (const y of [0, high + (tall - high) * away]) {
 				const right = z * dx - x * dz;
 				const deep = ahead * Math.cos(PITCH) - y * Math.sin(PITCH);
 				const rises = ahead * Math.sin(PITCH) + y * Math.cos(PITCH);
