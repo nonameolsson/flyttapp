@@ -34,6 +34,11 @@ const recipient = (values: Partial<PendingHelperAnswers> = {}): PendingHelperAns
 			declined: false,
 			jobs: [],
 			jobs_only: false,
+			jobs_new: false,
+			bring_new: false,
+			things: [],
+			own: null,
+			items: [],
 			parts: [{ kind: 'out', name: null, starts_at: null, ends_at: null, stay: null }]
 		}
 	],

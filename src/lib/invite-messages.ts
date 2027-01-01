@@ -97,6 +97,8 @@ type About = {
 	cancelled?: readonly Part[];
 	/** The jobs that are left, for those who have answered already. */
 	jobs?: readonly OpenJob[];
+	/** What they are asked to bring and nobody does, in the message's language. */
+	missing?: (locale: Language) => string[];
 	settings: InviteSettings;
 	today: string;
 };
@@ -117,7 +119,7 @@ export function offeredMessages(about: About): MessageKind[] {
 		if (kind === 'cancelled') return cancelled.length > 0;
 		if (kind === 'change') return left.some(({ id }) => changed.some((one) => one.id === id));
 		if (kind === 'jobs')
-			return left.some(({ id }) => about.jobs?.some((one) => one.part_id === id));
+			return partsOf('jobs', about).length > 0 || (about.missing?.('sv').length ?? 0) > 0;
 		if (kind === 'addresses')
 			return (
 				settings.show_addresses !== 'now' &&
@@ -192,6 +194,27 @@ export function makeMessage(
 	const options = { locale };
 	const { parts, changed, settings, today, url } = about;
 	const some = partsOf(kind, about);
+	const join = (...blocks: (string | null)[]) => blocks.filter(Boolean).join('\n\n');
+	if (kind === 'jobs') {
+		const missing = about.missing?.(locale) ?? [];
+		return join(
+			some.length > 0 ? m.invite_message_jobs({}, options) : m.bring_message_hello({}, options),
+			...some.map((part) =>
+				[
+					`${partName(part, locale)}:`,
+					...(about.jobs ?? [])
+						.filter((one) => one.part_id === part.id)
+						.map((one) => `• ${one.name} (${jobStands(one, locale)})`)
+				].join('\n')
+			),
+			missing.length > 0
+				? [m.bring_message_ask({}, options), ...missing.map((one) => `• ${one}`)].join('\n')
+				: null,
+			missing.length > 0
+				? m.bring_message_open({ url }, options)
+				: m.invite_message_jobs_take({ url }, options)
+		);
+	}
 	if (some.length === 0) return '';
 	const line = (part: Part) => {
 		const shown =
@@ -233,7 +256,6 @@ export function makeMessage(
 		return `• ${partName(part, locale)}: ${said}${before && ` (${before})`}`;
 	};
 	const list = some.map(line).join('\n');
-	const join = (...blocks: (string | null)[]) => blocks.filter(Boolean).join('\n\n');
 	const [{ day: first }] = some;
 	if (kind === 'cancelled')
 		return join(
@@ -241,19 +263,6 @@ export function makeMessage(
 			list,
 			m.invite_message_cancelled_more({ url }, options),
 			m.invite_message_calendar({}, options)
-		);
-	if (kind === 'jobs')
-		return join(
-			m.invite_message_jobs({}, options),
-			...some.map((part) =>
-				[
-					`${partName(part, locale)}:`,
-					...(about.jobs ?? [])
-						.filter((one) => one.part_id === part.id)
-						.map((one) => `• ${one.name} (${jobStands(one, locale)})`)
-				].join('\n')
-			),
-			m.invite_message_jobs_take({ url }, options)
 		);
 	if (kind === 'invite') {
 		const by = answerBy(first, today);

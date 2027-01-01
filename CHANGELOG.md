@@ -4,6 +4,12 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Vännerna säger vad de kan ta med
+
+Under Medhjälpare kan ni fråga vännerna om bil, verktyg och mat, och se vem som tar med vad.
+
+Den som har tackat ja svarar på allt i samma formulär på er länk. Ni kan också välja saker från listan Att köpa som en vän kan ta med i stället, och då står det vem som gör det. Frågar ni om mat får ni en färdig beställning att kopiera. Det som ingen tar med finns i ett färdigt meddelande att skicka.
+
 ## 2027-01-01 — Added — Uppgifter som vännerna kan ta på sig
 
 Under Medhjälpare kan ni skriva vad som ska göras i varje del av flytten, och vännerna väljer själva vad de tar.

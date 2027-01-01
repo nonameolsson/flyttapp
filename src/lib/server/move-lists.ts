@@ -11,7 +11,7 @@ import type { Database } from '#lib/supabase/database.types.ts';
 type Client = SupabaseClient<Database>;
 
 const COLUMNS =
-	'id, list, name, quantity, price, sold_for, link, room, needed, how, assignee_id, note, created_at, done_at, done_by, furniture_id, furniture (width_cm, depth_cm)';
+	'id, list, name, quantity, price, sold_for, link, room, needed, how, assignee_id, note, created_at, done_at, done_by, furniture_id, from_friends, brought_by, furniture (width_cm, depth_cm), bringer:move_helper (name)';
 
 export async function loadItems(supabase: Client, planId: string): Promise<MoveItem[] | null> {
 	const { data, error } = await supabase

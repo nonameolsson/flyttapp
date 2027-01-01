@@ -10,6 +10,8 @@ import type { Database } from '#lib/supabase/database.types.ts';
 
 type Row = Database['public']['Tables']['move_item']['Row'];
 export type MoveItem = Omit<Row, 'plan_id' | 'household_id'> & {
+	/** The friend who brings it (issue #455). */
+	bringer: { name: string } | null;
 	/** The size of the piece of furniture it is about (issue #358), for the ad. */
 	furniture: { width_cm: number; depth_cm: number } | null;
 };
@@ -45,6 +47,8 @@ export type ItemDetails = {
 	how?: How | null;
 	assignee_id?: string | null;
 	note?: string | null;
+	/** Friends who help are asked whether they can bring it. */
+	from_friends?: boolean;
 };
 
 /** One change to one thing, which carries only what the member changed. */
@@ -142,6 +146,10 @@ export function parseItemChange(raw: unknown): Parsed {
 		if (who !== null && (typeof who !== 'string' || !UUID.test(who))) return invalid;
 		change.assignee_id = who;
 	}
+	if (raw.from_friends !== undefined) {
+		if (typeof raw.from_friends !== 'boolean') return invalid;
+		change.from_friends = raw.from_friends;
+	}
 	if (raw.tick !== undefined) {
 		if (!isObject(raw.tick)) return invalid;
 		const { at, was } = raw.tick;
@@ -193,6 +201,9 @@ const NOTHING = {
 	note: null,
 	furniture_id: null,
 	furniture: null,
+	from_friends: false,
+	brought_by: null,
+	bringer: null,
 	done_at: null,
 	done_by: null
 };
@@ -309,6 +320,10 @@ export const pastedNames = (text: string): string[] =>
 		.map((line) => line.replace(/^\s*(?:(?:[-*•–]|\[[ xX]?\]|\d+[.)])\s+)+/, '').trim())
 		.filter(Boolean);
 
+/** Somebody brings it, and nobody has taken it off the link since. */
+export const broughtItem = ({ from_friends, bringer }: MoveItem) =>
+	from_friends && bringer !== null;
+
 /** What amounts add up to, and how many things have none. */
 export type Sum = { total: number; missing: number };
 
@@ -319,9 +334,9 @@ function sum(amounts: (number | null)[]): Sum {
 	};
 }
 
-/** What is left to buy, for at most; null when nothing is. */
+/** What is left to buy, for at most, without what a friend brings; null when nothing is. */
 export function leftToBuy(items: readonly MoveItem[]): Sum | null {
-	const left = items.filter((item) => item.list === 'buy' && !item.done_at);
+	const left = items.filter((item) => item.list === 'buy' && !item.done_at && !broughtItem(item));
 	return left.length > 0 ? sum(left.map((item) => item.price)) : null;
 }
 

@@ -79,6 +79,20 @@ describe('the messages', () => {
 		);
 	});
 
+	it('asks those who come for what nobody brings', () => {
+		const missing = () => ['spännband', 'Stege'];
+		expect(offeredMessages({ ...about, missing: () => [] })).not.toContain('jobs');
+		expect(offeredMessages({ ...about, missing })).toContain('jobs');
+		const text = makeMessage('jobs', { ...about, missing }, 'sv');
+		expect(text).toContain('Kan någon ta med något av det här?\n• spännband\n• Stege');
+		expect(text).not.toContain('Det här behöver någon ta hand om');
+		const jobs = [{ part_id: 'out', name: 'Bära', taken: 1, needed: 2 }];
+		const both = makeMessage('jobs', { ...about, missing, jobs }, 'sv');
+		expect(both).toContain('• Bära (');
+		expect(both).toContain('• Stege');
+		expect(both.match(/https?:/g)).toHaveLength(1);
+	});
+
 	it('tells those who come which jobs are left', () => {
 		const job = {
 			id: 'a',

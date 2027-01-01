@@ -387,6 +387,29 @@ export type MoveJob = {
 	taken: number;
 	who: string[];
 };
+/** What a household can ask friends to bring to a move. */
+export type MoveThing =
+	'car' | 'van' | 'trailer' | 'hand_truck' | 'straps' | 'blankets' | 'drill' | 'cleaning';
+/** What a friend is asked for, and what they have said that they bring and eat. */
+export type MoveBring = {
+	asks: MoveThing[];
+	/** They have answered this on the link, also when they bring nothing. */
+	said: boolean;
+	things: MoveThing[];
+	own: string | null;
+	/** Null when the household does not ask. */
+	food_question: string | null;
+	food: string | null;
+	/** From the household's list "To buy": theirs, and while the invite is open what is asked for. */
+	items: {
+		id: string;
+		name: string;
+		quantity: number | null;
+		mine: boolean;
+		taken: boolean;
+		who: string | null;
+	}[];
+};
 /** When a friend can help with a part, as HH:MM; null for its own start or end. */
 export type MoveStay = { from: string | null; until: string | null };
 export type MovePartAddress = { street: string; town: string | null; parking: string | null };
@@ -416,6 +439,8 @@ export type MoveAnswer = {
 	named: boolean;
 	/** How many days after the last part this answer is kept. */
 	keep_days: number;
+	/** None in a page kept since before. */
+	bring?: MoveBring;
 	/** `was` is when it was as they said yes, if it has been moved since. */
 	parts: (MovePartPayload & {
 		was: Pick<MovePartFields, 'day' | 'starts_at'> | null;
@@ -440,9 +465,14 @@ export type PendingHelperAnswers = {
 	answers: {
 		name: string;
 		declined: boolean;
-		/** What they will do, and whether that is all that is new. */
 		jobs: string[];
+		/** They have not answered anew, only changed what they do (`jobs_new`) or bring (`bring_new`). */
 		jobs_only: boolean;
+		jobs_new: boolean;
+		bring_new: boolean;
+		things: MoveThing[];
+		own: string | null;
+		items: string[];
 		parts: (Pick<MovePartFields, 'kind' | 'name' | 'starts_at' | 'ends_at'> & {
 			stay: MoveStay | null;
 		})[];
@@ -613,6 +643,7 @@ type MoveItemFields = {
 	how?: 'sell' | 'give' | 'throw' | null;
 	assignee_id?: string | null;
 	note?: string | null;
+	from_friends?: boolean;
 };
 
 export type Database = {
@@ -1977,6 +2008,9 @@ export type Database = {
 					/** Set by the database, as is the piece of furniture it is about (spec 7.21). */
 					done_by: string | null;
 					furniture_id: string | null;
+					/** Friends are asked on the link whether they can bring it, and who does. */
+					from_friends: boolean;
+					brought_by: string | null;
 				};
 				Insert: {
 					id: string;
@@ -1984,7 +2018,11 @@ export type Database = {
 					list: 'buy' | 'part' | 'tell';
 					name: string;
 				} & MoveItemFields;
-				Update: { name?: string; done_at?: string | null } & MoveItemFields;
+				Update: {
+					name?: string;
+					done_at?: string | null;
+					brought_by?: string | null;
+				} & MoveItemFields;
 				Relationships: [
 					{
 						foreignKeyName: 'move_item_furniture_id_fkey';
@@ -1992,6 +2030,13 @@ export type Database = {
 						isOneToOne: true;
 						referencedRelation: 'furniture';
 						referencedColumns: ['id'];
+					},
+					{
+						foreignKeyName: 'move_item_brought_by_fkey';
+						columns: ['brought_by', 'plan_id', 'household_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_helper';
+						referencedColumns: ['id', 'plan_id', 'household_id'];
 					}
 				];
 			};
@@ -2035,6 +2080,9 @@ export type Database = {
 					household_id: string;
 					open: boolean;
 					opened_at: string | null;
+					/** What friends are asked to bring, and about food; null asks nothing. */
+					asks: MoveThing[];
+					food_question: string | null;
 				};
 				Insert: never;
 				Update: never;
@@ -2128,11 +2176,20 @@ export type Database = {
 					named: boolean;
 					/** What the page promised when they answered. */
 					keep_days: number;
+					/** What they bring besides what is on the list "To buy", and want to eat. */
+					brings: MoveThing[];
+					brings_own: string | null;
+					food: string | null;
 					created_by: string | null;
 					created_at: string;
 				};
 				Insert: never;
-				Update: { told_apart: boolean };
+				Update: {
+					told_apart?: boolean;
+					brings?: MoveThing[];
+					brings_own?: string | null;
+					food?: string | null;
+				};
 				Relationships: [];
 			};
 			move_helper_part: {
@@ -3137,6 +3194,28 @@ export type Database = {
 			};
 			take_move_job: {
 				Args: { p_token: string; p_guest: string; p_job_id: string; p_take: boolean };
+				Returns: undefined;
+			};
+			/** `p_take` and `p_leave` are things on the list "To buy", only what was changed. */
+			save_move_brings: {
+				Args: {
+					p_token: string;
+					p_guest: string;
+					p_things: MoveThing[];
+					p_own: string | null;
+					p_food: string | null;
+					p_take?: string[];
+					p_leave?: string[];
+				};
+				Returns: undefined;
+			};
+			set_move_asks: {
+				Args: {
+					p_listing_id: string;
+					p_asks: MoveThing[];
+					p_food_question: string | null;
+					p_again?: boolean;
+				};
 				Returns: undefined;
 			};
 			name_move_helper: {

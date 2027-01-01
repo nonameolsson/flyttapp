@@ -8,6 +8,7 @@
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import {
 		alreadyOn,
+		broughtItem,
 		groupItems,
 		groupOf,
 		isList,
@@ -339,7 +340,7 @@
 			return;
 		}
 		ticked.start(item);
-		announced = m.lists_ticked({ name: spoken(item) });
+		announced = tickedText(item);
 		// The thing stays where it is, and the question about it takes over.
 		if (asks) void afterUpdate().then(() => document.getElementById(`sold-${item.id}`)?.focus());
 		else void refocus(() => document.getElementById(next));
@@ -355,13 +356,20 @@
 		void refocus(() => document.getElementById(`tick-${now.id}`));
 	}
 
+	/** The app does not tell the friend that it is not needed any more. */
+	const tellFriend = (item: MoveItem) =>
+		broughtItem(item) && !item.done_at
+			? `. ${m.lists_friends_tell({ name: item.bringer!.name })}`
+			: '';
+	const tickedText = (item: MoveItem) => m.lists_ticked({ name: spoken(item) }) + tellFriend(item);
+
 	/** A piece still to buy is only on the list and among the furniture: it goes from both. */
 	const removedText = (item: MoveItem) =>
 		item.list === 'buy' && item.furniture_id && !item.done_at
 			? m.lists_furniture_removed({ name: item.name })
 			: item.furniture_id && !item.done_at
 				? m.lists_furniture_undecided({ name: item.name })
-				: m.lists_removed({ name: spoken(item) });
+				: m.lists_removed({ name: spoken(item) }) + tellFriend(item);
 
 	function remove(item: MoveItem) {
 		const next = nextAfter(item.id);
@@ -630,12 +638,7 @@
 {:else if added.what}
 	<UndoSlip removal={added} text={(what: { text: string }) => what.text} onundo={undoAdded} said />
 {:else}
-	<UndoSlip
-		removal={ticked}
-		text={(item: MoveItem) => m.lists_ticked({ name: spoken(item) })}
-		onundo={undoTick}
-		said
-	/>
+	<UndoSlip removal={ticked} text={tickedText} onundo={undoTick} said />
 {/if}
 
 <style>
