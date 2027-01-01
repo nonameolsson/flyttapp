@@ -1,6 +1,8 @@
 import type { How, Needed } from '#lib/move-lists.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { formatQueueDate } from '#lib/queues.ts';
+import type { Language } from '#lib/supabase/database.types.ts';
 
 export const needed: Record<Needed, () => string> = {
 	before: m.lists_needed_before,
@@ -28,3 +30,29 @@ export const suggestions = [
 	m.lists_suggest_paper,
 	m.lists_suggest_cleaning
 ];
+
+/** Who often has an old address left. What is `own` is one for each member. */
+export const tellSuggestions: { name: () => string; own?: true }[] = [
+	{ name: m.lists_tell_employer, own: true },
+	{ name: m.lists_tell_mobile, own: true },
+	{ name: m.lists_tell_parcels, own: true },
+	{ name: m.lists_tell_shops, own: true },
+	{ name: m.lists_tell_associations },
+	{ name: m.lists_tell_magazines },
+	{ name: m.lists_tell_vet },
+	{ name: m.lists_tell_friends }
+];
+
+/** The new address, to send to friends and family; the member changes and sends it. */
+export function addressMessage(
+	home: { address: string | null; moveIn: string; several: boolean },
+	locale: Language
+): string {
+	const words = {
+		address: home.address?.trim() || m.lists_message_no_address({}, { locale }),
+		date: formatQueueDate(home.moveIn, locale)
+	};
+	return home.several
+		? m.lists_message_we(words, { locale })
+		: m.lists_message_one(words, { locale });
+}

@@ -53,6 +53,7 @@
 	type NumberField = 'quantity' | 'price' | 'sold_for';
 
 	const buying = $derived(item.list === 'buy');
+	const telling = $derived(item.list === 'tell');
 	const nameOf = (id: string | null) =>
 		members.find((member) => member.id === id)?.name ?? m.member_unknown();
 
@@ -90,7 +91,9 @@
 				: problem
 					? text
 						? m.lists_error_long({ max })
-						: m.lists_name_missing()
+						: telling
+							? m.lists_name_missing_tell()
+							: m.lists_name_missing()
 					: field === 'link' && text && !link
 						? m.lists_error_link()
 						: undefined;
@@ -272,7 +275,7 @@
 						item.needed,
 						(value) => onchange({ needed: value as MoveItem['needed'] })
 					)}
-				{:else}
+				{:else if !telling}
 					{@render choices(
 						m.lists_how(),
 						HOWS.map((value) => ({ value, label: hows[value]() })),
@@ -282,7 +285,7 @@
 				{/if}
 				{#if members.length > 1}
 					{@render choices(
-						buying ? m.lists_who_buy() : m.lists_who_part(),
+						buying ? m.lists_who_buy() : telling ? m.lists_who_tell() : m.lists_who_part(),
 						members.map(({ id, name }) => ({ value: id, label: name })),
 						item.assignee_id,
 						(value) => onchange({ assignee_id: value })
@@ -321,13 +324,15 @@
 							aria-describedby="note-hint-{item.id}{errors.note ? ` note-error-${item.id}` : ''}"
 							onchange={(event) => saveText('note', MAX_NOTE, event.currentTarget.value)}
 						></textarea>
-						<p class="muted small" id="note-hint-{item.id}">{m.lists_note_hint()}</p>
+						<p class="muted small" id="note-hint-{item.id}">
+							{telling ? m.lists_note_hint_tell() : m.lists_note_hint()}
+						</p>
 						{#if errors.note}
 							<p class="field-error" role="alert" id="note-error-{item.id}">{errors.note}</p>
 						{/if}
 					</div>
 				{/if}
-				{@render text('name', m.lists_name(), MAX_NAME)}
+				{@render text('name', telling ? m.lists_name_tell() : m.lists_name(), MAX_NAME)}
 				<div class="ways">
 					<button type="button" class="secondary" onclick={onopen}>{m.lists_close()}</button>
 					<button type="button" class="link" onclick={onremove}>{m.lists_remove()}</button>

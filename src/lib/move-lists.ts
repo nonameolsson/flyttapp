@@ -4,13 +4,14 @@ import type { Database } from '#lib/supabase/database.types.ts';
 /**
  * The shared lists for a move (issue #394, spec 7.19): what to buy, and what to
  * sell, give away or throw out. Things have no dates, so they are not tasks of
- * the moving plan.
+ * the moving plan. The third list is who needs the new address (issue #395): whose
+ * it is, as with two employers, is who tells them (`assignee_id`).
  */
 
 type Row = Database['public']['Tables']['move_item']['Row'];
 export type MoveItem = Omit<Row, 'plan_id' | 'household_id'>;
 
-export const LISTS = ['buy', 'part'] as const;
+export const LISTS = ['buy', 'part', 'tell'] as const;
 export type ListName = (typeof LISTS)[number];
 export const isList = (value: unknown): value is ListName => LISTS.includes(value as ListName);
 
@@ -260,6 +261,21 @@ const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 export const alreadyOn = (items: readonly MoveItem[], list: ListName, name: string) =>
 	items.find((item) => item.list === list && !item.done_at && plain(item.name) === plain(name));
 
+/**
+ * The members who do not have this on the list of who to tell: each has an
+ * employer of their own. One that is nobody's in particular is both's.
+ */
+export const withoutOwn = (
+	items: readonly Pick<MoveItem, 'list' | 'name' | 'assignee_id'>[],
+	name: string,
+	members: readonly string[]
+): string[] => {
+	const there = items.filter((item) => item.list === 'tell' && plain(item.name) === plain(name));
+	return there.some((item) => item.assignee_id === null)
+		? []
+		: members.filter((id) => !there.some((item) => item.assignee_id === id));
+};
+
 /** The things in a pasted list, one per line, without its bullets, boxes and numbers. */
 export const pastedNames = (text: string): string[] =>
 	text
@@ -293,7 +309,7 @@ export function soldFor(items: readonly MoveItem[]): Sum | null {
 export function listCounts(items: readonly Pick<MoveItem, 'list' | 'done_at'>[]) {
 	const left = (list: ListName) =>
 		items.filter((item) => item.list === list && !item.done_at).length;
-	return { buy: left('buy'), part: left('part'), total: items.length };
+	return { buy: left('buy'), part: left('part'), tell: left('tell'), total: items.length };
 }
 
 // ---------------------------------------------------------------------------

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Lista över vem som behöver er nya adress
+
+Bland listorna för flytten kan ni nu hålla reda på vilka ni ska meddela er nya adress, och vilka som redan vet.
+
+Öppna Listor på Flytten och välj Meddela. Där står vilka som får veta genom Skatteverket, så att ni slipper höra av er till dem. Förslagen läggs till med ett tryck, och har ni var sin arbetsgivare frågar appen vems det gäller. Det finns också ett meddelande med adressen och dagen, på svenska eller engelska, att kopiera till vänner och familj.
+
+Spec: 7.19, 8.
+
 ## 2027-01-01 — Added — Gemensamma listor för flytten
 
 Ni kan skriva upp vad ni ska köpa och vad ni ska bli av med, i samma lista i båda telefonerna.

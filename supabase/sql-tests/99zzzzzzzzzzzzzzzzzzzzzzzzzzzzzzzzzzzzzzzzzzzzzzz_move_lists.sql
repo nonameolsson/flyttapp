@@ -48,6 +48,25 @@ select test.assert(
 	(select count(*) = 2 from public.move_item), 'a thing sent twice is one thing'
 );
 
+-- Who needs the new address is a list too (issue #395).
+insert into public.move_item (id, plan_id, list, name, assignee_id) values
+	('00000000-0000-0000-0000-00000394b003', :'plan', 'tell', 'Arbetsgivare',
+		'00000000-0000-0000-0000-0000000039a2');
+select test.assert(
+	(select count(*) = 1 from public.move_item
+		where list = 'tell' and assignee_id = '00000000-0000-0000-0000-0000000039a2'),
+	'whose employer it is'
+);
+select test.assert_raises(
+	'update public.move_item set name = ''Kundnummer 19900101-1234'' where list = ''tell''',
+	'move_item_name_check', 'no personal identity number among those to tell'
+);
+delete from public.move_item where list = 'tell';
+select test.assert_raises(
+	format('insert into public.move_item (id, plan_id, list, name) values (gen_random_uuid(), %L, ''other'', ''Något'')', :'plan'),
+	'move_item_list_check', 'no other list'
+);
+
 -- What is not saved.
 select test.assert_raises(
 	format('insert into public.move_item (id, plan_id, list, name) values (gen_random_uuid(), %L, ''buy'', %L)', :'plan', '19900101-1234'),

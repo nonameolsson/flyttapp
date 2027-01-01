@@ -1811,7 +1811,7 @@ export type Database = {
 					id: string;
 					plan_id: string;
 					household_id: string;
-					list: 'buy' | 'part';
+					list: 'buy' | 'part' | 'tell';
 					name: string;
 					quantity: number | null;
 					/** Kronor: at most this to buy, or what is asked for it. */
@@ -1831,7 +1831,7 @@ export type Database = {
 				Insert: {
 					id: string;
 					plan_id: string;
-					list: 'buy' | 'part';
+					list: 'buy' | 'part' | 'tell';
 					name: string;
 				} & MoveItemFields;
 				Update: { name?: string; done_at?: string | null } & MoveItemFields;

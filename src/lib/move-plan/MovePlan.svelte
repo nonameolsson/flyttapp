@@ -93,6 +93,7 @@
 	/** Offered for a signed home, and kept for one already inspected. */
 	const inspectable = $derived(data.signed || data.inspected);
 	const boxesUrl = $derived(resolve('/(app)/listings/[id]/move/boxes', { id: data.listing.id }));
+	const listsUrl = $derived(resolve('/(app)/listings/[id]/move/lists', { id: data.listing.id }));
 	const boxesLink = $derived(
 		data.boxCount === 0
 			? m.boxes_link()
@@ -572,6 +573,10 @@
 								{m.move_hint_registration_link()} ↗
 							</a>
 						</p>
+						<p>
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `listsUrl` -->
+							<a class="tap" href="{listsUrl}?list=tell">{m.move_hint_registration_list()} →</a>
+						</p>
 					{:else if task.kind === 'cleaning' && task.due_on && task.due_on < moveIn}
 						<p class="hint">{m.move_hint_cleaning()}</p>
 					{:else if hints[task.kind]}
@@ -714,12 +719,7 @@
 		<!-- Always near the top: a box is looked up long after its task is done. -->
 		<p class="boxes">
 			<a class="button secondary" href={boxesUrl}>{boxesLink}</a>
-			<a
-				class="button secondary"
-				href={resolve('/(app)/listings/[id]/move/lists', { id: data.listing.id })}
-			>
-				{m.lists_title()}
-			</a>
+			<a class="button secondary" href={listsUrl}>{m.lists_title()}</a>
 		</p>
 	{/if}
 

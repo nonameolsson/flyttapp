@@ -20,6 +20,7 @@
 		nameProblem,
 		pastedNames,
 		soldFor,
+		withoutOwn,
 		type GroupKey,
 		type ItemDetails,
 		type ItemGroup,
@@ -32,14 +33,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { Removal } from '#lib/viewing/removal.svelte.ts';
 	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
+	import AddressMessage from './AddressMessage.svelte';
 	import ItemRow from './ItemRow.svelte';
 	import { ListSync } from './list-sync.svelte.ts';
-	import { kronor, needed, suggestions } from './words.ts';
+	import WhoKnows from './WhoKnows.svelte';
+	import { kronor, needed, suggestions, tellSuggestions } from './words.ts';
 	import type { PageProps } from './$types';
 
 	/**
-	 * What to buy, and what to sell, give away or throw out, for a move (issue
-	 * #394, spec 7.19). Both members see the same lists, and everything works
+	 * What to buy, what to sell, give away or throw out, and who needs the new
+	 * address, for a move (issues #394, #395, spec 7.19). Both members see the same lists, and everything works
 	 * without reception while the page is open.
 	 */
 	let { data }: PageProps = $props();
@@ -98,9 +101,27 @@
 	const empty = $derived(!items.some((item) => item.list === list));
 	const timed = $derived(left.some(({ key }) => key !== 'open'));
 	const sum = $derived(
-		list === 'buy' ? leftToBuy(items) : soldFor(items.filter(({ id }) => id !== soldId))
+		list === 'buy'
+			? leftToBuy(items)
+			: list === 'part'
+				? soldFor(items.filter(({ id }) => id !== soldId))
+				: null
 	);
-	const unused = $derived(
+	/** Every member, or nobody in particular for one who lives alone. */
+	const ids = $derived(members.length > 1 ? members.map(({ id }) => id) : []);
+	const unusedTell = $derived(
+		tellSuggestions
+			.map(({ name, own }) => ({ name: name(), for: own ? ids : [] }))
+			.map(({ name, for: whose }) => ({ name, lack: withoutOwn(items, name, whose), whose }))
+			.filter(({ name, lack, whose }) =>
+				whose.length > 0
+					? lack.length > 0
+					: !items.some(
+							(item) => item.list === 'tell' && item.name.toLowerCase() === name.toLowerCase()
+						)
+			)
+	);
+	const unusedBuy = $derived(
 		suggestions
 			.map((name) => name())
 			.filter(
@@ -111,7 +132,16 @@
 			)
 	);
 
-	const listLabel = { buy: m.lists_buy, part: m.lists_part };
+	const unused = $derived(
+		list === 'buy' ? unusedBuy : list === 'tell' ? unusedTell.map(({ name }) => name) : []
+	);
+	/** The suggestion that waits for whose it is: two members have two employers. */
+	let asking = $state<string | null>(null);
+	const lacking = $derived(unusedTell.find(({ name }) => name === asking)?.lack ?? []);
+
+	const listLabel = { buy: m.lists_buy, part: m.lists_part, tell: m.lists_tell };
+	const addLabel = { buy: m.lists_add_buy, part: m.lists_add_part, tell: m.lists_add_tell };
+	const emptyText = { buy: m.lists_empty_buy, part: m.lists_empty_part, tell: m.lists_empty_tell };
 
 	function groupLabel({ key }: ItemGroup): string | null {
 		if (key === 'done' || key === 'open') return timed ? m.lists_group_open() : null;
@@ -131,21 +161,21 @@
 	function show(next: ListName) {
 		if (next === list) return;
 		list = next;
-		openId = soldId = null;
+		openId = soldId = asking = null;
 		doneOpen = false;
 		addError = null;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `here`
 		void replaceState(next === 'buy' ? here : `${here}?list=${next}`, page.state);
 	}
 
-	function add(name: string, later = 0): string | null {
+	function add(name: string, later = 0, details: ItemDetails = {}): string | null {
 		// What can still be brought back takes a place too.
 		if (items.length >= MAX_ITEMS - 1) removal.settle();
 		if (items.length >= MAX_ITEMS) {
 			addError = m.lists_full({ max: MAX_ITEMS });
 			return null;
 		}
-		const id = sync.add(list, name, later);
+		const id = sync.add(list, name, later, details);
 		addError = null;
 		announced = m.lists_added({ name: name.trim() });
 		return id;
@@ -158,7 +188,8 @@
 		const problem = nameProblem(name);
 		if (!problem) return null;
 		if (problem === 'personnummer') return m.move_error_personnummer();
-		return name.trim() ? m.lists_name_long({ max: MAX_NAME }) : m.lists_name_missing();
+		if (name.trim()) return m.lists_name_long({ max: MAX_NAME });
+		return list === 'tell' ? m.lists_name_missing_tell() : m.lists_name_missing();
 	}
 
 	/** Says what was added where the member looks, with a way back. */
@@ -174,6 +205,30 @@
 		for (const id of what?.ids ?? []) sync.remove(id);
 		announced = '';
 		void refocus(() => document.getElementById('add-item'));
+	}
+
+	/** Adds a suggestion, one for each of `whose`, and goes on to the next suggestion. */
+	function suggest(name: string, whose: string[] = []) {
+		const next = unused[unused.indexOf(name) + 1] ?? unused[unused.indexOf(name) - 1];
+		const ids = (whose.length > 0 ? whose : [null]).flatMap(
+			(assignee_id, at) => add(name, at, assignee_id ? { assignee_id } : {}) ?? []
+		);
+		if (ids.length === 0) return;
+		asking = null;
+		sayAdded(ids, ids.length > 1 ? m.lists_added_each({ name }) : m.lists_added({ name }));
+		void refocus(
+			() =>
+				document.querySelector<HTMLElement>(`[data-suggestion="${CSS.escape(name)}"]`) ??
+				document.querySelector<HTMLElement>(`[data-suggestion="${CSS.escape(next ?? '')}"]`) ??
+				document.getElementById('add-item')
+		);
+	}
+
+	function pick(name: string) {
+		const lack = list === 'tell' && unusedTell.find((suggestion) => suggestion.name === name)?.lack;
+		if (!lack || lack.length === 0) return suggest(name);
+		asking = asking === name ? null : name;
+		if (asking) void afterUpdate().then(() => document.getElementById('whose-0')?.focus());
 	}
 
 	/** A pasted list gives one thing per line; what cannot be added stays in the field. */
@@ -345,8 +400,12 @@
 	</p>
 {/if}
 
+{#if list === 'tell'}
+	<WhoKnows task={data.registration} plan={inTab ? null : listingId} />
+{/if}
+
 <form class="add" onsubmit={submitAdd} novalidate>
-	<label for="add-item">{list === 'buy' ? m.lists_add_buy() : m.lists_add_part()}</label>
+	<label for="add-item">{addLabel[list]()}</label>
 	<div class="add-row">
 		<input
 			id="add-item"
@@ -364,7 +423,7 @@
 </form>
 
 {#if empty}
-	<p class="muted">{list === 'buy' ? m.lists_empty_buy() : m.lists_empty_part()}</p>
+	<p class="muted">{emptyText[list]()}</p>
 {/if}
 
 {#if sum && sumText(sum)}<p class="sum">{sumText(sum)}</p>{/if}
@@ -409,34 +468,60 @@
 	</details>
 {/if}
 
-{#if list === 'buy' && unused.length > 0}
-	<details class="suggestions" open={untrack(() => empty)}>
-		<summary>{m.lists_suggestions()}</summary>
-		<div class="chips">
-			{#each unused as name (name)}
-				<button
-					type="button"
-					class="chip"
-					aria-label={m.lists_suggestion_add({ name })}
-					onclick={() => {
-						const next = unused[unused.indexOf(name) + 1] ?? unused[unused.indexOf(name) - 1];
-						const id = add(name);
-						if (id) {
-							sayAdded([id], m.lists_added({ name }));
-							void refocus(
-								() =>
-									document.querySelector<HTMLElement>(`[data-suggestion="${CSS.escape(next)}"]`) ??
-									document.getElementById('add-item')
-							);
-						}
-					}}
-					data-suggestion={name}
-				>
-					+ {name}
-				</button>
-			{/each}
-		</div>
-	</details>
+{#if unused.length > 0}
+	{#key list}
+		<details class="suggestions" open={untrack(() => empty)}>
+			<summary>{m.lists_suggestions()}</summary>
+			<div class="chips">
+				{#each unused as name (name)}
+					<button
+						type="button"
+						class="chip"
+						aria-label={m.lists_suggestion_add({ name })}
+						aria-expanded={asking === name ? 'true' : undefined}
+						onclick={() => pick(name)}
+						data-suggestion={name}
+					>
+						+ {name}
+					</button>
+				{/each}
+			</div>
+			{#if asking && lacking.length > 0}
+				{@const name = asking}
+				<div class="whose" role="group" aria-labelledby="whose-label">
+					<p id="whose-label">{m.lists_whose({ name })}</p>
+					<div class="chips">
+						{#each members.filter(({ id }) => lacking.includes(id)) as member, at (member.id)}
+							<button
+								type="button"
+								class="chip"
+								id="whose-{at}"
+								onclick={() => suggest(name, [member.id])}
+							>
+								{member.id === data.userId ? m.lists_whose_mine() : member.name}
+							</button>
+						{/each}
+						{#if lacking.length > 1}
+							<button type="button" class="chip" onclick={() => suggest(name, lacking)}>
+								{m.lists_whose_each()}
+							</button>
+						{/if}
+					</div>
+				</div>
+			{/if}
+		</details>
+	{/key}
+{/if}
+
+{#if data.moveIn}
+	<!-- Only hidden on the other lists, so that what is changed in it stays. -->
+	<div hidden={list !== 'tell'}>
+		<AddressMessage
+			address={data.listing.address}
+			moveIn={data.moveIn}
+			several={data.members.length > 1}
+		/>
+	</div>
 {/if}
 
 {#if removal.what}
@@ -527,6 +612,11 @@
 		cursor: pointer;
 		color: var(--color-accent);
 		font-weight: 600;
+	}
+
+	.whose p {
+		margin: 0.9rem 0 0.25rem;
+		font-weight: 700;
 	}
 
 	.chips {

@@ -14,6 +14,7 @@ import {
 	pastedNames,
 	parseKeptLists,
 	shownItems,
+	withoutOwn,
 	soldFor,
 	webAddress,
 	withoutSent,
@@ -194,9 +195,45 @@ describe('what the lists say', () => {
 		];
 		expect(leftToBuy(items)).toEqual({ total: 200, missing: 1 });
 		expect(soldFor(items)).toEqual({ total: 350, missing: 1 });
-		expect(listCounts(items)).toEqual({ buy: 2, part: 1, total: 7 });
+		expect(listCounts(items)).toEqual({ buy: 2, part: 1, tell: 0, total: 7 });
 		expect(leftToBuy([])).toBeNull();
 		expect(soldFor([])).toBeNull();
+	});
+});
+
+describe('who to tell', () => {
+	const ada = '00000000-0000-4000-8000-0000000000a1';
+	const bea = '00000000-0000-4000-8000-0000000000a2';
+	const told = (name: string, assignee_id: string | null, list: 'tell' | 'buy' = 'tell') => ({
+		list,
+		name,
+		assignee_id
+	});
+
+	it('finds the members who lack their own', () => {
+		expect(withoutOwn([], 'Arbetsgivare', [ada, bea])).toEqual([ada, bea]);
+		expect(withoutOwn([told('arbetsgivare ', ada)], 'Arbetsgivare', [ada, bea])).toEqual([bea]);
+		expect(
+			withoutOwn([told('Arbetsgivare', ada), told('Arbetsgivare', bea)], 'Arbetsgivare', [ada, bea])
+		).toEqual([]);
+	});
+
+	it('takes one that is nobody’s in particular as both’s', () => {
+		expect(withoutOwn([told('Arbetsgivare', null)], 'Arbetsgivare', [ada, bea])).toEqual([]);
+	});
+
+	it('looks at no other list', () => {
+		expect(withoutOwn([told('Arbetsgivare', null, 'buy')], 'Arbetsgivare', [ada])).toEqual([ada]);
+	});
+
+	it('counts who is not told', () => {
+		const at = '2027-01-01T10:00:00Z';
+		expect(
+			listCounts([
+				{ list: 'tell', done_at: null },
+				{ list: 'tell', done_at: at }
+			])
+		).toEqual({ buy: 0, part: 0, tell: 1, total: 2 });
 	});
 });
 

@@ -182,22 +182,23 @@
 		};
 	});
 
-	/** What to buy and what to get rid of; straight to the list that has something left. */
+	/** What to buy, get rid of and who to tell; straight to the list that has something left. */
 	let lists = $derived.by((): AnswerRow | null => {
 		if (!data.plan) return null;
 		const url = resolve('/(app)/listings/[id]/move/lists', { id });
 		const row = { href: url, label: m.lists_title(), icon: 'bag' as const };
 		if (unsentLists) return { ...row, answer: m.move_tab_unsent(), late: true };
 		if (!data.lists) return { ...row, answer: '' };
-		const { buy, part, total } = data.lists;
+		const { buy, part, tell, total } = data.lists;
 		if (total === 0) return { ...row, answer: m.move_tab_lists_none() };
-		if (buy + part === 0) return { ...row, answer: m.move_tab_lists_done() };
+		if (buy + part + tell === 0) return { ...row, answer: m.move_tab_lists_done() };
 		return {
 			...row,
-			href: buy === 0 ? `${url}?list=part` : url,
+			href: buy > 0 ? url : `${url}?list=${part > 0 ? 'part' : 'tell'}`,
 			answer: [
 				buy > 0 && m.move_tab_lists_buy({ count: buy }),
-				part > 0 && m.move_tab_lists_part({ count: part })
+				part > 0 && m.move_tab_lists_part({ count: part }),
+				tell > 0 && m.move_tab_lists_tell({ count: tell })
 			]
 				.filter(Boolean)
 				.join(' · ')
