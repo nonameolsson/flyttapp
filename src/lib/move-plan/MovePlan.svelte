@@ -1,16 +1,28 @@
 <script lang="ts">
 	import { tick as afterUpdate } from 'svelte';
 	import { onMount } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { hasPersonnummer } from '#lib/finance/finance.ts';
 	import { hasKeptInspection } from '#lib/inspection.ts';
 	import { hasKeptBoxes } from '#lib/moving-boxes.ts';
+	import {
+		asksWhoToCall,
+		contactsOf,
+		isFollowUp,
+		isResting,
+		toCall,
+		type CallResult,
+		type Contact,
+		type ContactErrors
+	} from '#lib/move-calls.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import {
 		doubleRent,
+		firstFollowUp,
 		genitive,
 		groupOf,
 		groupTasks,
@@ -20,6 +32,7 @@
 		noticeDateProblem,
 		planState,
 		taskTitle,
+		type MoveGroup,
 		type TaskGroup,
 		type TaskErrors
 	} from '#lib/move-plan.ts';
@@ -32,11 +45,14 @@
 	} from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { daysBetween, formatQueueDate } from '#lib/queues.ts';
+	import { daysBetween, formatQueueDate, todayIn } from '#lib/queues.ts';
 	import TickSlip from '#lib/move-plan/TickSlip.svelte';
 	import type { MoveTaskRow } from '#lib/supabase/database.types.ts';
 	import type { Furnishing } from '#lib/plan-print.ts';
+	import { calledText } from './called.ts';
+	import ContactForm from './ContactForm.svelte';
 	import PrintFurnishing from './PrintFurnishing.svelte';
+	import TaskContact from './TaskContact.svelte';
 	import TaskForm from './TaskForm.svelte';
 
 	/**
@@ -55,7 +71,12 @@
 		| 'notice_months'
 		| 'note'
 		| 'done_at'
-	>;
+		| 'contact_id'
+		| 'call_result'
+		| 'called_at'
+		| 'called_by'
+		| 'follow_up_on'
+	> & { contact: Contact | null };
 
 	let {
 		data,
@@ -69,6 +90,7 @@
 			members: { id: string; display_name: string | null; email: string }[];
 			userId: string;
 			today: string;
+			timeZone: string;
 			signed: boolean;
 			inspected: boolean;
 			boxCount: number;
@@ -137,8 +159,15 @@
 	const tasks = $derived(
 		data.plan.tasks.map((task) => changes.over(task.id, task)).filter((task) => task !== null)
 	);
+	/**
+	 * The calls that were just changed, as they were: a task keeps its place until
+	 * the list is made anew, and does not go from under the finger.
+	 */
+	const held = new SvelteMap<string, Call>();
+	const placed = $derived(tasks.map((task) => ({ ...task, ...held.get(task.id) })));
+	const now = (task: Task) => tasks.find(({ id }) => id === task.id) ?? task;
 	const moveIn = $derived(data.plan.move_in_on);
-	const progress = $derived(planState(tasks, moveIn, data.today, me));
+	const progress = $derived(planState(placed, moveIn, data.today, me));
 	/** What Flytten shows of it: the next few, as they come. */
 	const upNext = $derived(
 		progress.order.slice(0, SHOWN).flatMap((id) => tasks.find((task) => task.id === id) ?? [])
@@ -162,16 +191,29 @@
 	const titleOf = (task: Task) => taskTitle(task, language, reader);
 
 	/** Leaves out what only the other member does; offered once there is such a task. */
-	let onlyMine = $state(false);
+	let view = $state<'all' | 'mine' | 'call'>('all');
 	const notMine = (task: Task) => task.assignee_id !== null && task.assignee_id !== me;
 	const split = $derived(tasks.some(notMine));
-	const groups = $derived(
-		groupTasks(
-			tasks.filter((task) => !(split && onlyMine && notMine(task))),
-			moveIn,
-			data.today
-		)
+	/** Who is left to call; offered once there is someone. */
+	const calls = $derived(toCall(placed, data.today));
+	const shownView = $derived(
+		(view === 'mine' && !split) || (view === 'call' && calls.length === 0) ? 'all' : view
 	);
+	const views = $derived([
+		{ key: 'all' as const, label: m.move_view_all() },
+		...(split ? [{ key: 'mine' as const, label: m.move_view_mine() }] : []),
+		...(calls.length > 0 ? [{ key: 'call' as const, label: m.move_view_call() }] : [])
+	]);
+	const groups = $derived<(Omit<TaskGroup<Task>, 'group'> & { group: MoveGroup | 'call' })[]>(
+		shownView === 'call'
+			? [{ key: 'call', group: 'call', month: null, tasks: calls, moveInAt: null }]
+			: groupTasks(
+					placed.filter((task) => !(shownView === 'mine' && notMine(task))),
+					moveIn,
+					data.today
+				)
+	);
+	const contacts = $derived(contactsOf(tasks));
 
 	/** The days both homes are paid for, one line per old home. */
 	const rents = $derived(
@@ -195,6 +237,13 @@
 
 	/** When a task is to be done, said as near as it is. */
 	function dueText(task: Task): string {
+		const again = task.follow_up_on;
+		if (again && !task.done_at && isResting(task, data.today))
+			return m.move_due_waiting({ date: nearDate(again, data.today, language) });
+		if (again && !task.done_at && isFollowUp(task, data.today))
+			return again === data.today
+				? m.move_due_follow_up()
+				: m.move_due_follow_up_since({ date: nearDate(again, data.today, language) });
 		if (!task.due_on) return m.move_due_none();
 		const day = nearDate(task.due_on, data.today, language);
 		if (task.done_at) return m.move_due({ date: day });
@@ -203,6 +252,14 @@
 		if (task.due_on === data.today) return m.move_tab_due_today();
 		if (daysBetween(data.today, task.due_on) === 1) return m.move_tab_due_tomorrow();
 		return m.move_due({ date: day });
+	}
+	/** The task's own day, beside the one to get in touch again. */
+	function deadline(task: Task): { text: string; late: boolean } | null {
+		if (!task.due_on || task.done_at || task.call_result !== 'waiting' || isAsap(task, moveIn))
+			return null;
+		const day = { date: nearDate(task.due_on, data.today, language) };
+		const late = task.due_on < data.today;
+		return { text: late ? m.move_tab_due_late(day) : m.move_due(day), late };
 	}
 	/** "1 december", for a date whose year is plain from the one beside it. */
 	const shortDate = (day: string) =>
@@ -213,7 +270,9 @@
 		}).format(new Date(`${day}T12:00:00Z`));
 
 	/** "Februari 2027" for later tasks, which come month by month. */
-	function groupLabel({ group, month }: TaskGroup<Task>): string {
+	function groupLabel({ group, month }: (typeof groups)[number]): string {
+		if (group === 'call') return m.move_view_call();
+		if (group === 'waiting') return m.move_group_waiting();
 		if (group === 'late') return m.move_group_late();
 		if (group === 'week') return m.move_group_week();
 		if (group === 'undated') return m.move_group_undated();
@@ -274,22 +333,128 @@
 	/** What was just done, for a screen reader: a ticked task moves to another group. */
 	let announced = $state('');
 
-	/** What was just done, in a slip at the bottom of the screen; a tick with its undo. */
-	let notice = $state<{ text: string; undo: Task | null } | null>(null);
+	/** What was just done, in a slip at the bottom of the screen, with its undo. */
+	let notice = $state<{ text: string; undo: Task | null; call?: Record<string, string> } | null>(
+		null
+	);
 
-	function tick(task: Task): SubmitFunction {
+	type Call = Pick<Task, 'call_result' | 'called_at' | 'called_by' | 'follow_up_on'>;
+	const callOf = ({ call_result, called_at, called_by, follow_up_on }: Task): Call => ({
+		call_result,
+		called_at,
+		called_by,
+		follow_up_on
+	});
+	/** The slip's undo of a call: the task with the call before it. */
+	const undoOf = (task: Task, text: string) => ({
+		text,
+		undo: task,
+		call: Object.fromEntries(Object.entries(callOf(task)).map(([name, v]) => [name, v ?? '']))
+	});
+
+	const noteField = (id: string) =>
+		document.querySelector<HTMLTextAreaElement>(`form[data-keep="note-${id}"] textarea`);
+	/** What was written during the call goes with what came of it, unless it has an error to fix. */
+	function takeNote(id: string, formData: FormData): boolean {
+		const text = noteField(id)?.value.trim();
+		if (!text || hasPersonnummer(text)) return false;
+		formData.set('call_note', text);
+		return true;
+	}
+	function dropNote(id: string) {
+		delete typed[`note-${id}`];
+		const field = noteField(id);
+		if (!field) return;
+		field.value = '';
+		const fold = field.closest('details');
+		if (fold) fold.open = false;
+	}
+
+	/** What came of a call: done ticks the task, the rest shows on it. */
+	function call(
+		task: Task
+	): (result: CallResult | null, day: string | null, sameCall?: boolean) => SubmitFunction {
+		return (result, day, sameCall = false) => {
+			if (result === 'done') return tick(task, true);
+			return (input) => {
+				if (!sameCall && sameTap()) return input.cancel();
+				const noted = result !== null && !sameCall && takeNote(task.id, input.formData);
+				const said =
+					result === 'waiting'
+						? m.move_call_said_waiting({ date: nearDate(day ?? '', data.today, language) })
+						: result
+							? m.move_call_said_no_answer()
+							: m.move_call_said_none();
+				const wasHeld = held.has(task.id);
+				const answer = changes.submit({
+					key: task.id,
+					change: () => (t) =>
+						t && {
+							...t,
+							call_result: result,
+							follow_up_on: result === 'waiting' ? day : null,
+							...(result && !sameCall ? { called_at: new Date().toISOString(), called_by: me } : {})
+						},
+					onstart: () => {
+						savedId = null;
+						// The task stays under the finger until the list is made anew.
+						if (!wasHeld) held.set(task.id, callOf(task));
+						// Among the next few it stays open, whichever comes first.
+						if (!all || shownView === 'call') opened.add(task.id);
+						// The slip is read out itself.
+						announced = sameCall ? said : '';
+						if (!sameCall) notice = undoOf(task, said);
+					},
+					onsaved: () => noted && dropNote(task.id),
+					onfailed: () => {
+						announced = '';
+						if (!wasHeld) held.delete(task.id);
+						if (notice?.undo?.id === task.id) notice = null;
+					}
+				})(input);
+				return answer;
+			};
+		};
+	}
+
+	/** "Sam ringde i går, inget svar". */
+	const called = (task: Task): string =>
+		calledText({
+			day: task.called_at && todayIn(data.timeZone, new Date(task.called_at)),
+			today: data.today,
+			caller:
+				task.called_by === me ? null : ((task.called_by && reader.names[task.called_by]) ?? ''),
+			noAnswer: task.call_result === 'no_answer' && !task.done_at,
+			written: task.contact !== null && !task.contact.phone
+		});
+
+	/** `byCall`: it was settled in a call, which is logged as well. */
+	function tick(task: Task, byCall = false): SubmitFunction {
 		const done = !task.done_at;
 		const title = titleOf(task);
 		return (input) => {
 			// The next task slides up under the finger.
 			if (sameTap()) return input.cancel();
+			const noted = byCall && takeNote(task.id, input.formData);
+			// The row is made again in its new place.
+			keepTyped();
+			const now = new Date().toISOString();
 			const answer = changes.submit({
 				key: task.id,
-				change: () => (t) => t && { ...t, done_at: done ? new Date().toISOString() : null },
+				change: () => (t) =>
+					t && {
+						...t,
+						...(byCall
+							? { call_result: null, follow_up_on: null, called_at: now, called_by: me }
+							: {}),
+						done_at: done ? now : null
+					},
+				onsaved: () => noted && dropNote(task.id),
 				onstart: () => {
 					// The slip is read out itself.
 					announced = done ? '' : m.move_unticked({ task: title });
-					notice = done ? { text: m.move_ticked({ task: title }), undo: task } : null;
+					const text = m.move_ticked({ task: title });
+					notice = !done ? null : byCall ? undoOf(task, text) : { text, undo: task };
 					savedId = null;
 				},
 				onfailed: () => {
@@ -305,10 +470,23 @@
 		};
 	}
 
-	/** Takes back the tick in the slip; the task is where it was, with the focus on it. */
-	const undoTick: SubmitFunction = (input) => {
+	/** Takes back what the slip says; the task is where it was, with the focus on it. */
+	const undo: SubmitFunction = (input) => {
 		if (!notice?.undo) return input.cancel();
 		const task = notice.undo;
+		if (notice.call) {
+			const answer = changes.submit({
+				key: task.id,
+				change: () => (t) => t && { ...t, ...callOf(task), done_at: null },
+				onstart: () => {
+					announced = m.move_call_undone();
+					notice = null;
+				},
+				onfailed: () => (announced = '')
+			})(input);
+			void refocus(() => document.getElementById(`contact-${task.id}`));
+			return answer;
+		}
 		return tick({ ...task, done_at: 'done' })(input);
 	};
 
@@ -370,6 +548,38 @@
 		}
 	});
 
+	/** The tasks without a contact where one is being written. */
+	const contactsOpen = new SvelteSet<string>();
+	const saveContact = (id: string) =>
+		kept({
+			reset: false,
+			after: (type) => {
+				if (type !== 'success') {
+					announced = '';
+					void afterUpdate().then(() =>
+						document
+							.querySelector<HTMLElement>(`form[data-keep="contact-${id}"] [aria-invalid="true"]`)
+							?.focus()
+					);
+					return;
+				}
+				delete typed[`contact-${id}`];
+				contactsOpen.delete(id);
+				if (editing === id) editing = null;
+				announced = m.move_saved();
+				void refocus(() => document.getElementById(`contact-${id}`));
+			}
+		});
+	const saveNote = (id: string) =>
+		kept({
+			after: (type) => {
+				if (type !== 'success') return;
+				delete typed[`note-${id}`];
+				announced = m.move_saved();
+				void refocus(() => document.getElementById(`call-note-${id}`));
+			}
+		});
+
 	let adding = $state(false);
 	let changingDate = $state(false);
 	const saveDate = kept({
@@ -404,12 +614,13 @@
 	});
 
 	/**
-	 * What is typed in the plan's forms and not saved, by "new" or a task's id:
+	 * What is typed in the plan's forms and not saved, by "new", a task's id, or
+	 * its contact's ("contact-…") or call's ("note-…"):
 	 * they are made again when the plan folds or unfolds.
 	 */
 	const typed = $state<Record<string, Record<string, string>>>({});
 	function keepTyped() {
-		for (const form of document.querySelectorAll<HTMLFormElement>('form.task-form')) {
+		for (const form of document.querySelectorAll<HTMLFormElement>('form[data-keep]')) {
 			const changed = [...form.elements].some((field) =>
 				field instanceof HTMLSelectElement
 					? [...field.options].some((option) => option.selected !== option.defaultSelected)
@@ -422,23 +633,32 @@
 					return typeof field[1] === 'string';
 				})
 			);
-			typed[fields.id ?? 'new'] = fields;
+			const key = form.dataset.keep ?? '';
+			typed[key] = fields;
+			// What is half written stays open.
+			opened.add(key.replace(/^(contact|note)-/, ''));
+			if (key.startsWith('contact-')) contactsOpen.add(key.slice('contact-'.length));
 		}
 	}
 
-	async function unfold() {
+	function show(to: typeof view) {
 		keepTyped();
+		held.clear();
+		view = to;
+	}
+	async function unfold(to: typeof view = 'all') {
+		show(to);
 		open = true;
 		await afterUpdate();
 		document.getElementById('move-title')?.focus({ preventScroll: true });
 	}
 	async function foldUp() {
 		keepTyped();
+		held.clear();
 		open = changingDate = false;
 		// What is half written stays open.
 		adding &&= 'new' in typed;
-		if (editing && editing in typed) opened.add(editing);
-		else editing = null;
+		if (editing && !(editing in typed) && !(`contact-${editing}` in typed)) editing = null;
 		await afterUpdate();
 		const title = document.getElementById('move-title');
 		title?.scrollIntoView({ block: 'center' });
@@ -480,7 +700,7 @@
 					onclick={(event) => {
 						// Folded, it may not be among the next few.
 						event.preventDefault();
-						onlyMine = false;
+						show('all');
 						void seek(`#task-${added.id}`);
 					}}
 				>
@@ -502,8 +722,26 @@
 	<li class="move-in-day">{m.move_in_on_day({ date: date(moveIn) })}</li>
 {/snippet}
 
+{#snippet contactForm(task: Task)}
+	{@const back = form?.contactOf === task.id}
+	<ContactForm
+		id={task.id}
+		contact={task.contact}
+		contacts={contacts.filter(({ id }) => id !== task.contact_id)}
+		usedFor={tasks
+			.filter((t) => t.id !== task.id && t.contact_id && t.contact_id === task.contact_id)
+			.map(titleOf)}
+		typed={back ? (form?.contactValues as Record<string, string>) : typed[`contact-${task.id}`]}
+		errors={back ? (form?.contactErrors as ContactErrors) : null}
+		save={saveContact(task.id)}
+	/>
+{/snippet}
+
 {#snippet row(task: Task, full: boolean, opens = false)}
 	{@const title = titleOf(task)}
+	{@const ownDay = deadline(task)}
+	{@const calledLast = called(task)}
+	{@const contactBack = form?.contactOf === task.id}
 	<li
 		class="task"
 		class:done={task.done_at}
@@ -551,8 +789,19 @@
 				<span class="due">
 					{dueText(task)}
 				</span>
+				{#if ownDay}<span class:own-late={ownDay.late}>· {ownDay.text}</span>{/if}
 				{#if members.length > 1}<span>· {who(task)}</span>{/if}
 			</p>
+			{#if !full && task.contact}
+				{#if calledLast}<p class="meta">{calledLast}</p>{/if}
+				{#if shownView === 'call' && all && task.contact.phone}
+					<p class="ring">
+						<a class="tap" href="tel:{task.contact.phone}" rel="external">
+							{m.move_call_ring({ name: task.contact.name })}
+						</a>
+					</p>
+				{/if}
+			{/if}
 			<!-- Only hidden when folded, so that what is typed in it stays. -->
 			<div hidden={!full}>
 				{#if savedId === task.id}<p class="success">{m.move_saved()}</p>{/if}
@@ -583,6 +832,36 @@
 					{:else if hints[task.kind]}
 						<p class="hint">{hints[task.kind]?.()}</p>
 					{/if}
+				{/if}
+				{#if task.contact}
+					<TaskContact
+						{task}
+						contact={task.contact}
+						{title}
+						today={data.today}
+						called={calledLast}
+						followUp={firstFollowUp(task, moveIn, data.today)}
+						typedNote={typed[`note-${task.id}`]?.call_note}
+						noteBack={form?.noteOf === task.id
+							? { error: String(form.noteError), value: String(form.noteValue) }
+							: null}
+						onresult={call(task)}
+						saveNote={saveNote(task.id)}
+					/>
+				{:else if !task.done_at && asksWhoToCall(task.kind, moveIn, data.today)}
+					<details
+						class="edit"
+						open={contactsOpen.has(task.id) || contactBack}
+						ontoggle={(event) => {
+							if (event.currentTarget.open) contactsOpen.add(task.id);
+							else contactsOpen.delete(task.id);
+						}}
+					>
+						<summary id="contact-{task.id}" aria-label={m.move_contact_add_label({ task: title })}>
+							{m.move_contact_add()}
+						</summary>
+						{@render contactForm(task)}
+					</details>
 				{/if}
 				{#if task.note}<p class="note">{task.note}</p>{/if}
 				{#if task.kind === 'photos' && inspectable}
@@ -617,7 +896,9 @@
 					{/if}
 					<details
 						class="edit"
-						open={editing === task.id || backId === task.id}
+						open={editing === task.id ||
+							backId === task.id ||
+							(contactBack && task.contact !== null)}
 						ontoggle={(event) => {
 							if (event.currentTarget.open) editing = task.id;
 							else if (editing === task.id) editing = null;
@@ -638,6 +919,10 @@
 									? noticeWarning(due, task.notice_months, moveIn)
 									: null}
 						/>
+						{#if task.contact}
+							<h4>{m.move_contact_title()}</h4>
+							{#key task.contact.id}{@render contactForm(task)}{/key}
+						{/if}
 						<form method="POST" action="?/remove" use:enhance={remove(task.id)} class="remove">
 							<input type="hidden" name="id" value={task.id} />
 							<button
@@ -664,7 +949,7 @@
 		{#if upNext.length > 0}
 			<ul>
 				{#each upNext as task, i (task.id)}{@render row(
-						task,
+						now(task),
 						i === 0 || opened.has(task.id),
 						i > 0
 					)}{/each}
@@ -676,8 +961,13 @@
 		{/if}
 		<div class="ways">
 			{#if progress.total > 0}
-				<button type="button" class="link" aria-expanded="false" onclick={unfold}>
+				<button type="button" class="link" aria-expanded="false" onclick={() => void unfold()}>
 					{m.move_show_all({ count: progress.total })}
+				</button>
+			{/if}
+			{#if calls.length > 0}
+				<button type="button" class="link" onclick={() => void unfold('call')}>
+					{m.move_calls_left({ count: calls.length })}
 				</button>
 			{/if}
 			{@render addTool()}
@@ -765,19 +1055,18 @@
 		<p class="all-done">{data.boxesLeft ? m.move_tab_plan_done() : m.move_all_done()}</p>
 	{/if}
 
-	{#if split}
+	{#if views.length > 1}
 		<div
 			class="feed-views views"
 			role="group"
 			aria-label={m.move_view_label()}
 			{@attach travellingMark}
 		>
-			<button type="button" aria-pressed={!onlyMine} onclick={() => (onlyMine = false)}>
-				{m.move_view_all()}
-			</button>
-			<button type="button" aria-pressed={onlyMine} onclick={() => (onlyMine = true)}>
-				{m.move_view_mine()}
-			</button>
+			{#each views as { key, label } (key)}
+				<button type="button" aria-pressed={shownView === key} onclick={() => show(key)}>
+					{label}
+				</button>
+			{/each}
 		</div>
 	{/if}
 
@@ -791,7 +1080,9 @@
 			<ul>
 				{#each inGroup as task, i (task.id)}
 					{#if entry.moveInAt === i}{@render moveInDay()}{/if}
-					{@render row(task, true)}
+					<!-- Whom to call next is open; the others say how things stand. -->
+					{@const folds = group === 'call' && i > 0}
+					{@render row(now(task), !folds || opened.has(task.id), folds)}
 				{/each}
 				{#if entry.moveInAt === inGroup.length}{@render moveInDay()}{/if}
 			</ul>
@@ -832,7 +1123,7 @@
 	</div>
 {/if}
 
-<TickSlip bind:notice submit={undoTick} />
+<TickSlip bind:notice submit={undo} />
 
 <style>
 	.summary {
@@ -1201,6 +1492,32 @@
 	.task.late .due {
 		font-weight: 700;
 		color: var(--color-error);
+	}
+
+	.own-late {
+		font-weight: 700;
+		color: var(--color-error);
+	}
+
+	/* Over the tap that opens the row. */
+	.ring {
+		position: relative;
+		z-index: 1;
+		width: fit-content;
+	}
+
+	.task .ring .tap {
+		display: inline-block;
+		padding-block: 0.6rem;
+		margin-block: 0;
+	}
+
+	.edit h4 {
+		margin: 1.25rem 0 0.35rem;
+		font-family: var(--font-body);
+		font-size: 1rem;
+		letter-spacing: 0;
+		text-transform: none;
 	}
 
 	.hint,

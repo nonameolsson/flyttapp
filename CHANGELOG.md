@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Håll reda på vem ni ska ringa om flytten
+
+Ni kan spara telefonnummer på uppgifterna i flyttplanen, och se vem ni väntar på svar från.
+
+Lägg till vem ni ska ringa på en uppgift på Flytten, och tryck efter samtalet på hur det gick. Båda ser vem som ringde. Väntar ni på svar får ni en påminnelse när det är dags att höra av sig igen. Under Att ringa står alla som är kvar. Numren raderas 90 dagar efter flytten.
+
+Spec: 7.19, 7.7, 8, 10.
+
 ## 2027-01-01 — Added — Det här kan appen
 
 En sida under Vi visar vad appen kan, från första sökningen till inflyttningen.

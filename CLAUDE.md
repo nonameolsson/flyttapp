@@ -442,6 +442,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   says is due, after the queue reminders, logged in `move_reminder`.
   A task's `home_of` says whose old home it is about, `assignee_id` who does it;
   titles (`taskTitle()`) need the reader and the members' names.
+  Who to call (issue #396) is `src/lib/move-calls.ts` (pure: `isResting()` is a task that waits for an answer,
+  which whatever asks what is next or late must leave out), `TaskContact.svelte` and `ContactForm.svelte`; `move_contact` is written only through
+  `set_move_contact()`, and a contact that no task is about is deleted by a trigger.
+  In `MovePlan.svelte` a task whose call was just changed keeps its place (`held`); use `placed` for order, `tasks` for what is shown.
   `user_preferences.alerts_paused` (search over) stops alerts, digests and
   vacancy page notices for that member, never reminders, and takes away the tabs for searching;
   asked once per signed home (`search_asked_listing_id`), changed only through `src/lib/server/search-over.ts`.

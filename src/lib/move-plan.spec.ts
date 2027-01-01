@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
 	doubleRent,
+	firstFollowUp,
 	genitive,
 	groupTasks,
 	initialTasks,
 	isAsap,
 	leaseEnd,
+	groupOf,
 	moveReminderNotices,
 	noticeAdvice,
 	noticeDateProblem,
@@ -370,6 +372,31 @@ describe('planState', () => {
 		expect(planState([undated], '2027-02-01', TODAY).next).toEqual({ id: 'undated', due_on: null });
 	});
 
+	it('lets a task rest while it waits for an answer, and brings it back first', () => {
+		const waiting = (id: string, due: string, follow_up_on: string) => ({
+			...task(id, due),
+			call_result: 'waiting' as const,
+			follow_up_on
+		});
+		const late = task('late', '2026-12-20');
+		const resting = waiting('resting', '2026-12-20', '2026-12-28');
+		const state = planState([resting, late], '2027-02-01', TODAY);
+		expect(state).toMatchObject({ late: 1, next: { id: 'late' }, restsUntil: null });
+		expect(state.order).toEqual(['late', 'resting']);
+		expect(groupOf(resting, '2027-02-01', TODAY)).toBe('waiting');
+
+		const again = waiting('again', '2027-01-20', TODAY);
+		expect(planState([late, again], '2027-02-01', TODAY).next?.id).toBe('again');
+		expect(groupOf(again, '2027-02-01', TODAY)).toBe('week');
+
+		expect(planState([resting], '2027-02-01', TODAY)).toMatchObject({
+			next: null,
+			restsUntil: '2026-12-28',
+			done: 0,
+			active: true
+		});
+	});
+
 	it('puts a deposit without a date right after what is late', () => {
 		const deposit = task('deposit', null, { kind: 'contract' });
 		const ahead = task('ahead', '2026-12-23');
@@ -529,6 +556,14 @@ describe('moveReminderNotices', () => {
 		expect(notice.body).toContain('Kontrollera');
 	});
 
+	it('says who to get in touch with again', () => {
+		const task = { ...due('t'), follow_up: true, contact: 'Flytt AB', lead_days: [0] };
+		expect(moveReminderNotices([task], 'sv', A)[0].body).toContain('Flytt AB');
+		expect(moveReminderNotices([{ ...task, contact: null }], 'en', A)[0].body).toBe(
+			'Time to get in touch again.'
+		);
+	});
+
 	it('says whose home a task is about', () => {
 		const task = { ...due('t', 'cleaning'), home_of: B, home_name: 'Sam' };
 		expect(moveReminderNotices([task], 'sv', A)[0].title).toContain('Sams gamla bostad');
@@ -565,5 +600,16 @@ describe('the task about the last boxes', () => {
 		expect(many.url).toBe('/listings/home/move/boxes?unpack');
 		const [one] = moveReminderNotices([{ ...boxes, boxes_left: 1 }], 'en', 'me');
 		expect(one.body).toContain('1 box is left');
+	});
+});
+
+describe('firstFollowUp', () => {
+	const task = { kind: 'movers' as const, due_on: '2027-01-20', due_changed: true };
+	it('is a few days ahead, and before the task is due', () => {
+		expect(firstFollowUp(task, '2027-03-01', '2027-01-04')).toBe('2027-01-07');
+		expect(firstFollowUp(task, '2027-03-01', '2027-01-18')).toBe('2027-01-19');
+		expect(firstFollowUp(task, '2027-03-01', '2027-01-19')).toBe('2027-01-20');
+		expect(firstFollowUp(task, '2027-03-01', '2027-01-25')).toBe('2027-01-28');
+		expect(firstFollowUp({ ...task, due_on: null }, '2027-03-01', '2027-01-04')).toBe('2027-01-07');
 	});
 });

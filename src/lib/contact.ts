@@ -46,13 +46,35 @@ export function parsePhone(raw: string): ParsedPhone {
 	return { ok: true, value: compact };
 }
 
-/** A stored number as it is shown: mobile numbers in groups, others as they are. */
+/** Area codes of three digits; Stockholm has two, and the rest four. */
+const AREA_OF_THREE = /^0(10|11|13|16|18|19|20|21|23|26|31|33|35|36|40|42|44|46|54|60|63|77|90)/;
+
+/** A Swedish landline number with its area code apart: "08-123 456 78", "0414-123 45". */
+function formatLandline(stored: string): string {
+	const code = stored.startsWith('08') ? 2 : AREA_OF_THREE.test(stored) ? 3 : 4;
+	const rest = stored.slice(code);
+	const groups =
+		rest.length === 8
+			? [3, 3, 2]
+			: rest.length === 7
+				? [3, 2, 2]
+				: rest.length === 6
+					? [2, 2, 2]
+					: rest.length === 5
+						? [3, 2]
+						: null;
+	if (!groups) return stored;
+	let at = 0;
+	return `${stored.slice(0, code)}-${groups.map((size) => rest.slice(at, (at += size))).join(' ')}`;
+}
+
+/** A stored number as it is shown, in groups; numbers from abroad as they are. */
 export function formatPhone(stored: string): string {
 	const national = /^(07[0-9])([0-9]{3})([0-9]{2})([0-9]{2})$/.exec(stored);
 	if (national) return `${national[1]}-${national[2]} ${national[3]} ${national[4]}`;
 	const abroad = /^\+46(7[0-9])([0-9]{3})([0-9]{2})([0-9]{2})$/.exec(stored);
 	if (abroad) return `+46 ${abroad.slice(1).join(' ')}`;
-	return stored;
+	return stored.startsWith('0') ? formatLandline(stored) : stored;
 }
 
 export type ParsedContact =

@@ -24,7 +24,14 @@
 	} = $props();
 
 	/** What is next, and whose it is when it is not for both. */
-	function nextText({ title: task, due_on, asap, who }: NonNullable<Plan['next']>): string {
+	function nextText({
+		title: task,
+		due_on,
+		asap,
+		follow_up,
+		who
+	}: NonNullable<Plan['next']>): string {
+		if (follow_up) return m.move_slip_next_follow_up({ task });
 		if (!due_on) {
 			if (!who) return m.move_slip_next_undated({ task });
 			if (who.you) return m.move_slip_next_you_undated({ task });
@@ -66,6 +73,8 @@
 			<p>{m.move_all_done()}</p>
 		{:else if slip.next}
 			<p>{nextText(slip.next)}</p>
+		{:else if slip.restsUntil}
+			<p>{m.move_slip_resting({ date: formatQueueDate(slip.restsUntil, getLocale()) })}</p>
 		{/if}
 		{#if inTab}
 			<a class="button secondary" href={resolve('/(app)/move')}>{m.move_tab_open()}</a>

@@ -1,6 +1,7 @@
 import type { Notice } from '#lib/alerts.ts';
 import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { formText } from '#lib/form.ts';
+import { FOLLOW_UP_DAYS, isFollowUp, isResting, type Called } from '#lib/move-calls.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { addMonths, daysBetween, formatQueueDate, isDay } from '#lib/queues.ts';
 import type {
@@ -67,7 +68,7 @@ const DAYS_FROM_MOVE_IN = {
 export const DEFAULT_NOTICE_MONTHS = 3;
 export const MAX_NOTICE_MONTHS = 12;
 export const MAX_MOVE_TITLE = 120;
-export const MAX_MOVE_NOTE = 500;
+export const MAX_MOVE_NOTE = 2000;
 /** How far from today a move-in date may be. */
 const MOVE_IN_DAYS_BACK = 60;
 const MOVE_IN_DAYS_AHEAD = 730;
@@ -227,6 +228,22 @@ export function initialTasks(
 	});
 }
 
+/**
+ * The day to get in touch again that a member starts with after a call: a few
+ * days ahead, and before the task's own date when that comes sooner.
+ */
+export function firstFollowUp(
+	task: Pick<MoveTaskRow, 'kind' | 'due_on' | 'due_changed'>,
+	moveIn: string,
+	today: string
+): string {
+	const day = addDays(today, FOLLOW_UP_DAYS);
+	const { due_on: due } = task;
+	if (!due || due <= today || isAsap(task, moveIn)) return day;
+	const before = [addDays(due, -1), addDays(today, 1)].sort()[1];
+	return before < day ? before : day;
+}
+
 type Movable = Pick<
 	MoveTaskRow,
 	'id' | 'kind' | 'notice_months' | 'home_of' | 'due_on' | 'due_changed' | 'done_at'
@@ -285,16 +302,20 @@ export function doubleRent(
 	});
 }
 
-export type MoveGroup = 'late' | 'week' | 'undated' | 'later' | 'done';
+/** `waiting` is for someone else's answer after a call, until the day to ask again. */
+export type MoveGroup = 'late' | 'week' | 'undated' | 'later' | 'waiting' | 'done';
 
-type Dated = Pick<MoveTaskRow, 'id' | 'kind' | 'due_on' | 'due_changed' | 'done_at'>;
+type Dated = Pick<MoveTaskRow, 'id' | 'kind' | 'due_on' | 'due_changed' | 'done_at'> & Called;
 
 export function groupOf(
-	task: Pick<MoveTaskRow, 'kind' | 'due_on' | 'due_changed' | 'done_at'>,
+	task: Pick<MoveTaskRow, 'kind' | 'due_on' | 'due_changed' | 'done_at'> & Called,
 	moveIn: string,
 	today: string
 ): MoveGroup {
 	if (task.done_at) return 'done';
+	// The member has done their part until that day, whatever the task's own says.
+	if (isResting(task, today)) return 'waiting';
+	if (isFollowUp(task, today)) return 'week';
 	if (!task.due_on) return 'undated';
 	// "As soon as you can" is late first when they have moved in without it.
 	if (isAsap(task, moveIn)) return moveIn < today ? 'late' : 'week';
@@ -319,9 +340,13 @@ export function nearDate(day: string, today: string, language: Language): string
 
 const isThisWeek = (day: string, today: string) => daysBetween(today, day) < 7;
 
+/** The day a task asks for something: the one to follow up on, when it waits for an answer. */
+const dayOf = (task: Dated) =>
+	(!task.done_at && task.call_result === 'waiting' && task.follow_up_on) || task.due_on;
+
 function byDate(a: Dated, b: Dated): number {
 	return (
-		(a.due_on ?? '').localeCompare(b.due_on ?? '') ||
+		(dayOf(a) ?? '').localeCompare(dayOf(b) ?? '') ||
 		MOVE_TASK_KINDS.indexOf(a.kind) - MOVE_TASK_KINDS.indexOf(b.kind) ||
 		a.id.localeCompare(b.id)
 	);
@@ -339,7 +364,7 @@ export type TaskGroup<T> = {
 
 /**
  * The checklist as the page shows it: late, the coming week, without a date,
- * then one group per month, and done. The move-in day has its place among
+ * then one group per month, what waits for an answer, and done. The move-in day has its place among
  * them until it has passed or all is done. Empty groups are left out.
  */
 export function groupTasks<T extends Dated>(
@@ -360,7 +385,7 @@ export function groupTasks<T extends Dated>(
 
 	const entry = (group: MoveGroup, list: T[], month: string | null, hasMoveIn: boolean) => {
 		// Before that day's own tasks: they are done once you have the keys.
-		const at = list.findIndex((task) => (task.due_on ?? '') >= moveIn);
+		const at = list.findIndex((task) => (dayOf(task) ?? '') >= moveIn);
 		return {
 			key: month ?? group,
 			group,
@@ -381,6 +406,7 @@ export function groupTasks<T extends Dated>(
 				ahead && !inWeek && month === monthOf(moveIn)
 			)
 		),
+		entry('waiting', inGroup('waiting'), null, false),
 		entry('done', inGroup('done'), null, false)
 	].filter((group) => group.tasks.length > 0 || group.moveInAt !== null);
 }
@@ -392,11 +418,15 @@ export type PlanState = {
 	/**
 	 * The open task whose date comes first, before the other member's own when
 	 * `me` is given. One without a date only when no dated one is left, except the
-	 * deposit: the home depends on it, so it comes right after what is late.
+	 * deposit: the home depends on it, so it comes right after what is late. A
+	 * call to follow up comes before all of it; null while every task left waits
+	 * for an answer.
 	 */
 	next: { id: string; due_on: string | null } | null;
 	/** The open tasks by what comes first, `next` before the others. */
 	order: string[];
+	/** When every open task waits for an answer: the first day to get in touch again. */
+	restsUntil: string | null;
 	/** Something in it is still ahead: the tab Flytten stays for it. */
 	active: boolean;
 };
@@ -407,38 +437,47 @@ export function planState(
 	today: string,
 	me: string | null = null
 ): PlanState {
-	const open = tasks.filter((task) => !task.done_at);
+	const left = tasks.filter((task) => !task.done_at);
+	const resting = left.filter((task) => isResting(task, today)).sort(byDate);
+	const followUps = left.filter((task) => isFollowUp(task, today)).sort(byDate);
+	const open = left.filter((task) => !isResting(task, today));
 	const dated = open
+		.filter((task) => !isFollowUp(task, today))
 		.filter((task): task is (typeof open)[number] & { due_on: string } => task.due_on !== null)
 		.sort(byDate);
 	const first = (list: typeof open) =>
 		list.find((task) => me === null || !task.assignee_id || task.assignee_id === me) ?? list[0];
 	const isLate = (task: (typeof open)[number]) => groupOf(task, moveIn, today) === 'late';
 	const ranked = [
+		...followUps,
 		...dated.filter(isLate),
-		...open.filter((task) => task.kind === 'contract' && !task.due_on),
+		...open.filter((t) => t.kind === 'contract' && !t.due_on && !isFollowUp(t, today)),
 		...dated.filter((task) => !isLate(task))
 	];
 	const next = first(ranked) ?? first(open);
 	const settled = daysBetween(moveIn, today) >= HALF_TICKED_DAYS;
 	return {
-		done: tasks.length - open.length,
+		done: tasks.length - left.length,
 		total: tasks.length,
 		late: dated.filter(isLate).length,
 		next: next ? { id: next.id, due_on: next.due_on } : null,
-		order: next
-			? [
-					next,
-					...[...ranked, ...open.filter((task) => !ranked.includes(task))].filter(
-						(task) => task !== next
-					)
-				].map((task) => task.id)
-			: [],
+		order: [
+			...(next ? [next] : []),
+			...[...ranked, ...open.filter((task) => !ranked.includes(task))].filter(
+				(task) => task !== next
+			),
+			...resting
+		].map((task) => task.id),
+		restsUntil: open.length === 0 ? (resting[0]?.follow_up_on ?? null) : null,
 		// The old lease can run on for months: a plan stays while something is
 		// ahead, but one that was left half ticked does not stay for ever.
 		active:
-			open.length > 0 &&
-			(!settled || dated.some((t) => daysBetween(t.due_on, today) < HALF_TICKED_DAYS))
+			left.length > 0 &&
+			(!settled ||
+				left.some((t) => {
+					const day = dayOf(t);
+					return day !== null && daysBetween(day, today) < HALF_TICKED_DAYS;
+				}))
 	};
 }
 
@@ -677,8 +716,11 @@ export function moveReminderNotices(
 		const date = formatQueueDate(task.due_on, language);
 		return {
 			title: titleOf(task),
-			body:
-				task.kind === 'boxes'
+			body: task.follow_up
+				? task.contact
+					? m.move_reminder_follow_up({ contact: task.contact }, locale)
+					: m.move_reminder_follow_up_any({}, locale)
+				: task.kind === 'boxes'
 					? task.boxes_left === 1
 						? m.move_reminder_boxes_body_one({}, locale)
 						: m.move_reminder_boxes_body({ count: task.boxes_left ?? 0 }, locale)

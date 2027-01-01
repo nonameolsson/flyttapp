@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { currentStatus } from '#lib/listings/status.ts';
 import { SLIP_TASK_COLUMNS, type Home, type SlipTask } from '#lib/move-next.ts';
+import { isFollowUp, isResting } from '#lib/move-calls.ts';
 import { groupOf, isAsap, planState } from '#lib/move-plan.ts';
 import { daysBetween, todayIn } from '#lib/queues.ts';
 import type { Database, ListingStatusName } from '#lib/supabase/database.types.ts';
@@ -67,7 +68,8 @@ export function moveTab(
 	if (!move) return null;
 	const { plan } = move;
 	const mine = (plan?.tasks ?? []).filter(
-		(task) => !task.done_at && (!task.assignee_id || task.assignee_id === me)
+		(task) =>
+			!task.done_at && !isResting(task, today) && (!task.assignee_id || task.assignee_id === me)
 	);
 	const late = mine.filter((task) => plan && groupOf(task, plan.move_in_on, today) === 'late');
 	return {
@@ -75,7 +77,9 @@ export function moveTab(
 		// "As soon as you can" is no day: it would count today and be gone tomorrow.
 		due: mine.filter(
 			(task) =>
-				plan && task.due_on === today && !late.includes(task) && !isAsap(task, plan.move_in_on)
+				plan &&
+				(isFollowUp(task, today) ||
+					(task.due_on === today && !late.includes(task) && !isAsap(task, plan.move_in_on)))
 		).length,
 		late: late.length,
 		searchOver
@@ -85,6 +89,8 @@ export function moveTab(
 export type LoadedMove = {
 	move: SignedHome | null;
 	today: string;
+	/** The member's own. */
+	timeZone: string;
 	/** The member said that the search is over, and has not started again. */
 	searchOver: boolean;
 	/** The signed home they were last asked about it for. */
@@ -121,9 +127,11 @@ async function readCurrentMove(
 		console.error('Loading signed homes failed', signed.error.message);
 		return undefined;
 	}
-	const today = todayIn(preferences.data?.time_zone ?? 'Europe/Stockholm');
+	const timeZone = preferences.data?.time_zone ?? 'Europe/Stockholm';
+	const today = todayIn(timeZone);
 	const answered = {
 		today,
+		timeZone,
 		searchOver: preferences.data?.alerts_paused ?? false,
 		askedFor: preferences.data?.search_asked_listing_id ?? null
 	};
