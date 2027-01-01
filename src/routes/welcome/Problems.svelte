@@ -148,6 +148,8 @@
 					</p>
 					<div class="label">
 						<span class="visually-hidden">{m.boxes_number({ number: 7 })}</span>
+						<!-- The room's letter, framed as on the printed label (label-pdf.ts). -->
+						<span class="letter" aria-hidden="true">{m.welcome_problem_box_room().charAt(0)}</span>
 						<span class="number" aria-hidden="true">7</span>
 						<div>
 							<span class="room">{m.welcome_problem_box_room()}</span>
@@ -480,6 +482,18 @@
 		border: 2px dashed var(--color-keyline);
 		border-radius: var(--radius);
 		background: var(--color-surface);
+	}
+
+	.letter {
+		min-width: 4.25rem;
+		margin-block: 0.4rem;
+		padding-inline: 0.6rem;
+		border: 3px solid currentColor;
+		font-family: var(--font-label);
+		font-size: 3.5rem;
+		font-weight: 700;
+		line-height: 1.2;
+		text-align: center;
 	}
 
 	.number {
