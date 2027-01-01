@@ -740,7 +740,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them (`LooksState.svelte` says what is known and starts it), and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
   Which outer walls stand whole from above is `splitWalls()` in `src/lib/plan-windows.ts` (pure, also a window's
-  parts); `PlanModel.svelte` builds those walls twice, low and whole, and shows one by the heading. The sky and trees
+  parts); `PlanModel.svelte` builds those walls twice, low and whole, and shows one by the heading. On the way into a room
+  `grow()` lets the low ones grow. The sky and trees
   outside are drawn by `src/lib/plan-outdoors.ts` (three.js too), never the home's real view, and the picture says so.
   A photo of the household's own is never sent.
   Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
