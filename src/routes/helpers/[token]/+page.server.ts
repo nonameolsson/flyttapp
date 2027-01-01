@@ -1,23 +1,50 @@
-import { error } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
+import { parseAnswerForm } from '#lib/invite.ts';
 import { COPY_HEADER } from '#lib/helpers/copy.ts';
-import { rememberHelperLink, sharedHelperPage } from '#lib/server/helper-link.ts';
+import { todayIn } from '#lib/queues.ts';
+import {
+	guestOf,
+	rememberGuest,
+	rememberHelperLink,
+	sharedHelperPage
+} from '#lib/server/helper-link.ts';
 import { SHARED_HEADERS } from '#lib/server/shared-link.ts';
 import { isLinkPreview } from '#lib/shortlist.ts';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
-/** Where the moving boxes go, for those who help (spec 7.19). No sign-in; the token is the key. */
+/** What friends help with and where things go (spec 7.19). No sign-in; the token is the key. */
 export const load: PageServerLoad = async (event) => {
-	const { cookies, locals, params, request, setHeaders, url } = event;
-	setHeaders(SHARED_HEADERS);
+	const { cookies, isDataRequest, locals, params, request, setHeaders, url } = event;
+	setHeaders({
+		...SHARED_HEADERS,
+		// Not "no-referrer": a form on the page would then be sent without saying where from,
+		// and be refused. Other sites still get nothing.
+		'referrer-policy': 'same-origin'
+	});
 
 	const seen =
-		!request.headers.has(COPY_HEADER) && !isLinkPreview(request.headers.get('user-agent') ?? '');
+		// The page asking again after an answer.
+		!isDataRequest &&
+		!request.headers.has(COPY_HEADER) &&
+		!isLinkPreview(request.headers.get('user-agent') ?? '');
 	const link = await sharedHelperPage(event, params.token, seen);
 	if (link === undefined) error(500, 'The page could not be loaded');
 	// A member's label opens the box itself.
 	if (link && !locals.user) rememberHelperLink(cookies, params.token);
+	// Row-level security: only the household's own members find the link.
+	const own =
+		link?.invite && locals.user
+			? await locals.supabase
+					.from('helper_link')
+					.select('id')
+					.eq('token', params.token)
+					.maybeSingle()
+			: null;
 	return {
 		link,
+		/** A member looking at their own invite, which they do not answer. */
+		own: Boolean(own?.data),
+		today: todayIn('Europe/Stockholm'),
 		/** When this was so: the page can be opened again without reception. */
 		at: new Date().toISOString(),
 		/** A member has the boxes' own page. */
@@ -25,4 +52,37 @@ export const load: PageServerLoad = async (event) => {
 		// A link preview shows the app's own icon.
 		preview: new URL('/icons/icon-512.png', url.origin).href
 	};
+};
+
+/** The database's refusals, as the page words them. */
+const REFUSED = {
+	parts_changed: 'changed',
+	invite_closed: 'closed',
+	invite_own: 'closed',
+	invite_full: 'full',
+	invite_busy: 'busy'
+} as const;
+
+export const actions: Actions = {
+	/** A friend answers, or changes their answer from the same browser. */
+	answer: async ({ cookies, locals, params, request }) => {
+		const { values, error: wrong } = parseAnswerForm(await request.formData());
+		if (wrong) return fail(400, { problem: wrong, values });
+		const guest = guestOf(cookies) ?? crypto.randomUUID();
+		const { error: refused } = await locals.supabase.rpc('answer_move_invite', {
+			p_token: params.token,
+			p_guest: guest,
+			p_name: values.name,
+			p_parts: values.parts,
+			p_declined: values.declined,
+			p_note: values.note || null
+		});
+		if (refused) {
+			const known = REFUSED[refused.message as keyof typeof REFUSED];
+			if (!known) console.error('Saving a friend’s answer failed', refused.code);
+			return fail(known ? 400 : 500, { problem: known ?? ('failed' as const), values });
+		}
+		rememberGuest(cookies, guest);
+		return { answered: true };
+	}
 };

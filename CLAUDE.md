@@ -501,13 +501,21 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   7.19): the form and what `src/lib/helpers/WhereTo.svelte` needs, which both the public page
   `src/routes/helpers/[token]/` and the preview on `listings/[id]/move/helpers/` show. The page
   reads only `shared_helper_page()`: a field it should show is added in
-  `private.helper_payload()`, never read from the tables, and never an address, a name, a date
-  or what is in a box. `src/lib/server/helper-link.ts` keeps an opened link in a cookie, so
+  `private.helper_payload()` (boxes) or `private.move_part_payload()` (the invite), never read from the
+  tables, and never a street address, who comes or what is in a box. `src/lib/server/helper-link.ts` keeps an opened link in a cookie, so
   that `hooks.server.ts` can answer a label's code with the room in place of the login page.
   `helpers/[token]/now` answers a page that is open already, without counting a view.
   `src/lib/helpers/copy.ts` keeps the page on the helper's phone and `static/helpers-worker.js` shows it
   without reception, for two days at most: change both together. The front door in the sketch is
   only the one a member has chosen (`plan_door.is_front`), put in a wall by `frontOf()`.
+- `src/lib/invite.ts`: the invite on the same link (issue #452, spec 7.19): parts of the move, who
+  comes, both forms and the notice's text; pure. The friend's side is `src/lib/helpers/InviteAnswer.svelte`, the
+  members' `InviteParts.svelte` and `InvitePeople.svelte` on `listings/[id]/move/helpers/`, with the
+  actions in `src/lib/server/invite-actions.ts`. A friend writes only through `answer_move_invite()`, known by
+  a cookie (`helper_guest`) whose id the members never get. `move_helper.message` is the friend's words and
+  `note` the members', which the friend must never see. `move_helper_part` keeps the day and time of the yes: compare
+  it with the part's (`was`, `moved`). `src/lib/server/helper-answers.ts` tells the members hourly and deletes the
+  people 14 days after the last part (stage `helper_answers`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
@@ -1001,7 +1009,7 @@ before any write to production (data, schema, env vars, deploys).
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
-  times, condition ratings, alerts, reminders, listing changes, queue reminders, vacancy pages, status notices, pruning, removed photos, AI
+  times, condition ratings, alerts, reminders, listing changes, queue reminders, friends' answers, vacancy pages, status notices, pruning, removed photos, AI
   summaries, what is around homes) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.

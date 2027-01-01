@@ -3,7 +3,7 @@ import {
 	endsTooEarly,
 	hasBoxes,
 	helperPage,
-	helperRow,
+	lastUntil,
 	longerUntil,
 	parseHelperLinkForm,
 	suggestedUntil,
@@ -170,7 +170,8 @@ describe('how long a link works', () => {
 
 	it('suggests three days after the move, within what is allowed', () => {
 		expect(suggestedUntil('2031-05-10', '2031-05-01')).toBe('2031-05-13');
-		expect(suggestedUntil('2031-08-01', '2031-05-01')).toBe('2031-05-31');
+		expect(suggestedUntil('2031-08-01', '2031-05-01')).toBe('2031-08-04');
+		expect(suggestedUntil('2033-08-01', '2031-05-01')).toBe('2032-04-30');
 		expect(suggestedUntil('2031-04-01', '2031-05-01')).toBe('2031-05-01');
 		expect(suggestedUntil(null, '2031-05-01')).toBe('2031-05-31');
 	});
@@ -178,33 +179,25 @@ describe('how long a link works', () => {
 	it('says when a link stops before the move, and how far it can go', () => {
 		const today = '2031-05-01';
 		expect(endsTooEarly('2031-05-13', '2031-05-20', today)).toEqual({ extendTo: '2031-05-23' });
-		expect(endsTooEarly('2031-05-13', '2031-08-01', today)).toEqual({ extendTo: null });
+		expect(endsTooEarly('2031-05-13', '2031-08-01', today)).toEqual({ extendTo: '2031-08-04' });
+		expect(endsTooEarly('2031-05-13', '2033-08-01', today)).toEqual({ extendTo: null });
 		expect(endsTooEarly('2031-05-13', '2031-05-13', today)).toBeUndefined();
 		expect(endsTooEarly('2031-05-13', null, today)).toBeUndefined();
 	});
 
-	it('has a row on Flytten when a link works, or is of use', () => {
-		const today = '2031-05-01';
-		const row = (lastDays: string[], moveOn: string | null, toCarry = 3) =>
-			helperRow(lastDays, { moveOn, toCarry, today });
-		expect(row(['2031-05-04', '2031-05-13', '2031-04-30'], '2031-05-10')).toEqual({
-			until: '2031-05-13',
-			early: false
-		});
-		expect(row(['2031-05-01'], '2031-05-10', 0)).toEqual({ until: today, early: true });
-		for (const near of ['2031-05-15', '2031-05-01', '2031-04-28'])
-			expect(row(['2031-04-30'], near)).toBe('suggest');
-		for (const far of ['2031-05-16', '2031-04-27', null]) expect(row([], far)).toBeNull();
-		expect(row([], '2031-05-10', 0)).toBeNull();
+	it('may last a month, or until the move is done when that is later', () => {
+		expect(lastUntil('2031-05-10', '2031-05-01')).toBe('2031-05-31');
+		expect(lastUntil('2031-08-01', '2031-05-01')).toBe('2031-08-04');
+		expect(lastUntil('2033-08-01', '2031-05-01')).toBe('2032-04-30');
 	});
 
-	it('takes a day from today and 30 days on', () => {
+	it('takes a day within what is allowed', () => {
 		const ok = (until: string) => {
 			const form = new FormData();
 			form.set('until', until);
 			form.set('language', 'de');
 			form.set('label', ' Kusinerna ');
-			const parsed = parseHelperLinkForm(form, '2031-05-01');
+			const parsed = parseHelperLinkForm(form, { first: '2031-05-01', last: '2031-05-31' });
 			expect(parsed.values).toEqual({ until, language: 'sv', label: 'Kusinerna' });
 			return parsed.ok;
 		};

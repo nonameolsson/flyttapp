@@ -31,6 +31,7 @@
 		<li>{m.privacy_data_move()}</li>
 		<li>{m.privacy_data_boxes()}</li>
 		<li>{m.privacy_data_lists()}</li>
+		<li>{m.privacy_data_helpers()}</li>
 	</ul>
 	<p>{m.privacy_data_never()}</p>
 

@@ -12,6 +12,7 @@ export const JOB_STAGES = [
 	'listing_changes',
 	'queue_reminders',
 	'move_reminders',
+	'helper_answers',
 	'vacancy_pages',
 	'status_notices',
 	'prune_notifications',

@@ -104,7 +104,8 @@ insert into public.plan_door (listing_id, plan_url, x, y, width_cm, is_front) va
 
 select test.assert_raises($$select pg_temp.link('b03')$$, 'not_found', 'not another household''s move');
 select test.assert_raises($$select pg_temp.link('b02')$$, 'not_found', 'no link without a moving plan');
-select test.assert_raises($$select pg_temp.link(p_days => 31)$$, 'invalid_helper_link', 'at most 30 days');
+-- The move of 2031 lets a link last longer, but never more than a year (issue #452).
+select test.assert_raises($$select pg_temp.link(p_days => 366)$$, 'invalid_helper_link', 'at most a year');
 select test.assert_raises($$select pg_temp.link(p_days => -1)$$, 'invalid_helper_link', 'not a day that has passed');
 select test.assert_raises($$select pg_temp.link(p_language => 'de')$$, 'invalid_helper_link', 'Swedish or English');
 select test.assert_raises(
@@ -137,8 +138,8 @@ select test.assert(
 		from public.helper_link where id = :'today_id'),
 	'a link is extended, and never shortened');
 select test.assert_raises(
-	format('select public.extend_helper_link(%L, pg_temp.today() + 31)', :'today_id'),
-	'invalid_helper_link', 'not past 30 days ahead');
+	format('select public.extend_helper_link(%L, pg_temp.today() + 366)', :'today_id'),
+	'invalid_helper_link', 'not past a year ahead');
 select public.preview_helper_page('00000000-0000-0000-0000-0000e3560b01') as preview \gset
 -- A member opening their own link is not counted.
 select public.shared_helper_page(:'token');
@@ -165,6 +166,8 @@ select test.assert(
 select test.assert(
 	:'payload'::jsonb = '{
 		"language": "en",
+		"invite": null,
+		"invite_closed": false,
 		"boxes": [
 			{"number": 1, "room": "Kök", "fragile": true, "heavy": false},
 			{"number": 2, "room": null, "fragile": false, "heavy": true},
@@ -180,7 +183,7 @@ select test.assert(
 		}]
 	}',
 	'the page gets these fields and no others');
-select test.assert(:'preview'::jsonb = :'payload'::jsonb - 'language', 'the preview is what the link shows');
+select test.assert(:'preview'::jsonb = :'payload'::jsonb - 'language' - 'invite' - 'invite_closed', 'the preview is what the link shows');
 
 -- The link follows the boxes and the rooms.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000e3560a02"}', false);

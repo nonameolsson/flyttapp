@@ -4,24 +4,27 @@ import { formText } from '#lib/form.ts';
 import {
 	endsTooEarly,
 	HELPER_LINK_DAYS,
+	lastUntil,
 	longerUntil,
 	parseHelperLinkForm,
 	suggestedUntil
 } from '#lib/helper-link.ts';
 import { addDays } from '#lib/move-plan.ts';
+import { keptUntil, lastDayOf, withRoute } from '#lib/invite.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { todayIn } from '#lib/queues.ts';
+import { inviteActions } from '#lib/server/invite-actions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** As the database counts the days of a link. */
 const today = () => todayIn('Europe/Stockholm');
 
-/** A link for those who help with the move, and the links made (spec 7.19). */
+/** Who helps with the move: the invite, the answers and the links (spec 7.19). */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const [listing, plan, preview] = await Promise.all([
 		locals.supabase
 			.from('listing')
-			.select('id, title, address, type')
+			.select('id, title, address, type, area')
 			.eq('id', params.id)
 			.maybeSingle(),
 		locals.supabase
@@ -41,12 +44,28 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 	const { id: planId, move_in_on: moveOn } = plan.data;
 
-	const links = await locals.supabase
-		.from('helper_link')
-		.select('id, token, label, language, created_at, expires_at, revoked_at')
-		.eq('plan_id', planId)
-		.order('created_at', { ascending: false });
-	if (links.error) error(500, 'The links could not be loaded');
+	const [links, parts, invite, people] = await Promise.all([
+		locals.supabase
+			.from('helper_link')
+			.select('id, token, label, language, created_at, expires_at, revoked_at')
+			.eq('plan_id', planId)
+			.order('created_at', { ascending: false }),
+		locals.supabase
+			.from('move_part')
+			.select('id, kind, name, day, starts_at, ends_at, town, floor, lift, needed')
+			.eq('plan_id', planId)
+			.order('created_at'),
+		locals.supabase.from('move_invite').select('open').eq('plan_id', planId).maybeSingle(),
+		locals.supabase
+			.from('move_helper')
+			.select(
+				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, move_helper_part (part_id, day, starts_at)'
+			)
+			.eq('plan_id', planId)
+			.order('created_at')
+	]);
+	if (links.error || parts.error || invite.error || people.error)
+		error(500, 'The helpers could not be loaded');
 	// Counted by the database, one link at a time: rows fetched to be counted
 	// here would stop at the API's row limit.
 	const views = await Promise.all(
@@ -62,22 +81,41 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (views.some((view) => view.error)) error(500, 'The links could not be loaded');
 
 	const from = today();
+	/** When the move is done, which the links are to last until. */
+	const lastDay = lastDayOf(moveOn, parts.data);
 	return {
 		listing: listing.data,
 		payload: preview.data,
 		moveOn,
+		/** Where the new home is, for the part about moving in. */
+		town: listing.data.area,
+		today: from,
+		lastDay,
+		parts: withRoute(parts.data),
+		people: people.data.map(({ move_helper_part, ...person }) => ({
+			...person,
+			parts: move_helper_part.map(({ part_id }) => part_id),
+			moved: move_helper_part
+				.filter((said) => {
+					const part = parts.data.find(({ id }) => id === said.part_id);
+					return part && (part.day !== said.day || part.starts_at !== said.starts_at);
+				})
+				.map(({ part_id }) => part_id)
+		})),
+		open: invite.data?.open ?? false,
+		keptUntil: keptUntil(parts.data, moveOn),
 		days: {
 			first: from,
-			last: addDays(from, HELPER_LINK_DAYS.max),
-			suggested: suggestedUntil(moveOn, from)
+			last: lastUntil(lastDay, from),
+			suggested: suggestedUntil(lastDay, from)
 		},
 		links: links.data.map(({ token, ...link }, i) => {
-			const lastDay = todayIn('Europe/Stockholm', new Date(link.expires_at));
+			const until = todayIn('Europe/Stockholm', new Date(link.expires_at));
 			return {
 				...link,
-				lastDay,
-				early: endsTooEarly(lastDay, moveOn, from),
-				longer: longerUntil(lastDay, moveOn, from),
+				lastDay: until,
+				early: endsTooEarly(until, lastDay, from),
+				longer: longerUntil(until, lastDay, from),
 				url: new URL(`/helpers/${token}`, url.origin).href,
 				views: { count: views[i].count ?? 0, last: views[i].data?.[0]?.viewed_at ?? null }
 			};
@@ -88,8 +126,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 };
 
 export const actions: Actions = {
+	...inviteActions,
+
 	create: async ({ request, locals, params }) => {
-		const { ok, values } = parseHelperLinkForm(await request.formData(), today());
+		// How long it may last is the database's to say, which knows the move's days.
+		const first = today();
+		const { ok, values } = parseHelperLinkForm(await request.formData(), {
+			first,
+			last: addDays(first, HELPER_LINK_DAYS.most)
+		});
 		if (!ok) return fail(400, { problem: 'until' as const, values });
 
 		const { data: id, error: createError } = await locals.supabase.rpc('create_helper_link', {
@@ -99,6 +144,8 @@ export const actions: Actions = {
 			p_label: values.label
 		});
 		if (createError) {
+			if (createError.message === 'invalid_helper_link')
+				return fail(400, { problem: 'until' as const, values });
 			const gone = createError.message === 'not_found';
 			if (!gone) console.error('Making a helper link failed', createError.code);
 			return fail(gone ? 400 : 500, {
