@@ -5,6 +5,7 @@ import { currentStatus } from '#lib/listings/status.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { loadMeasuresAndDoors, loadPlanRows, measuredPlans } from '#lib/server/plan-measures.ts';
 import { replyAvailable } from '#lib/server/landlord-reply.ts';
+import { NO_RATINGS } from '#lib/ratings.ts';
 import { ratingActions } from '#lib/server/rating-actions.ts';
 import { loadRatings, loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
 import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
@@ -76,7 +77,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		plans: measuredPlans(floorPlansOf(listing.id, listing_source), planRows),
 		flags,
 		// A rating that could not be read only hides its values, as on the home's page.
-		ratings: ratings ?? { mine: null, other: null },
+		ratings: ratings ?? NO_RATINGS,
 		aiAvailable,
 		notes: [...listing_note].sort((a, b) => a.created_at.localeCompare(b.created_at)),
 		members: Object.fromEntries(

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Betyg när bara en var på visningen
+
+Den som missade en visning kan se den andras betyg utan att sätta ett eget.
+
+Tryck på Jag var inte med i betygskortet på bostadens sida. Då visas den andras betyg, med namn, också i På gång och när ni jämför bostäder. Var du med ändå går det att ta tillbaka. När en av er har satt betyg får den andra en notis, utan siffrorna. Har båda varit med ser ni som förut varandras betyg först när båda har satt sitt.
+
+Spec: 7.15, 7.4. Page: /ongoing.
+
 ## 2027-01-01 — Improved — Närmare till knappen som skickar brevet
 
 Under brevet till hyresvärden står nu knapparna som kopierar och skickar det före Underlaget som PDF.

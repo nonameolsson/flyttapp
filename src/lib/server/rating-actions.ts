@@ -41,20 +41,43 @@ export const ratingActions = {
 	},
 
 	/** The member's own rating after a viewing (spec 7.15), saved over any earlier one. */
-	rate: async ({ request, locals, params }: Event) => {
+	rate: async ({ request, locals, params, url }: Event) => {
 		const parsed = parseRatingForm(await request.formData());
 		if (!parsed.ok) return fail(400, { ratingError: parsed.reason });
 
 		const { error: saveError } = await locals.supabase
 			.from('listing_rating')
-			.upsert({ listing_id: params.id, ...parsed.rating }, { onConflict: 'listing_id,user_id' });
+			.upsert(
+				{ listing_id: params.id, ...parsed.rating, not_there: false },
+				{ onConflict: 'listing_id,user_id' }
+			);
 		if (saveError) {
 			console.error('Saving rating failed', saveError.code, saveError.message);
+			return fail(500, { ratingError: 'invalid' as const });
+		}
+		tellOtherMember(url.origin, params.id);
+		return { ratingSaved: true };
+	},
+
+	/**
+	 * The member was not at the viewing, so they see the other's rating without
+	 * one of their own. A rating they have made, on another phone, stays.
+	 */
+	notThere: async ({ locals, params }: Event) => {
+		const { error: saveError } = await locals.supabase
+			.from('listing_rating')
+			.upsert(
+				{ listing_id: params.id, not_there: true },
+				{ onConflict: 'listing_id,user_id', ignoreDuplicates: true }
+			);
+		if (saveError) {
+			console.error('Saving who was at the viewing failed', saveError.code, saveError.message);
 			return fail(500, { ratingError: 'invalid' as const });
 		}
 		return { ratingSaved: true };
 	},
 
+	/** Also takes back that the member was not there. */
 	deleteRating: async ({ locals, params }: Event) => {
 		// RLS allows deleting only the member's own rating.
 		const { error: deleteError } = await locals.supabase

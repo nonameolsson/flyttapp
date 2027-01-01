@@ -1245,8 +1245,8 @@ export type Database = {
 			/** Each member's own rating after a viewing (spec 7.15); RLS shows only the member's own rows. */
 			listing_rating: {
 				Row: ListingRatingRow;
-				Insert: ListingRatingFields & { listing_id: string };
-				Update: ListingRatingFields & { listing_id?: string };
+				Insert: ListingRatingFields & { listing_id: string; not_there?: boolean };
+				Update: ListingRatingFields & { listing_id?: string; not_there?: boolean };
 				Relationships: [
 					{
 						foreignKeyName: 'listing_rating_listing_id_fkey';
@@ -2126,6 +2126,12 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			rating_notice: {
+				Row: RatingNoticeRow;
+				Insert: RatingNoticeRow;
+				Update: never;
+				Relationships: [];
+			};
 			finance_profile: {
 				Row: FinanceProfileRow;
 				Insert: { user_id: string } & FinanceFields;
@@ -2587,6 +2593,11 @@ export type Database = {
 				Args: { p_listing?: string | null };
 				Returns: PendingOpinionRecipient[];
 			};
+			/** Server only (secret key): who to tell that the other member has rated a home (spec 7.4). */
+			pending_rating_notices: {
+				Args: { p_listing?: string | null };
+				Returns: PendingRatingRecipient[];
+			};
 			ask_opinion: { Args: { p_listing: string; p_stage: OpinionStage }; Returns: undefined };
 			take_back_question: {
 				Args: { p_listing: string; p_stage: OpinionStage };
@@ -2883,7 +2894,7 @@ export type Database = {
 				Args: never;
 				Returns: ComparePreferences[];
 			};
-			/** The household's ratings of these listings; the other member's values only once the caller has rated (spec 7.15). */
+			/** The household's ratings of these listings; the other member's values only once the caller has rated or was not there (spec 7.15). */
 			/** Server only (secret key): live listings without a current AI summary. */
 			pending_listing_summaries: {
 				Args: { p_limit?: number };
@@ -3155,7 +3166,9 @@ export type NotificationKind =
 	/** The other member asks what the member thinks of a home (spec 7.4). */
 	| 'question'
 	/** The other member has answered such a question. */
-	| 'opinion';
+	| 'opinion'
+	/** The other member has rated a home after a viewing. */
+	| 'rating';
 
 export type NotificationRow = {
 	id: string;
@@ -3445,6 +3458,21 @@ export type ListingRatingRow = Required<ListingRatingFields> & {
 	household_id: string;
 	user_id: string;
 	updated_at: string;
+	/** The member was not at the viewing, so there are no values. */
+	not_there: boolean;
+};
+
+export type RatingNoticeRow = { listing_id: string; user_id: string; created_at: string };
+
+/** One entry of public.pending_rating_notices(): a member, and the homes the other one has rated. */
+export type PendingRatingRecipient = Omit<PendingStatusRecipient, 'changes'> & {
+	items: {
+		created_at: string;
+		listing: Pick<Listing, 'id' | 'title' | 'address' | 'area' | 'rent_sek' | 'rooms'>;
+		other_name: string | null;
+		/** What the member has said themselves; null when they have yet to rate. */
+		mine: 'rated' | 'not_there' | null;
+	}[];
 };
 
 /** One row of public.listing_ratings(): values are null unless `revealed`. */
@@ -3453,9 +3481,11 @@ export type ListingRatingView = Required<ListingRatingFields> & {
 	user_id: string;
 	/** The caller's own rating. */
 	own: boolean;
-	/** False for the other member's rating while the caller has not rated. */
+	/** False for the other member's rating while the caller has not rated, or said they were not there. */
 	revealed: boolean;
 	updated_at: string;
+	/** Never hidden: the member was not at the viewing and has no values. */
+	not_there: boolean;
 };
 
 /** One entry of public.pending_queue_reminders(): a member and their queues with reminders due. */
