@@ -2490,7 +2490,7 @@
 	"search_nav_places": "Platser",
 	"places_title": "Platser",
 	"places_intro": "Skriv in jobbet, så står restiden på varje bostad.",
-	"places_intro_added": "Restiden hit står på varje bostad.",
+	"places_intro_added": "Restiden hit står på varje bostad. För en ny plats kan det ta upp till en timme.",
 	"places_defaults_intro": "De läggs till av sig själva. Dölj dem ni inte behöver.",
 	"places_off": "Restider är inte påslagna här än. Platser kan ändå läggas till med koordinater.",
 	"places_own_title": "Era platser",
@@ -4914,7 +4914,6 @@
 	"row_trust": "Kontrakt och trygghet",
 	"row_home_plan": "Planlösning finns",
 	"row_home_offer": "Planlösning finns. Lägg in era möbler och se om de får plats",
-	"plan_offer": "Lägg in era möbler och se om de får plats",
 	"row_trust_none": "Inga varningstecken hittade",
 	"row_trust_check": "{done} av {total} kollade innan ni skriver på",
 	"row_application_new": "Inte sökt än",
@@ -5453,5 +5452,6 @@
 	"ongoing_follow_up_one": "Följ upp 1 ansökan",
 	"ongoing_follow_up": "Följ upp {count} ansökningar",
 	"notifications_wrote_again": "Ni skrev igen {date}.",
-	"notifications_waiting": "Ni väntar lite till."
+	"notifications_waiting": "Ni väntar lite till.",
+	"travel_none_yet": "Inga platser än."
 }

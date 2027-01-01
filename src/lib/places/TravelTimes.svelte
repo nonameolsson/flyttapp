@@ -36,9 +36,11 @@
 		compact?: boolean;
 		/** Shows a place on the map beside the table. */
 		onplace?: (id: string) => void;
+		/** The page around the table already offers to add a place. */
+		offered?: boolean;
 	};
 
-	let { travel, commute, compact = false, onplace }: Props = $props();
+	let { travel, commute, compact = false, offered = false, onplace }: Props = $props();
 
 	let modes = $derived(travel.enabled ? MATRIX_MODES : []);
 	let pending = $derived(travel.enabled && travelPending(travel.rows));
@@ -103,12 +105,14 @@
 
 {#if !travel.hasPosition}
 	<p class="muted small">{m.travel_no_position()}</p>
+{:else if travel.rows.length === 0 && offered}
+	<p class="muted small">{m.travel_none_yet()}</p>
 {:else if travel.rows.length === 0}
 	<p class="small">
 		<a class="tap" href={resolve('/(app)/search/places')}>{m.us_places_none()}</a>
 	</p>
 {:else if travel.enabled || (travel.transitEnabled && rows.length > 0)}
-	{#if !anyOwn}
+	{#if !anyOwn && !offered}
 		<p>
 			<a class={compact ? 'tap' : 'button secondary'} href={resolve('/(app)/search/places')}>
 				{m.us_places_none()}
@@ -145,7 +149,7 @@
 								<PlaceSymbol category={row.place.category} />
 								<span class="place-name">{row.place.name}</span>
 							{/if}
-							{#if !compact || row.place.is_default}
+							{#if (!compact || row.place.is_default) && row.place.name !== placeCategoryLabel[row.place.category]()}
 								<span class="place-kind">{placeCategoryLabel[row.place.category]()}</span>
 							{/if}
 							{#if !lead && mine !== 'transit' && isOver(row)}{@render over()}{/if}

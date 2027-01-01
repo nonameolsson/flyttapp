@@ -2022,11 +2022,9 @@
 	let planAnswer = $derived(
 		data.furnitureRoom && 'left' in data.furnitureRoom
 			? roomText(data.furnitureRoom.left)
-			: offers.furniture
-				? m.plan_offer()
-				: drawings.length === 1
-					? m.floor_plan_answer_one()
-					: m.floor_plan_answer_many({ n: drawings.length })
+			: drawings.length === 1
+				? m.floor_plan_answer_one()
+				: m.floor_plan_answer_many({ n: drawings.length })
 	);
 	let homeAnswer = $derived.by(() => {
 		if (offers.furniture) return m.row_home_offer();
@@ -2635,7 +2633,20 @@
 	{/if}
 {/snippet}
 
+{#snippet addFurniture()}
+	<p>{m.room_no_furniture()}</p>
+	<p>
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with a query -->
+		<a class="button secondary" href="{resolve('/(app)/us/furniture')}?home={listing.id}">
+			{m.furniture_go()}
+		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	</p>
+{/snippet}
+
 {#snippet homeParts()}
+	<!-- What the row offered, first: it is why the row was opened. -->
+	{#if offers.furniture}<div class="part">{@render addFurniture()}</div>{/if}
 	{#if applicationFirst}<div class="part row-strip">{@render strip()}</div>{/if}
 	{#await data.summary}
 		{#if listing.description && applicationFirst}
@@ -2670,18 +2681,8 @@
 				</p>
 			{:else if data.furnitureFailed}
 				<p>{m.room_failed()}</p>
-			{:else if !data.hasFurniture}
-				<p>{m.room_no_furniture()}</p>
-				<p>
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with a query -->
-					<a
-						class={['button', { secondary: !offers.furniture }]}
-						href="{resolve('/(app)/us/furniture')}?home={listing.id}"
-					>
-						{m.furniture_go()}
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				</p>
+			{:else if !data.hasFurniture && !offers.furniture}
+				{@render addFurniture()}
 			{/if}
 			{#each drawings as drawing, i (drawing)}
 				{@const known = drawn[drawing]}
@@ -2814,6 +2815,11 @@
 {/snippet}
 
 {#snippet placeParts()}
+	{#if offers.travel}
+		<div class="part">
+			<a class="button secondary" href={resolve('/(app)/search/places')}>{m.us_places_none()}</a>
+		</div>
+	{/if}
 	{#if listing.lat === null || listing.lng === null}
 		<div class="part">
 			{#if listing.position_rejected_at}
@@ -2930,7 +2936,7 @@
 			{#await data.travel}
 				<p class="muted small" role="status">{m.travel_loading()}</p>
 			{:then travel}
-				<TravelTimes {travel} commute={data.preferences} />
+				<TravelTimes {travel} commute={data.preferences} offered={offers.travel} />
 			{:catch}
 				<p class="warning small" role="status">{m.error_generic()}</p>
 			{/await}
@@ -4494,14 +4500,7 @@
 					title={m.listing_group_home()}
 					icon="home"
 					answer={homeAnswer}
-					bind:open={
-						() => folds.home,
-						(open) => {
-							folds.home = open;
-							// What the row offered is then in sight.
-							if (open && offers.furniture) folds.plan = true;
-						}
-					}
+					bind:open={folds.home}
 				>
 					{@render homeParts()}
 				</Fold>
@@ -4511,13 +4510,7 @@
 					title={m.listing_group_place()}
 					icon="pin"
 					answer={placeAnswer}
-					bind:open={
-						() => folds.place,
-						(open) => {
-							folds.place = open;
-							if (open && offers.travel) folds.travel = true;
-						}
-					}
+					bind:open={folds.place}
 					alert={noise}
 				>
 					{@render placeParts()}

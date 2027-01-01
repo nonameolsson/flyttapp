@@ -4,6 +4,7 @@
 	import { onDestroy, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
+	import { saveOnLeaving } from '#lib/autosave/leaving.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { kept, Optimistic, refocus } from '#lib/optimistic/optimistic.svelte.ts';
@@ -15,6 +16,7 @@
 		TRAVEL_MODES,
 		placeLocation,
 		type CommuteErrors,
+		type OwnCategory,
 		type PlaceFormErrors
 	} from '#lib/places.ts';
 	import PlaceArrival from '#lib/places/PlaceArrival.svelte';
@@ -110,10 +112,24 @@
 			.filter((group) => group.places.length > 0)
 	);
 
+	/** A name to begin with: what kind of place it is, unless there is one called that already. */
+	function nameFor(category: OwnCategory): string {
+		const name = placeCategoryLabel[category]();
+		return category === 'other' || ownPlaces.some((place) => place.name === name) ? '' : name;
+	}
+	/** The name follows the kind until it has been changed by hand. */
+	function suggestName({ currentTarget }: Event & { currentTarget: HTMLSelectElement }) {
+		const name = currentTarget.form?.elements.namedItem('name');
+		if (!(name instanceof HTMLInputElement) || editing) return;
+		const suggested = OWN_CATEGORIES.map((category) => placeCategoryLabel[category]());
+		if (name.value !== '' && !suggested.includes(name.value)) return;
+		name.value = nameFor(currentTarget.value as OwnCategory);
+	}
+
 	let values = $derived(
 		form && 'values' in form && form.values
 			? form.values
-			: { name: '', category: 'work', location: '', arrive_by: DEFAULT_ARRIVE_BY }
+			: { name: nameFor('work'), category: 'work', location: '', arrive_by: DEFAULT_ARRIVE_BY }
 	);
 	let errors = $derived((form && 'addErrors' in form && form.addErrors) || {});
 	let full = $derived(ownPlaces.length >= data.maxPlaces);
@@ -182,9 +198,11 @@
 	let editLookup = $derived((edit && 'editLookup' in edit && edit.editLookup) || '');
 
 	// The member's commute saves itself, like the arrival times above it.
-	const commuteSave = new Autosave();
+	const commuteSave = new Autosave({ slip: true });
 	let pickedMode = $state<TravelMode>();
 	let pickedWeight = $state<number>();
+	// What a field holds that the server would refuse is asked about there, by its own error.
+	saveOnLeaving(commuteSave, () => commuteSave.status === 'invalid');
 	let commuteMode = $derived(pickedMode ?? data.commute?.commute_mode ?? 'walking');
 	// Until the travel time counts for the member, only whether it should is asked. Once it
 	// has, its settings stay on the page, also with the slider back at 0.
@@ -201,8 +219,9 @@
 		weightSlider.value = String(FIRST_WEIGHT);
 		pickedWeight = FIRST_WEIGHT;
 		opened = true;
-		commuteSave.save();
+		// The slider is sent only once it is on.
 		await tick();
+		commuteSave.save();
 		weightSlider.focus({ preventScroll: true });
 	}
 
@@ -258,45 +277,11 @@
 	lookup: string,
 	focus = false
 )}
-	<div class="add-row">
-		<label class="grow">
-			{m.place_name_label()}
-			<input
-				name="name"
-				defaultValue={values.name}
-				maxlength="100"
-				required
-				autocomplete="off"
-				aria-invalid={errors.name ? true : undefined}
-				aria-describedby={errors.name ? `${key}-name-error` : undefined}
-				{@attach focus ? focusFirst : undefined}
-			/>
-		</label>
-		<label>
-			{m.place_category_label()}
-			<select
-				name="category"
-				aria-invalid={errors.category ? true : undefined}
-				aria-describedby={errors.category ? `${key}-category-error` : undefined}
-			>
-				{#each OWN_CATEGORIES as category (category)}
-					<option value={category} selected={category === values.category}>
-						{placeCategoryLabel[category]()}
-					</option>
-				{/each}
-			</select>
-		</label>
-	</div>
-	{#if errors.name}
-		<p class="error" role="alert" id="{key}-name-error">{m.place_error_name()}</p>
-	{/if}
-	{#if errors.category}
-		<p class="error" role="alert" id="{key}-category-error">{m.place_error_category()}</p>
-	{/if}
 	<label>
 		{m.place_location_label()}
 		<input
 			name="location"
+			{@attach focus ? focusFirst : undefined}
 			defaultValue={values.location}
 			maxlength="300"
 			required
@@ -314,6 +299,41 @@
 		<p class="error" role="alert" id="{key}-location-error">
 			{lookup ? lookupText(lookup) : m.place_error_location()}
 		</p>
+	{/if}
+	<div class="add-row">
+		<label class="grow">
+			{m.place_name_label()}
+			<input
+				name="name"
+				defaultValue={values.name}
+				maxlength="100"
+				required
+				autocomplete="off"
+				aria-invalid={errors.name ? true : undefined}
+				aria-describedby={errors.name ? `${key}-name-error` : undefined}
+			/>
+		</label>
+		<label>
+			{m.place_category_label()}
+			<select
+				name="category"
+				onchange={suggestName}
+				aria-invalid={errors.category ? true : undefined}
+				aria-describedby={errors.category ? `${key}-category-error` : undefined}
+			>
+				{#each OWN_CATEGORIES as category (category)}
+					<option value={category} selected={category === values.category}>
+						{placeCategoryLabel[category]()}
+					</option>
+				{/each}
+			</select>
+		</label>
+	</div>
+	{#if errors.name}
+		<p class="error" role="alert" id="{key}-name-error">{m.place_error_name()}</p>
+	{/if}
+	{#if errors.category}
+		<p class="error" role="alert" id="{key}-category-error">{m.place_error_category()}</p>
 	{/if}
 {/snippet}
 
@@ -346,7 +366,9 @@
 {/snippet}
 
 <h1>{m.places_title()}</h1>
-<p class="intro">{ownPlaces.length > 0 ? m.places_intro_added() : m.places_intro()}</p>
+{#if data.travelTimes || data.transit}
+	<p class="intro">{ownPlaces.length > 0 ? m.places_intro_added() : m.places_intro()}</p>
+{/if}
 {#if !data.travelTimes}
 	<p class="warning" role="status">{m.places_off()}</p>
 {/if}
@@ -376,7 +398,9 @@
 				<li>
 					<span class="place-main">
 						<span class="place-name">{place.name}</span>
-						<span class="place-kind">{placeCategoryLabel[place.category]()}</span>
+						{#if place.name !== placeCategoryLabel[place.category]()}
+							<span class="place-kind">{placeCategoryLabel[place.category]()}</span>
+						{/if}
 					</span>
 					<div class="place-actions">
 						<button
@@ -482,12 +506,7 @@
 			{@attach commuteSave.form}
 			onchangecapture={commuteChanged}
 		>
-			{#if !counts}
-				<!-- Before the slider, whose 0 is then not what counts without JavaScript. -->
-				<button class="secondary" name="weight_commute" value={FIRST_WEIGHT} onclick={countCommute}>
-					{m.commute_ask_yes()}
-				</button>
-			{/if}
+			{#if counts}<SaveState save={commuteSave} />{/if}
 			<div hidden={!counts}>
 				<label class="slider">
 					<span class="slider-head">
@@ -501,6 +520,7 @@
 						max="10"
 						step="1"
 						defaultValue={commute.weight_commute}
+						disabled={!counts}
 						aria-describedby="commute-weight-hint"
 						bind:this={weightSlider}
 						oninput={(event) => {
@@ -557,6 +577,12 @@
 					/>
 				</label>
 			</div>
+			{#if !counts}
+				<button class="secondary" name="weight_commute" value={FIRST_WEIGHT} onclick={countCommute}>
+					{m.commute_ask_yes()}
+				</button>
+			{/if}
+			{#if !counts && commuteSave.status !== 'idle'}<SaveState save={commuteSave} />{/if}
 			{#if commuteErrors.commute_mode}
 				<p class="error" role="alert" id="commute-mode-error">{m.commute_error_mode()}</p>
 			{/if}
@@ -614,7 +640,6 @@
 					{/if}
 				</fieldset>
 			{/if}
-			<SaveState save={commuteSave} />
 			<noscript><button type="submit">{m.place_edit_save()}</button></noscript>
 		</form>
 	</section>
@@ -825,6 +850,10 @@
 
 	.add-row .grow {
 		flex: 1 1 14rem;
+	}
+
+	.add-fold > summary {
+		min-height: 2.75rem;
 	}
 
 	.add-fold[open] > summary {

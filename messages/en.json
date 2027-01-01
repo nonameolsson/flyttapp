@@ -2490,7 +2490,7 @@
 	"search_nav_places": "Places",
 	"places_title": "Places",
 	"places_intro": "Add your work, and every home shows the travel time.",
-	"places_intro_added": "Every home shows the travel time to these.",
+	"places_intro_added": "The travel time here is on every home. For a new place it can take up to an hour.",
 	"places_defaults_intro": "They are added for you. Hide the ones you don't need.",
 	"places_off": "Travel times are not turned on here yet. Places can still be added with coordinates.",
 	"places_own_title": "Your places",
@@ -4914,7 +4914,6 @@
 	"row_trust": "Contract and safety",
 	"row_home_plan": "Has a floor plan",
 	"row_home_offer": "There is a floor plan. Add your furniture and see whether it fits",
-	"plan_offer": "Add your furniture and see whether it fits",
 	"row_trust_none": "No warning signs found",
 	"row_trust_check": "{done} of {total} checked before you sign",
 	"row_application_new": "Not applied for yet",
@@ -5453,5 +5452,6 @@
 	"ongoing_follow_up_one": "Follow up 1 application",
 	"ongoing_follow_up": "Follow up {count} applications",
 	"notifications_wrote_again": "You wrote again {date}.",
-	"notifications_waiting": "You are waiting a little longer."
+	"notifications_waiting": "You are waiting a little longer.",
+	"travel_none_yet": "No places yet."
 }
