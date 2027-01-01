@@ -2029,7 +2029,7 @@
 		view={filters.view}
 		{timeZone}
 		{now}
-		dateBy={query.sort === 'newest' ? 'found' : 'posted'}
+		foundOn={query.sort === 'newest'}
 		alertThreshold={data.preferences.alert_threshold}
 		matchOnlyNew={query.sort === 'score'}
 		breakdownOpen={breakdownFor === listing.id}

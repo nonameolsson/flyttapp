@@ -1,0 +1,21 @@
+/** What `RowIcon.svelte` can draw. */
+export type RowIconName =
+	| 'person-card'
+	| 'document'
+	| 'household'
+	| 'sofa'
+	| 'pin'
+	| 'clock'
+	| 'bell'
+	| 'phone'
+	| 'person'
+	| 'news'
+	| 'tools'
+	| 'calendar'
+	| 'boxes'
+	| 'link'
+	| 'key'
+	| 'home'
+	| 'money'
+	| 'shield'
+	| 'eye';
