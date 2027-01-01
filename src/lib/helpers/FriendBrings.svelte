@@ -1,6 +1,6 @@
 <script lang="ts">
 	// What a friend who comes can bring, and wants to eat: one form, answered once (spec 7.19).
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import {
 		BRING_LIMITS,
@@ -55,16 +55,56 @@
 	let sending = $state(false);
 	let said = $state('');
 	let problem = $state<Problem | null>(null);
+	/** What somebody else got to first. */
+	let late = $state<string[]>([]);
 	const messages: Record<Problem, (args: object, options: { locale: Language }) => string> = {
 		own: m.bring_error_own,
 		food: m.bring_error_food,
-		taken: m.bring_page_error_taken,
+		taken: m.bring_page_error_item,
 		gone: m.bring_page_error_gone,
 		closed: m.bring_page_error_closed,
 		busy: m.invite_error_busy,
 		failed: m.bring_page_error_failed,
 		lost: m.bring_page_error_lost
 	};
+
+	const says = (why: Problem) =>
+		why === 'taken' && late.length > 0
+			? m.bring_page_error_taken({ things: list.format(late) }, options)
+			: messages[why]({}, options);
+
+	// What is typed is there again when the phone has put the page away, as to look at a menu.
+	const KEY = 'helper-brings:';
+	let restored = $state(false);
+	onMount(() => {
+		try {
+			const saved = sessionStorage.getItem(KEY + location.pathname);
+			if (saved) {
+				draft = { ...draft, ...(JSON.parse(saved) as typeof draft) };
+				changing = true;
+			}
+		} catch {
+			// No storage, or not ours.
+		}
+		restored = true;
+	});
+	$effect(() => {
+		const typed = JSON.stringify(draft);
+		if (!restored || !open) return;
+		try {
+			if (typed === JSON.stringify(chosen())) sessionStorage.removeItem(KEY + location.pathname);
+			else sessionStorage.setItem(KEY + location.pathname, typed);
+		} catch {
+			// Only a help.
+		}
+	});
+	function forget() {
+		try {
+			sessionStorage.removeItem(KEY + location.pathname);
+		} catch {
+			// Only a help.
+		}
+	}
 
 	async function change() {
 		draft = chosen();
@@ -75,6 +115,7 @@
 		document.getElementById('bring-title')?.focus();
 	}
 	async function stop() {
+		forget();
 		changing = false;
 		problem = null;
 		await tick();
@@ -89,12 +130,18 @@
 				await update({ reset: false });
 				onsent?.();
 				changing = false;
+				forget();
 				said = m.bring_page_saved({}, options);
 			} else {
 				// The error page would take what was typed.
 				problem =
 					result.type === 'failure' ? ((result.data?.bringProblem as Problem) ?? 'failed') : 'lost';
 				if (!['own', 'food', 'lost'].includes(problem)) await onrefused?.();
+				const gone = bring.items.filter(
+					({ id, taken, mine }) => taken && !mine && draft.items.includes(id)
+				);
+				late = gone.map(itemName);
+				draft.items = draft.items.filter((id) => !gone.some((one) => one.id === id));
 			}
 			sending = false;
 			await tick();
@@ -118,7 +165,8 @@
 			<form method="POST" action="?/bring" novalidate use:enhance={send}>
 				{#if asked}
 					<fieldset>
-						<legend>{m.bring_page_lead({}, options)}</legend>
+						<legend class="visually-hidden">{m.bring_page_title({}, options)}</legend>
+						<p>{m.bring_page_lead({}, options)}</p>
 						<div class="choices">
 							{#each things as thing (thing)}
 								<label>
@@ -151,7 +199,7 @@
 				{/if}
 				{#if problem && problem !== 'own' && problem !== 'food'}
 					<p class="error" id="bring-error" role="alert" tabindex="-1">
-						{messages[problem]({}, options)}
+						{says(problem)}
 					</p>
 				{/if}
 				<div class="ways">
@@ -178,7 +226,7 @@
 			{/if}
 			{#if problem}
 				<p class="error" id="bring-error" role="alert" tabindex="-1">
-					{messages[problem]({}, options)}
+					{says(problem)}
 				</p>
 			{/if}
 			{#if !fixed}
@@ -221,6 +269,7 @@
 		gap: 0.5rem;
 		width: 100%;
 		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	form {
@@ -247,10 +296,6 @@
 		margin: 0;
 		padding: 0;
 		border: none;
-	}
-
-	legend {
-		padding: 0;
 	}
 
 	.choices {

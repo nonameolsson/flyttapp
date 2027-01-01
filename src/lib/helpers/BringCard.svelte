@@ -57,7 +57,10 @@
 	/** What is wrong is taken away when the field is changed. */
 	let fixed = $state(false);
 	const wrong = $derived(!fixed && form?.about === 'asks' && form.asksProblem === true);
-	let copied = $state<boolean | null>(null);
+	const text = $derived(order.lines.map(orderLine).join('\n'));
+	/** What was copied, so that a new answer can be copied again; false when the phone said no. */
+	let copy = $state<string | false | null>(null);
+	const copied = $derived(copy === text);
 
 	async function change() {
 		draft = {
@@ -75,9 +78,10 @@
 		await tick();
 		document.getElementById('bring-change')?.focus();
 	}
-	async function copy() {
-		copied = await copyText(order.lines.map(orderLine).join('\n'));
-		onsaid(copied ? m.bring_order_copied() : '');
+	async function copyOrder() {
+		const now = text;
+		copy = (await copyText(now)) && now;
+		onsaid(copy ? m.bring_order_copied() : '');
 	}
 </script>
 
@@ -156,7 +160,9 @@
 		<p>
 			{wanted.length > 0 ? m.bring_asking({ things: list.format(wanted) }) : m.bring_asks_nothing()}
 		</p>
-		{#if missing.length > 0}
+		{#if missing.length > 0 && missing.length === wanted.length}
+			<p>{m.bring_missing_all()}</p>
+		{:else if missing.length > 0}
 			<p><strong>{m.bring_missing({ things: list.format(missing) })}</strong></p>
 		{:else if someone && wanted.length > 0}
 			<p>{m.bring_all()}</p>
@@ -176,10 +182,10 @@
 				{#if order.missing.length > 0}
 					<p>{m.bring_order_missing({ names: list.format(order.missing) })}</p>
 				{/if}
-				<button type="button" class="secondary" onclick={copy}>
+				<button type="button" class="secondary" onclick={copyOrder}>
 					{copied ? m.bring_order_copied() : m.bring_order_copy()}
 				</button>
-				{#if copied === false}<p role="alert">{m.bring_order_refused()}</p>{/if}
+				{#if copy === false}<p role="alert">{m.bring_order_refused()}</p>{/if}
 			{:else}
 				<p>{m.bring_order_none()}</p>
 			{/if}
@@ -205,6 +211,7 @@
 		gap: 0.75rem;
 		width: 100%;
 		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	section > *,

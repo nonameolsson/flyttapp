@@ -6292,7 +6292,7 @@
 	"bring_page_taken": "{item}: det tar {name} med",
 	"bring_page_taken_by_other": "{item}: det tar någon annan med",
 	"bring_page_own": "Något annat (valfritt)",
-	"bring_page_own_hint": "Till exempel en stege eller en verktygslåda.",
+	"bring_page_own_hint": "Till exempel en verktygslåda eller en förlängningssladd.",
 	"bring_page_food_hint": "Skriv inte om allergier här. Säg det direkt till dem du hjälper.",
 	"bring_page_save": "Spara",
 	"bring_page_mine": "Du tar med: {things}",
@@ -6305,7 +6305,7 @@
 	"bring_page_saved": "Det är sparat.",
 	"bring_error_own": "Skriv högst 60 tecken, utan personnummer.",
 	"bring_error_food": "Skriv högst 100 tecken, utan personnummer.",
-	"bring_page_error_taken": "Någon annan hann före med en sak. Inget är sparat än. Se vad som är kvar och spara igen.",
+	"bring_page_error_taken": "Någon annan hann före med {things}. Inget är sparat än. Spara igen, så sparas resten.",
 	"bring_page_error_closed": "Inbjudan är stängd, så det kunde inte sparas. Ditt svar finns kvar.",
 	"bring_page_error_gone": "Delen du skulle komma till har ändrats. Ladda om sidan.",
 	"bring_page_error_failed": "Det kunde inte sparas. Försök igen.",
@@ -6317,8 +6317,8 @@
 	"bring_order_copy": "Kopiera beställningen",
 	"bring_order_copied": "Beställningen är kopierad",
 	"bring_order_refused": "Det gick inte att kopiera. Markera texten och kopiera den själv.",
-	"bring_from_list": "Vännerna kan också ta med saker som ni annars köper. Välj dem i listan Att köpa.",
-	"bring_to_list": "Att köpa",
+	"bring_from_list": "Vännerna kan också ta med saker som ni annars köper.",
+	"bring_to_list": "Välj saker i listan Att köpa",
 	"bring_change": "Ändra vad ni frågar om",
 	"bring_asks": "Fråga dem som kommer om",
 	"bring_asks_food": "Fråga vad de vill äta",
@@ -6351,5 +6351,7 @@
 	"bring_asks_nothing": "Ni frågar inte om några saker.",
 	"bring_all": "Allt ni frågar om är det någon som tar med.",
 	"bring_asks_question": "Er fråga om maten: {question}",
-	"bring_notice_title": "{name} har svarat på era frågor"
+	"bring_notice_title": "{name} har svarat på era frågor",
+	"bring_page_error_item": "En av sakerna är inte kvar att ta. Inget är sparat än. Se vad som är kvar och spara igen.",
+	"bring_missing_all": "Ingen har sagt att de tar med något än."
 }

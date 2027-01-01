@@ -6292,7 +6292,7 @@
 	"bring_page_taken": "{item}: {name} is bringing it",
 	"bring_page_taken_by_other": "{item}: someone else is bringing it",
 	"bring_page_own": "Something else (optional)",
-	"bring_page_own_hint": "For example a ladder or a toolbox.",
+	"bring_page_own_hint": "For example a toolbox or an extension cord.",
 	"bring_page_food_hint": "Don’t write about allergies here. Tell the people you are helping directly.",
 	"bring_page_save": "Save",
 	"bring_page_mine": "You are bringing: {things}",
@@ -6305,7 +6305,7 @@
 	"bring_page_saved": "It is saved.",
 	"bring_error_own": "Write at most 60 characters, without personal identity numbers.",
 	"bring_error_food": "Write at most 100 characters, without personal identity numbers.",
-	"bring_page_error_taken": "Someone else got to one of the things first. Nothing is saved yet. See what is left and save again.",
+	"bring_page_error_taken": "Someone else got to {things} first. Nothing is saved yet. Save again to save the rest.",
 	"bring_page_error_closed": "The invite is closed, so this could not be saved. Your answer is still there.",
 	"bring_page_error_gone": "The part you were coming to has changed. Reload the page.",
 	"bring_page_error_failed": "This could not be saved. Try again.",
@@ -6317,8 +6317,8 @@
 	"bring_order_copy": "Copy the order",
 	"bring_order_copied": "The order is copied",
 	"bring_order_refused": "It could not be copied. Select the text and copy it yourself.",
-	"bring_from_list": "Friends can also bring things you would otherwise buy. Choose them on the list To buy.",
-	"bring_to_list": "To buy",
+	"bring_from_list": "Friends can also bring things you would otherwise buy.",
+	"bring_to_list": "Choose things on the list To buy",
 	"bring_change": "Change what you ask for",
 	"bring_asks": "Ask those who come about",
 	"bring_asks_food": "Ask what they want to eat",
@@ -6351,5 +6351,7 @@
 	"bring_asks_nothing": "You are not asking for anything to bring.",
 	"bring_all": "Someone is bringing everything you ask for.",
 	"bring_asks_question": "Your question about the food: {question}",
-	"bring_notice_title": "{name} has answered your questions"
+	"bring_notice_title": "{name} has answered your questions",
+	"bring_page_error_item": "One of the things is no longer there to take. Nothing is saved yet. See what is left and save again.",
+	"bring_missing_all": "Nobody has said they bring anything yet."
 }

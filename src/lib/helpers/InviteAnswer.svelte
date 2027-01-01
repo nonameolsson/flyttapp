@@ -403,6 +403,8 @@
 				<p>{m.invite_page_coming_to({}, options)}</p>
 				{@render comingTo(settled)}
 			{/if}
+			{#each comesLater(going, locale) as line (line)}<p>{line}</p>{/each}
+			{#if noAddress(going)}<p>{m.invite_page_address({}, options)}</p>{/if}
 			<FriendJobs parts={own ? [] : settled} {locale} fixed={closed} {onsent} {onrefused} />
 			{#if mine.bring && settled.length > 0 && !own}
 				<FriendBrings bring={mine.bring} {locale} fixed={closed} {onsent} {onrefused} />
@@ -411,8 +413,6 @@
 				<p>{m.invite_first_heavy({ things: heavy.join(' · ') }, options)}</p>
 			{/if}
 			{#if again.length === 0}{@render ask()}{/if}
-			{#each comesLater(going, locale) as line (line)}<p>{line}</p>{/each}
-			{#if noAddress(going)}<p>{m.invite_page_address({}, options)}</p>{/if}
 			{#if calendar.length > 0}<AddToCalendar parts={calendar} waiting={again} {locale} />{/if}
 		{:else if ahead.length > 0}
 			<p>
