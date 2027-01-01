@@ -14,7 +14,11 @@ Builds on [the moving plan stands on Flytten](2027-01-01-the-plan-on-flytten.md)
   when two members write the same text at once; here the texts are a few words,
   and a question would be in the way in a shop.
 - **Newest first**, so that what was just written shows under the field. What is
-  ticked goes last.
+  ticked goes last, folded, as it only grows.
+- **An open thing keeps its place.** Saying when it is needed puts it in another
+  group, but only once it is closed: otherwise its form goes off the screen.
+- **No doubles.** Two people who write on one list would buy the same thing twice,
+  so a name that is left on the list is not added again. What is bought can be.
 - **No starting task** for getting rid of things: sorting before packing (#419)
   brings it, as one task for the lists and the furniture.
 

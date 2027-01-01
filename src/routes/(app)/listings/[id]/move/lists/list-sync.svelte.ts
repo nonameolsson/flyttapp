@@ -28,7 +28,7 @@ const RETRY_MAX_MS = 60_000;
 /** A weak signal can leave a request hanging; past this it is tried again. */
 const TIMEOUT_MS = 15_000;
 
-const nowText = () => new Date().toISOString();
+const nowText = (later = 0) => new Date(Date.now() + later).toISOString();
 
 /**
  * Saves the changes to the lists (issue #394), as `box-sync.svelte.ts` saves the
@@ -115,9 +115,10 @@ export class ListSync {
 		void this.#flush();
 	};
 
-	add(list: ListName, name: string): string {
+	/** `later` keeps the order of several added at once: milliseconds after now. */
+	add(list: ListName, name: string, later = 0): string {
 		const id = crypto.randomUUID();
-		this.#change(id, { list, name: name.trim(), added: nowText() });
+		this.#change(id, { list, name: name.trim(), added: nowText(later) });
 		return id;
 	}
 

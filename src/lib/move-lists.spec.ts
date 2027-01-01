@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	changeOf,
 	dropKeptLists,
+	alreadyOn,
 	groupItems,
 	hasKeptLists,
 	keepLists,
@@ -10,6 +11,7 @@ import {
 	listCounts,
 	nameProblem,
 	parseItemChange,
+	pastedNames,
 	parseKeptLists,
 	shownItems,
 	soldFor,
@@ -158,8 +160,26 @@ describe('what the lists say', () => {
 			['later', 1],
 			['done', 1]
 		]);
-		expect(groupItems(items, 'buy', id(2))[0].items).toHaveLength(2);
+		expect(groupItems(items, 'buy', { [id(2)]: 'open' })[0].items).toHaveLength(2);
 		expect(groupItems([], 'part')).toEqual([]);
+	});
+
+	it('knows a thing that is left on the list, however it is written', () => {
+		const items = [thing(1, { name: 'Soffbord' }), thing(2, { name: 'Lampa', ...done })];
+		expect(alreadyOn(items, 'buy', '  soffbord ')?.id).toBe(id(1));
+		expect(alreadyOn(items, 'part', 'Soffbord')).toBeUndefined();
+		// What is bought already can be needed again.
+		expect(alreadyOn(items, 'buy', 'Lampa')).toBeUndefined();
+	});
+
+	it('reads a pasted list, one thing per line', () => {
+		expect(pastedNames('- Byrå\r\n\n• Lampa\n- [ ] Stol\n2. Matta\n3 rullar tejp')).toEqual([
+			'Byrå',
+			'Lampa',
+			'Stol',
+			'Matta',
+			'3 rullar tejp'
+		]);
 	});
 
 	it('sums only what has a price, and counts what has none', () => {

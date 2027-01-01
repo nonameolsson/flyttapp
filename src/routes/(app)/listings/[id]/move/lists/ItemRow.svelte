@@ -216,17 +216,20 @@
 	</button>
 	<div class="body">
 		<button type="button" class="name" id="open-{item.id}" aria-expanded={open} onclick={onopen}>
-			<span class="what">
-				{item.name}{#if (item.quantity ?? 1) > 1}<span class="times">× {item.quantity}</span>{/if}
+			<span class="lines">
+				<span class="what">
+					{item.name}{#if (item.quantity ?? 1) > 1}<span class="times">× {item.quantity}</span>{/if}
+				</span>
+				{#if facts.some(Boolean)}<span class="facts">{facts.filter(Boolean).join(' · ')}</span>{/if}
+				{#if item.note && !open}<span class="facts">{item.note}</span>{/if}
 			</span>
-			{#if facts.some(Boolean)}<span class="facts">{facts.filter(Boolean).join(' · ')}</span>{/if}
-			{#if item.note && !open}<span class="facts">{item.note}</span>{/if}
+			<span class="chev" aria-hidden="true"></span>
 		</button>
 
 		{#if item.link && !open && !item.done_at}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- a shop's or an ad's own page -->
 			<a
-				class="tap small"
+				class="link-out small"
 				href={item.link}
 				target="_blank"
 				rel="noopener noreferrer"
@@ -262,7 +265,6 @@
 
 		{#if open}
 			<div class="details">
-				{@render text('name', m.lists_name(), MAX_NAME)}
 				{#if buying}
 					{@render choices(
 						m.lists_needed(),
@@ -287,13 +289,25 @@
 					)}
 				{/if}
 				{#if buying}
-					{@render number('quantity', m.lists_quantity())}
-					{@render number('price', m.lists_price_buy())}
+					<div class="pair">
+						{@render number('quantity', m.lists_quantity())}
+						{@render number('price', m.lists_price_buy())}
+					</div>
 					{@render text('room', m.lists_room(), MAX_ROOM)}
 					{@render text('link', m.lists_link_buy(), MAX_LINK, 'url')}
 				{:else}
 					{#if item.how === 'sell'}
 						{@render number('price', m.lists_price_part())}
+						{#if !item.done_at}
+							<div>
+								<button type="button" class="secondary" onclick={() => void copyAd()}>
+									{m.lists_copy_ad()}
+								</button>
+								<p class="small" role="status">
+									{copied === null ? '' : copied ? m.lists_copied() : m.lists_copy_failed()}
+								</p>
+							</div>
+						{/if}
 						{#if item.done_at}{@render number('sold_for', m.lists_sold_for())}{/if}
 						{@render text('link', m.lists_link_part(), MAX_LINK, 'url')}
 					{/if}
@@ -312,21 +326,13 @@
 							<p class="field-error" role="alert" id="note-error-{item.id}">{errors.note}</p>
 						{/if}
 					</div>
-					{#if item.how === 'sell' && !item.done_at}
-						<div>
-							<button type="button" class="secondary" onclick={() => void copyAd()}>
-								{m.lists_copy_ad()}
-							</button>
-							<p class="small" role="status">
-								{copied === null ? '' : copied ? m.lists_copied() : m.lists_copy_failed()}
-							</p>
-						</div>
-					{/if}
 				{/if}
+				{@render text('name', m.lists_name(), MAX_NAME)}
 				<div class="ways">
 					<button type="button" class="secondary" onclick={onopen}>{m.lists_close()}</button>
 					<button type="button" class="link" onclick={onremove}>{m.lists_remove()}</button>
 				</div>
+				<p class="muted small">{m.autosave_idle()}</p>
 			</div>
 		{/if}
 	</div>
@@ -380,15 +386,16 @@
 	}
 
 	.body {
+		container-type: inline-size;
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
 
 	.name {
 		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		justify-content: center;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
 		width: 100%;
 		min-height: 2.75rem;
 		padding: 0.3rem 0;
@@ -401,6 +408,40 @@
 		letter-spacing: 0;
 		text-align: left;
 		text-transform: none;
+	}
+
+	.lines {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+
+	/* As on the tasks of the moving plan. */
+	.chev {
+		flex: none;
+		width: 0.75rem;
+		height: 0.5rem;
+		background: var(--chevron) no-repeat center / contain;
+		transform: rotate(-90deg);
+		transition: transform 150ms ease-out;
+	}
+
+	[aria-expanded='true'] .chev {
+		transform: none;
+	}
+
+	/* With very large text the words need the room. */
+	@container (max-width: 9rem) {
+		.chev {
+			display: none;
+		}
+	}
+
+	/* As high as a finger, and clear of the row above and the one below. */
+	.link-out {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
 	}
 
 	.what {
@@ -466,6 +507,17 @@
 
 	.number input {
 		max-width: 10rem;
+	}
+
+	.pair {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: 0.9rem;
+	}
+
+	.pair .number:first-child input {
+		width: 5.5rem;
 	}
 
 	.chips,

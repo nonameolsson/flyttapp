@@ -224,32 +224,48 @@ export function shownItems(
 // What the lists say
 // ---------------------------------------------------------------------------
 
-export type ItemGroup = { key: Needed | 'open' | 'done'; items: MoveItem[] };
+export type GroupKey = Needed | 'open' | 'done';
+export type ItemGroup = { key: GroupKey; items: MoveItem[] };
+
+/** Where a thing belongs: by when it is needed, if anyone has said, until it is ticked. */
+export function groupOf(item: MoveItem): GroupKey {
+	if (item.done_at) return 'done';
+	return (item.list === 'buy' && item.needed) || 'open';
+}
 
 /**
  * A list in its groups, without the empty ones: things to buy by when they are
- * needed, after those nobody has said it of, and what is ticked last. `staying`
- * was just ticked and keeps its place while the page asks about it.
+ * needed, after those nobody has said it of, and what is ticked last. `held` names
+ * the group of what keeps its place while the member is busy with it.
  */
 export function groupItems(
 	items: readonly MoveItem[],
 	list: ListName,
-	staying: string | null = null
+	held: Readonly<Record<string, GroupKey>> = {}
 ): ItemGroup[] {
 	const all = items.filter((item) => item.list === list);
-	const open = all.filter((item) => !item.done_at || item.id === staying);
-	const done = all
-		.filter((item) => !open.includes(item))
-		.sort((a, b) => Date.parse(b.done_at!) - Date.parse(a.done_at!));
-	const groups: ItemGroup[] = [
-		{ key: 'open', items: list === 'buy' ? open.filter((item) => !item.needed) : open },
-		...(list === 'buy'
-			? NEEDED.map((key) => ({ key, items: open.filter((item) => item.needed === key) }))
-			: []),
-		{ key: 'done', items: done }
-	];
+	const groups = (['open', ...NEEDED, 'done'] as const).map((key) => ({
+		key,
+		items: all.filter((item) => (held[item.id] ?? groupOf(item)) === key)
+	}));
+	groups
+		.at(-1)!
+		.items.sort((a, b) => Date.parse(b.done_at ?? '') - Date.parse(a.done_at ?? '') || 0);
 	return groups.filter((group) => group.items.length > 0);
 }
+
+const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** The thing with this name that is left on the list, so that nobody buys it twice. */
+export const alreadyOn = (items: readonly MoveItem[], list: ListName, name: string) =>
+	items.find((item) => item.list === list && !item.done_at && plain(item.name) === plain(name));
+
+/** The things in a pasted list, one per line, without its bullets, boxes and numbers. */
+export const pastedNames = (text: string): string[] =>
+	text
+		.split(/[\r\n]+/)
+		.map((line) => line.replace(/^\s*(?:(?:[-*•–]|\[[ xX]?\]|\d+[.)])\s+)+/, '').trim())
+		.filter(Boolean);
 
 /** What amounts add up to, and how many things have none. */
 export type Sum = { total: number; missing: number };
