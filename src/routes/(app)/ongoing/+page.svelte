@@ -48,6 +48,7 @@
 		type OngoingHome,
 		type Step
 	} from '#lib/listings/ongoing.ts';
+	import { questionText } from '#lib/listings/opinions.ts';
 	import { followUpDay } from '#lib/follow-up.ts';
 	import QueueAskSlip from '#lib/listings/QueueAskSlip.svelte';
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
@@ -301,8 +302,18 @@
 			.filter(Boolean)
 			.join(' · ');
 
+	/** What the other member has asked about the home. */
+	const askedText = (home: OngoingHome) =>
+		home.asked
+			? m.opinion_wonders_what({
+					name: data.other?.name ?? m.status_notice_other_member(),
+					question: questionText(home.asked)
+				})
+			: '';
+
 	/** What the step is about, in one line. */
 	function stepText({ kind, home, due, today }: Step): string {
+		if (kind === 'question') return askedText(home);
 		if (kind === 'answer') return due ? offerDayText(due, timeZone, now) : m.offer_slip_no_day();
 		if (kind === 'when' || !due) return m.status_viewing_no_time();
 		if (kind === 'viewing')
@@ -336,6 +347,8 @@
 				return { href: `${href}#rating`, label: m.ongoing_rate() };
 			case 'decide':
 				return { href: `${href}#rating`, label: m.ongoing_decide() };
+			case 'question':
+				return { href: `${href}#question`, label: m.opinion_answer_step() };
 			case 'apply':
 				// To register is a link to the landlord, at the top of the home's page.
 				return home.byQueue
@@ -682,8 +695,18 @@
 												<p class="offer"><span class="stamp">{m.ongoing_offer_stamp()}</span></p>
 											{/if}
 											<p class="line" class:pressing={pressing(step)}>{stepText(step)}</p>
-											{#if step.kind === 'apply' && facts(step.home)}
+											{#if (step.kind === 'apply' || step.kind === 'question') && facts(step.home)}
 												<p class="line">{facts(step.home)}</p>
+											{/if}
+											{#if step.home.asked && step.kind !== 'question'}
+												<p class="line">
+													<a
+														class="tap"
+														href="{resolve('/(app)/listings/[id]', { id: step.home.id })}#question"
+													>
+														{askedText(step.home)}
+													</a>
+												</p>
 											{/if}
 										</div>
 										{#if step.kind === 'apply'}{@render score(step.home)}{/if}

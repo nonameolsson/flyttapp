@@ -4,7 +4,13 @@
 	import { enhance } from '$app/forms';
 	import { adminDate } from '#lib/admin-dates.ts';
 	import { AdminForms } from '#lib/admin-forms.svelte.ts';
-	import { boioUrl, fetchText, isFetched, type LandlordErrors } from '#lib/landlords.ts';
+	import {
+		boioUrl,
+		fetchText,
+		isFetched,
+		queueAnswer,
+		type LandlordErrors
+	} from '#lib/landlords.ts';
 	import type { AdapterRequest } from '#lib/server/adapter-issue.ts';
 	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -41,7 +47,22 @@
 		untrack(() => (form && 'key' in form && form.key ? [form.key] : []))
 	);
 
-	type Fields = { name: string; municipality: string; website: string; vacancy_url?: string };
+	type Fields = {
+		name: string;
+		municipality: string;
+		website: string;
+		vacancy_url?: string;
+		queue?: string;
+		queue_url?: string;
+		queue_renew_months?: string;
+		queue_costs?: string;
+	};
+
+	const queueText = {
+		yes: m.admin_landlord_queue_yes,
+		no: m.admin_landlord_queue_no,
+		unknown: m.admin_landlord_queue_unknown
+	};
 
 	/** The submitted values when this form came back with errors, else the given ones. */
 	function fieldsFor(key: string, saved: Fields): Fields {
@@ -95,7 +116,14 @@
 	<div class="row">
 		<label>
 			{m.landlord_name_label()}
-			<input name="name" value={values.name} maxlength="100" required aria-invalid={errors.name} />
+			<input
+				name="name"
+				value={values.name}
+				maxlength="100"
+				required
+				aria-invalid={errors.name}
+				aria-describedby={errors.name ? `name-error-${key}` : undefined}
+			/>
 		</label>
 		<label>
 			{m.landlord_municipality_label()}
@@ -105,11 +133,16 @@
 				maxlength="100"
 				required
 				aria-invalid={errors.municipality}
+				aria-describedby={errors.municipality ? `municipality-error-${key}` : undefined}
 			/>
 		</label>
 	</div>
-	{#if errors.name}<p class="error" role="alert">{m.landlord_error_name()}</p>{/if}
-	{#if errors.municipality}<p class="error" role="alert">{m.landlord_error_municipality()}</p>{/if}
+	{#if errors.name}<p class="error" role="alert" id="name-error-{key}">
+			{m.landlord_error_name()}
+		</p>{/if}
+	{#if errors.municipality}<p class="error" role="alert" id="municipality-error-{key}">
+			{m.landlord_error_municipality()}
+		</p>{/if}
 	<label>
 		{m.landlord_website_label()}
 		<input
@@ -120,9 +153,12 @@
 			spellcheck="false"
 			placeholder="example.se"
 			aria-invalid={errors.website}
+			aria-describedby={errors.website ? `website-error-${key}` : undefined}
 		/>
 	</label>
-	{#if errors.website}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
+	{#if errors.website}<p class="error" role="alert" id="website-error-{key}">
+			{m.landlord_error_website()}
+		</p>{/if}
 	{#if saved.vacancy_url !== undefined}
 		<label>
 			{m.admin_landlord_vacancy_label()}
@@ -134,11 +170,69 @@
 				spellcheck="false"
 				placeholder="example.se/lediga-lagenheter"
 				aria-invalid={errors.vacancy_url}
-				aria-describedby="vacancy-hint-{key}"
+				aria-describedby="vacancy-hint-{key}{errors.vacancy_url ? ` vacancy_url-error-${key}` : ''}"
 			/>
 		</label>
 		<p class="muted small" id="vacancy-hint-{key}">{m.admin_landlord_vacancy_hint()}</p>
-		{#if errors.vacancy_url}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
+		{#if errors.vacancy_url}<p class="error" role="alert" id="vacancy_url-error-{key}">
+				{m.landlord_error_website()}
+			</p>{/if}
+
+		<label>
+			{m.admin_landlord_queue_label()}
+			<select
+				name="queue"
+				class="queue-answer"
+				value={values.queue || 'unknown'}
+				aria-describedby="queue-hint-{key}"
+			>
+				{#each ['unknown', 'yes', 'no'] as const as answer (answer)}
+					<option value={answer}>{queueText[answer]()}</option>
+				{/each}
+			</select>
+		</label>
+		<p class="muted small" id="queue-hint-{key}">{m.admin_landlord_queue_hint()}</p>
+		<!-- Shown only with "Has a queue": without one, what stands here is not saved. -->
+		<div class="queue-more">
+			<label>
+				{m.admin_landlord_queue_url_label()}
+				<input
+					name="queue_url"
+					value={values.queue_url ?? ''}
+					inputmode="url"
+					autocapitalize="off"
+					spellcheck="false"
+					placeholder="example.se/bostadsko"
+					aria-invalid={errors.queue_url}
+					aria-describedby={errors.queue_url ? `queue_url-error-${key}` : undefined}
+				/>
+			</label>
+			{#if errors.queue_url}<p class="error" role="alert" id="queue_url-error-{key}">
+					{m.landlord_error_website()}
+				</p>{/if}
+			<label>
+				{m.admin_landlord_queue_renew_label()}
+				<input
+					name="queue_renew_months"
+					value={values.queue_renew_months ?? ''}
+					inputmode="numeric"
+					autocomplete="off"
+					aria-invalid={errors.queue_renew_months}
+					aria-describedby={errors.queue_renew_months
+						? `queue_renew_months-error-${key}`
+						: undefined}
+				/>
+			</label>
+			{#if errors.queue_renew_months}
+				<p class="error" role="alert" id="queue_renew_months-error-{key}">
+					{m.queue_error_renew()}
+				</p>
+			{/if}
+			<label class="checkbox">
+				<input type="checkbox" name="queue_costs" checked={!!values.queue_costs} />
+				{m.admin_landlord_queue_costs_label()}
+			</label>
+		</div>
 	{/if}
 	{#if errorFor(key)}<p class="error" role="alert">{errorFor(key)}</p>{/if}
 {/snippet}
@@ -239,7 +333,16 @@
 	<details class="add" bind:open={adding}>
 		<summary>{m.admin_landlord_add_title()}</summary>
 		<form method="POST" action="?/save" use:enhance={forms.submit('new', { reset: true })}>
-			{@render fields('new', { name: '', municipality: '', website: '', vacancy_url: '' })}
+			{@render fields('new', {
+				name: '',
+				municipality: '',
+				website: '',
+				vacancy_url: '',
+				queue: 'unknown',
+				queue_url: '',
+				queue_renew_months: '',
+				queue_costs: ''
+			})}
 			<p class="muted small">{m.admin_landlord_add_hint()} {m.admin_landlord_add_issue_hint()}</p>
 			<button type="submit" disabled={forms.pending === 'new'}>{m.admin_landlord_add()}</button>
 			{#if form && 'saved' in form && form.saved && form.key === 'new'}
@@ -285,7 +388,8 @@
 							<span class="entry-title">
 								<strong>{landlord.name}</strong>
 								<span class="muted small">
-									{landlord.municipality} · {m.admin_landlord_used({ count: used })}
+									{landlord.municipality} · {m.admin_landlord_used({ count: used })} ·
+									{queueText[queueAnswer(landlord)]()}
 								</span>
 							</span>
 							<span class="stamp" class:good={isFetched(landlord)}>
@@ -299,7 +403,11 @@
 									name: landlord.name,
 									municipality: landlord.municipality,
 									website: landlord.website ?? '',
-									vacancy_url: landlord.vacancy_url ?? ''
+									vacancy_url: landlord.vacancy_url ?? '',
+									queue: queueAnswer(landlord),
+									queue_url: landlord.queue_url ?? '',
+									queue_renew_months: landlord.queue_renew_months?.toString() ?? '',
+									queue_costs: landlord.queue_costs ? 'on' : ''
 								})}
 								{#if page}
 									<p class="muted small">
@@ -399,6 +507,15 @@
 </section>
 
 <style>
+	.queue-more {
+		display: grid;
+		gap: 0.5rem;
+	}
+
+	form:has(:global(.queue-answer option:checked:not([value='yes']))) .queue-more {
+		display: none;
+	}
+
 	.filter {
 		display: grid;
 		gap: 0.25rem;
@@ -427,6 +544,12 @@
 	summary {
 		cursor: pointer;
 		flex-wrap: wrap;
+	}
+
+	/* With large text it takes two lines rather than widen the page. */
+	summary .stamp {
+		max-width: 100%;
+		white-space: normal;
 	}
 
 	.entry-title {

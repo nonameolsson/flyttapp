@@ -132,6 +132,9 @@
 	import { externalMapUrl, listingPin, NEAR_HOME_KM, placeFeatures } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
+	import Opinions from './Opinions.svelte';
+	import { opinionStage, standingAt, standingText } from '#lib/listings/opinions.ts';
+	import { askOther, opinionChanges } from '#lib/listings/opinion-changes.ts';
 	import { itemLabel } from '#lib/viewing.ts';
 	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
@@ -307,7 +310,10 @@
 	// it, as do a failed save and coming back to text written before the app
 	// reloaded.
 	let messageOpen = $state(false);
-	type FoldHandle = { unfold: () => Promise<void>; show: (field?: string) => Promise<void> };
+	type FoldHandle = {
+		unfold: () => Promise<void>;
+		show: (field?: string, at?: 'fold' | 'field') => Promise<void>;
+	};
 	let messageFold = $state<FoldHandle>();
 	let composer = $state<{
 		ask: (questions: Question[]) => void;
@@ -359,6 +365,19 @@
 			void fold.show();
 		};
 	}
+	/** What a second-hand letting has rules for: who has to agree, and what the rent may be. */
+	type Rule = 'consent' | 'rent';
+	/** To one of the second-hand rules, past the other. */
+	function toRule(rule: Rule, check = false) {
+		return (event: MouseEvent) => {
+			if (!rulesFold) return;
+			event.preventDefault();
+			if (check) {
+				cameFrom = { button: event.currentTarget as Element, to: 'rules', check, rule };
+			}
+			void rulesFold.show(`[data-rule='${rule}']`, 'field');
+		};
+	}
 	type Destination = 'letter' | 'reply' | 'warnings' | 'compare' | 'rules';
 	/** The button that took the member down the page, and to where, for the way back. */
 	let cameFrom = $state.raw<{
@@ -366,6 +385,8 @@
 		to: Destination;
 		/** It was a button in the check before signing, which the way back names. */
 		check?: boolean;
+		/** Which of the second-hand rules it went to. */
+		rule?: Rule;
 	} | null>(null);
 	function goBack() {
 		// The check's button may have gone with what it pointed out.
@@ -845,6 +866,10 @@
 	});
 	// What moving in costs once (spec 7.5).
 	let moveIn = $derived(moveInCost(listing, data.costs));
+	/** The ad says the deposit, or that there is none: the household's estimate is not used. */
+	let depositStated = $derived(
+		moveIn?.lines.some((line) => line.item === 'deposit' && ['stated', 'none'].includes(line.basis))
+	);
 
 	const moveInLabel: Record<MoveInLine['item'], () => string> = {
 		first_rent: () => m.move_in_item_first_rent(),
@@ -1913,6 +1938,73 @@
 	let otherMember = $derived(
 		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
 	);
+	// Asking each other (spec 7.3): what there is to ask now, and where the two stand.
+	let otherId = $derived(Object.keys(data.members).find((id) => id !== data.userId) ?? null);
+	let askStage = $derived(
+		otherId === null || current.hidden
+			? null
+			: opinionStage(current.history, Boolean(ratings.mine || ratings.other), new Date())
+	);
+	let standing = $derived(
+		askStage &&
+			standingAt(
+				opinionChanges.over(data.listing.id, data.opinions),
+				askStage,
+				data.userId,
+				new Date()
+			)
+	);
+	let standingLine = $derived(
+		askStage && standing
+			? standingText(standing, askStage, {
+					me: data.userId,
+					name: otherMember ?? m.member_unknown(),
+					savedBy: current.history.find((change) => change.status === 'saved')?.changed_by ?? null
+				})
+			: ''
+	);
+	/** While a question is open, to either of them, its own section has the next step. */
+	let canAsk = $derived(standing !== null && !standing.asked && !standing.waiting);
+	const askSubmit: SubmitFunction = (input) => {
+		const stage = askStage;
+		const other = otherId;
+		if (sameTap() || !stage || !other) return input.cancel();
+		questionSaid = '';
+		const answer = opinionChanges.submit({
+			key: listing.id,
+			change: () => askOther(listing.id, other, data.userId, stage),
+			failed: failedText(),
+			retry: true
+		})(input);
+		// The button went with the question, which stands above: shown, with its way back.
+		void tick().then(() => {
+			const question = document.getElementById('question');
+			question?.scrollIntoView({ block: 'nearest' });
+			if (!document.activeElement || document.activeElement === document.body)
+				question?.querySelector('button')?.focus({ preventScroll: true });
+		});
+		return answer;
+	};
+	let questionSaid = $state('');
+	function questionTakenBack(done: boolean) {
+		questionSaid = done ? m.opinion_taken_back() : '';
+		if (!done) return;
+		void refocus(
+			() =>
+				[...document.querySelectorAll<HTMLElement>('.ask-other')].find((button) =>
+					button.checkVisibility()
+				) ?? document.querySelector<HTMLElement>('[aria-controls="tag-more"]')
+		);
+	}
+	// A notice or a step on På gång leads to the question (#question).
+	afterNavigate(() => {
+		if (location.hash !== '#question') return;
+		void tick().then(() => {
+			const question = document.getElementById('question');
+			question?.scrollIntoView({ block: 'center' });
+			question?.querySelector('h2')?.focus({ preventScroll: true });
+		});
+	});
 	let ratingError = $derived(form && 'ratingError' in form ? (form.ratingError ?? null) : null);
 	$effect(() => {
 		if (ratingError) folds.visit = true;
@@ -2353,7 +2445,6 @@
 						{looked}
 						dismissed={signsDismissed}
 						onsigns={fromCheck('warnings', warningsFold)}
-						type={listing.type}
 						viewingUsed={data.viewingUsed}
 						description={listing.description}
 						{listingLang}
@@ -2363,9 +2454,8 @@
 						inLetter={(question: Question) => composer?.holds(question) ?? false}
 						{rentLine}
 						oncompare={compared ? fromCheck('compare', compareFold) : undefined}
-						onrules={listing.contract_type === 'first_hand'
-							? undefined
-							: fromCheck('rules', rulesFold)}
+						onconsent={listing.contract_type === 'first_hand' ? undefined : toRule('consent', true)}
+						onrules={listing.contract_type === 'first_hand' ? undefined : toRule('rent', true)}
 						userId={data.userId}
 						members={data.members}
 						{timeZone}
@@ -2622,8 +2712,8 @@
 				</a>
 			</p>
 			<p class="muted small">{m.floor_plan_note()}</p>
-			<details class="plan-letters">
-				<summary>{m.floor_plan_letters_title()}</summary>
+			<div class="plan-letters">
+				<h4>{m.floor_plan_letters_title()}</h4>
 				<dl>
 					{#each PLAN_LETTERS as { letters, meaning } (letters)}
 						<div>
@@ -2633,7 +2723,7 @@
 					{/each}
 				</dl>
 				<p class="muted small">{m.floor_plan_letters_note()}</p>
-			</details>
+			</div>
 		</Fold>
 	{/if}
 	<Fold
@@ -2881,6 +2971,7 @@
 			<p class="muted small">{m.cost_explained()}</p>
 			<CostAdjust
 				{form}
+				about={m.cost_title()}
 				note={m.costs_estimates_note()}
 				fields={[
 					{
@@ -2973,6 +3064,8 @@
 			{/if}
 			<CostAdjust
 				{form}
+				about={m.move_in_title()}
+				note={depositStated ? m.costs_deposit_stated() : undefined}
 				fields={[
 					{
 						name: 'move_in_deposit_months',
@@ -2998,7 +3091,7 @@
 				answer={compared}
 				similar={data.similarHomes}
 				type={listing.type}
-				onrules={toFold(rulesFold)}
+				onrules={toRule('rent')}
 			/>
 		</Fold>
 	{/if}
@@ -3040,8 +3133,11 @@
 			bind:open={folds.rules}
 			bind:this={rulesFold}
 		>
-			{@render wayBack('rules')}
-			<RentRules {unknown} compared={compared?.state === 'compared'} />
+			<RentRules {unknown} compared={compared?.state === 'compared'} type={listing.type}>
+				{#snippet back(rule)}
+					{#if cameFrom?.rule === rule}{@render wayBack('rules')}{/if}
+				{/snippet}
+			</RentRules>
 		</Fold>
 	{/if}
 
@@ -3257,6 +3353,16 @@
 	</details>
 {/snippet}
 
+<!-- Asks the other member what they think of the home (spec 7.3). -->
+{#snippet askButton()}
+	{#if canAsk && askStage && otherMember}
+		<form method="POST" action="?/ask" use:enhance={askSubmit}>
+			<input type="hidden" name="stage" value={askStage} />
+			<button type="submit" class="link ask-other">{m.opinion_ask({ name: otherMember })}</button>
+		</form>
+	{/if}
+{/snippet}
+
 <!-- Said before it is saved, where the answer was given. -->
 {#snippet confirmStep()}
 	<div class="confirm-step">
@@ -3436,6 +3542,7 @@
 				<button type="button" class="link" onclick={() => void answerWith('offered')}>
 					{m.now_got_it()}
 				</button>
+				{#if !saidYes && !standing?.other?.answer}{@render askButton()}{/if}
 			</div>
 		</div>
 	{/if}
@@ -3655,6 +3762,7 @@
 						<button type="button" class="link" onclick={() => void answerWith('declined')}>
 							{m.going_on_no()}
 						</button>
+						{#if !standing?.other?.answer}{@render askButton()}{/if}
 					</div>
 				{/if}
 			{:else}
@@ -4177,6 +4285,7 @@
 								</ShareListing>
 							{/key}
 							<div class="more-actions">
+								{@render askButton()}
 								{#if !applicationFirst}
 									<button type="button" class="link" onclick={() => void changeStatus()}>
 										{m.listing_change_status()}
@@ -4238,6 +4347,22 @@
 			</div>
 		</div>
 
+		<p class="visually-hidden" role="status">{questionSaid}</p>
+		{#if standing && askStage && otherId && (standing.asked || standingLine)}
+			{#key `${listing.id}/${askStage}`}
+				<Opinions
+					listingId={listing.id}
+					stage={askStage}
+					{standing}
+					line={standingLine}
+					me={data.userId}
+					other={{ id: otherId, name: otherMember ?? m.member_unknown() }}
+					again={askSubmit}
+					ontakenback={questionTakenBack}
+					failed={failedText}
+				/>
+			{/key}
+		{/if}
 		{#if applicationFirst}{@render now()}{/if}
 		{#if data.movePlan || data.inspected || status === 'signed'}
 			<!-- Once signed, the move is what comes next (spec 7.19): the plan, or the offer to make one. -->
@@ -5045,9 +5170,14 @@
 
 	.plan-letters dl {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
 		gap: 0.25rem 1rem;
-		margin: 0.5rem 0;
+		margin: 0.25rem 0 0.5rem;
+	}
+
+	.plan-letters h4 {
+		margin: 1rem 0 0;
+		font-size: 1rem;
 	}
 
 	.plan-letters dl div {
@@ -5056,14 +5186,18 @@
 	}
 
 	.plan-letters dt {
-		min-width: 2.75rem;
+		flex: none;
+		width: 2rem;
 		font-family: var(--font-label);
 		font-weight: 600;
 		letter-spacing: 0.06em;
 	}
 
 	.plan-letters dd {
+		min-width: 0;
 		margin: 0;
+		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	.plan-box {

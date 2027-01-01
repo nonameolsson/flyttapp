@@ -1,5 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
-import type { FetchedSourceName } from '#lib/supabase/database.types.ts';
+import { wholeNumber } from '#lib/typed-number.ts';
+import { MAX_RENEW_MONTHS, parseQueueUrl } from '#lib/queues.ts';
+import type { FetchedSourceName, LandlordQueue } from '#lib/supabase/database.types.ts';
 
 /**
  * Local landlords (spec 5, 7.10). The catalog lives in the database
@@ -22,6 +24,14 @@ export type Landlord = {
 	vacancy_url?: string | null;
 	/** The landlord's page on Boio (boio.se/hyra/hyresvard/<slug>): its homes come through Boio. */
 	boio_slug?: string | null;
+	/** Whether it has a queue of its own (spec 7.14); null when nobody has checked. */
+	has_queue?: boolean | null;
+	/** The page where a member joins the queue. */
+	queue_url?: string | null;
+	/** How often the place in the queue must be renewed, when its page says so. */
+	queue_renew_months?: number | null;
+	/** Whether its page says that the queue costs money. */
+	queue_costs?: boolean;
 };
 
 /** Landlord ids that have an adapter. Add a new landlord adapter here too. */
@@ -125,10 +135,23 @@ export type LandlordInput = {
 	municipality: string;
 	website: string | null;
 	vacancy_url: string | null;
+	queue: LandlordQueue;
+	queue_url: string | null;
+	queue_renew_months: number | null;
+	queue_costs: boolean;
 };
 export type LandlordErrors = Partial<
-	Record<'name' | 'municipality' | 'website' | 'vacancy_url', true>
+	Record<
+		'name' | 'municipality' | 'website' | 'vacancy_url' | 'queue_url' | 'queue_renew_months',
+		true
+	>
 >;
+
+/** What the catalog says about a landlord's queue, as the admin form's answer. */
+export function queueAnswer(landlord: Pick<Landlord, 'has_queue'>): LandlordQueue {
+	if (landlord.has_queue == null) return 'unknown';
+	return landlord.has_queue ? 'yes' : 'no';
+}
 
 /** Reads a landlord form (admin catalog or a member's suggestion). */
 export function parseLandlordForm(
@@ -143,14 +166,41 @@ export function parseLandlordForm(
 	const municipality = text('municipality');
 	const website = parseWebsite(text('website'));
 	const vacancyUrl = parseWebsite(text('vacancy_url'));
+	const answer = text('queue');
+	const queue: LandlordQueue = answer === 'yes' || answer === 'no' ? answer : 'unknown';
+	// Only a landlord with a queue has more to say about it; the form hides the fields otherwise.
+	const queueUrl = queue === 'yes' ? parseQueueUrl(text('queue_url')) : null;
+	const typedMonths = queue === 'yes' ? text('queue_renew_months') : '';
+	const months = typedMonths === '' ? null : wholeNumber(typedMonths);
 	if (name === '' || name.length > 100) errors.name = true;
 	if (municipality === '' || municipality.length > 100) errors.municipality = true;
 	if (website === undefined) errors.website = true;
 	if (vacancyUrl === undefined) errors.vacancy_url = true;
-	if (Object.keys(errors).length > 0 || website === undefined || vacancyUrl === undefined) {
+	if (queueUrl === undefined) errors.queue_url = true;
+	if (months !== null && !(Number.isInteger(months) && months >= 1 && months <= MAX_RENEW_MONTHS)) {
+		errors.queue_renew_months = true;
+	}
+	if (
+		Object.keys(errors).length > 0 ||
+		website === undefined ||
+		vacancyUrl === undefined ||
+		queueUrl === undefined
+	) {
 		return { ok: false, errors };
 	}
-	return { ok: true, value: { name, municipality, website, vacancy_url: vacancyUrl } };
+	return {
+		ok: true,
+		value: {
+			name,
+			municipality,
+			website,
+			vacancy_url: vacancyUrl,
+			queue,
+			queue_url: queueUrl,
+			queue_renew_months: months,
+			queue_costs: queue === 'yes' && text('queue_costs') !== ''
+		}
+	};
 }
 
 /** Whether a landlord lets homes in this municipality (its main one or any other it is known in). */

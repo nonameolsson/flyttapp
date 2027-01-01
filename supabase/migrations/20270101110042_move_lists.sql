@@ -136,7 +136,7 @@ create policy "Members can remove their household's things for the move"
 -- Leaving the household, and the member's own data
 -- ---------------------------------------------------------------------------
 
--- As in 20261222060049_move_plan.sql, plus the things: the leaver buys none of them.
+-- As in 20270101105319_ask_about_home.sql, plus the things: the leaver buys none of them.
 create or replace function private.detach_member(p_user_id uuid, p_household_id uuid, p_reason text)
 returns void
 language plpgsql
@@ -147,6 +147,13 @@ begin
 	delete from public.finance_profile where user_id = p_user_id;
 	delete from public.housing_queue where user_id = p_user_id and household_id = p_household_id;
 	delete from public.listing_rating where user_id = p_user_id and household_id = p_household_id;
+	-- What they thought of a home goes with them, and so do their questions.
+	delete from public.listing_opinion where user_id = p_user_id and household_id = p_household_id;
+	update public.listing_opinion set asked_by = null, asked_at = null
+		where asked_by = p_user_id and household_id = p_household_id;
+	delete from public.opinion_notice n
+		using public.listing l
+		where n.listing_id = l.id and l.household_id = p_household_id;
 	-- The plan stays with the household. What was about the leaver's own old
 	-- home goes with them; the rest of their tasks belong to nobody in particular.
 	delete from public.move_task
@@ -171,7 +178,7 @@ begin
 end;
 $$;
 
--- As in 20270101075548_correct_plan_openings.sql, plus move_item.
+-- As in 20270101105319_ask_about_home.sql, plus move_item.
 create or replace function public.export_my_data()
 returns jsonb
 language plpgsql
@@ -337,6 +344,19 @@ begin
 									where mine.listing_id = l.id and mine.user_id = v_user_id
 								)
 							)
+					),
+					-- What each member thinks of the home, which both can see.
+					'listing_opinion', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(op), v_user_id,
+									array['household_id', 'listing_id', 'noticed_at'],
+									array['user_id', 'asked_by']
+								) order by op.user_id = v_user_id desc, op.stage
+							), '[]')
+						from public.listing_opinion op
+						where op.listing_id = l.id and op.household_id = v_household_id
+							and num_nonnulls(op.answer, op.asked_at) > 0
 					),
 					'scam_flag', (
 						select coalesce(jsonb_agg(

@@ -52,7 +52,11 @@ function values(form: FormData) {
 		name: formText(form, 'name'),
 		municipality: formText(form, 'municipality'),
 		website: formText(form, 'website'),
-		vacancy_url: formText(form, 'vacancy_url')
+		vacancy_url: formText(form, 'vacancy_url'),
+		queue: formText(form, 'queue'),
+		queue_url: formText(form, 'queue_url'),
+		queue_renew_months: formText(form, 'queue_renew_months'),
+		queue_costs: formText(form, 'queue_costs')
 	};
 }
 
@@ -79,7 +83,7 @@ export const actions: Actions = {
 		if (!parsed.ok) {
 			return fail(400, { key, errors: parsed.errors, values: values(form) });
 		}
-		const { name, municipality, website, vacancy_url } = parsed.value;
+		const { name, municipality, website, vacancy_url, queue } = parsed.value;
 		const id = existing || landlordId(name);
 		if (!id) {
 			return fail(400, { key, errors: badName, values: values(form) });
@@ -90,7 +94,11 @@ export const actions: Actions = {
 			p_municipality: municipality,
 			p_website: website,
 			p_new: !existing,
-			p_vacancy_url: vacancy_url
+			p_vacancy_url: vacancy_url,
+			p_queue: queue,
+			p_queue_url: parsed.value.queue_url,
+			p_queue_renew_months: parsed.value.queue_renew_months,
+			p_queue_costs: parsed.value.queue_costs
 		});
 		if (error) {
 			return fail(400, {

@@ -126,8 +126,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   household's own alike homes from `similar_listings()`, which repeats the
   rule: change both together. `listing.municipality` is filled by a trigger
   from the town table. The listing page's two rows are `RentComparison.svelte`
-  and `RentRules.svelte` (which rent rule applies to a second-hand home; read
-  the laws before changing it).
+  and `RentRules.svelte` (who has to agree to a second-hand letting and which rent rule
+  applies; read the laws before changing it).
   With too few alike homes the row shows SCB's median rent per m² in the
   municipality (`src/lib/rent-scb.ts`, built by `scripts/rents/build-scb.mjs`
   and renewed each October), with no verdict.
@@ -260,6 +260,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/server/status-notices.ts` sends it. Call `tellOtherMember()` after
   every `saveStatus()` in a route: it sends about 17 seconds later with
   `waitUntil()`, and the hourly run sends what was held or failed.
+- `src/lib/listings/opinions.ts`: asking the other member about a home (spec 7.3, issue #406): what is
+  asked at which stage (`opinionStage()`), where the two stand and the wording; pure. `opinion-changes.ts`
+  beside it holds the changes at the tap, `src/lib/server/opinions.ts` the form actions, and
+  `Opinions.svelte` on the listing page shows it (`#question`). Written only through the database functions,
+  which queue the notices (`opinion_notice`, `src/lib/opinion-notices.ts`, sent by `status-notices.ts`).
+  An answer never changes a status, hides a home or moves the score.
 - `src/lib/device.ts`: which phone and browser this is, and how it installs
   the app (pure, tested); `src/lib/install/` holds the live install state
   (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated
@@ -419,7 +425,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   next renewal date and its state, the form and the reminder text. The
   database decides which reminders are due (`pending_queue_reminders()`);
   `src/lib/server/queue-reminders.ts` sends them after the listing
-  reminders, logged in `queue_reminder`. The app never computes queue points.
+  reminders, logged in `queue_reminder`. The app never computes queue points. No interval means not known
+  unless `never_renew` is set. `src/lib/queue-visits.ts` keeps which pages were opened today (cleared at sign-out).
+  `src/lib/queue-suggestions.ts` suggests queues to join from `landlord.has_queue` and `queue_url`, set
+  by an admin who has read the landlord's own page (null: not known, never suggested).
 - `src/lib/move-plan.ts`: the moving plan of a signed home (spec 7.19): the
   starting tasks and their dates (`suggestedDate()`, `noticeAdvice()`), what
   moves with the move-in date, the forms and the reminder text. It stands on Flytten,
@@ -801,7 +810,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   The listing page is built by stage (spec 7.2): the tag, the "Now" card with the one next step
   (`now()` on the page; an answer there goes through `answerWith()`, which asks, saves and says a failure on the card), and at most six rows, ordered by `pageRows()` (`page-rows.ts`). A row is a
   `Fold.svelte` with `row`, an answer and, when something needs a look, an `alert` in red; its subjects
-  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block.
+  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block,
+  and never put a fold in a subject: two levels are the most, in the whole app.
   `Questions.svelte` lists what to ask the landlord; its button puts them in the
   letter (`addQuestions()` in `src/lib/messages.ts`, `ask()` on the composer). What the ad
   leaves out is asked by `ownQuestions()` (`src/lib/listings/questions.ts`).
