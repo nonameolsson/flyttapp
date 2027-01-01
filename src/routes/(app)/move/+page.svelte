@@ -230,6 +230,22 @@
 		};
 	});
 
+	/** When those who carry soon need it, and for as long as a link works. */
+	let helpers = $derived.by((): AnswerRow | null => {
+		if (!data.helpers) return null;
+		const row = {
+			href: resolve('/(app)/listings/[id]/move/helpers', { id }),
+			label: m.helpers_title()
+		};
+		if (data.helpers === 'suggest') return { ...row, answer: m.move_tab_helpers_none() };
+		const { until, early } = data.helpers;
+		return {
+			...row,
+			answer: m.move_tab_helpers_until({ date: date(until) }),
+			alert: early ? m.move_tab_helpers_early() : ''
+		};
+	});
+
 	/** From the day they move in, and as the record of the home after that. */
 	let inspection = $derived.by((): AnswerRow | null => {
 		const row = { href: inspectionUrl, label: m.inspection_title(), icon: 'key' as const };
@@ -263,6 +279,7 @@
 				alert: late
 			},
 			boxes,
+			helpers,
 			// Only for a home whose floor plan has a scale.
 			data.furnishing.state !== 'none' && {
 				href: resolve('/(app)/listings/[id]/furniture', { id }),
