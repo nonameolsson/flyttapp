@@ -220,6 +220,12 @@
 		<AnswerRows
 			rows={[
 				{
+					href: resolve('/(app)'),
+					label: m.nav_find(),
+					icon: 'search',
+					answer: m.us_find()
+				},
+				{
 					href: resolve('/(app)/ongoing'),
 					label: m.nav_ongoing(),
 					icon: 'home',

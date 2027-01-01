@@ -89,6 +89,7 @@
 		return save;
 	}
 	const sizeSave = saveFor('size');
+	const guarantorSave = saveFor('guarantor');
 
 	/** A change on this member's sheet was refused or did not reach the server. */
 	function notSaved(memberId: string): boolean {
@@ -160,6 +161,22 @@
 	let sizeError = $derived(
 		sizeAnswer && 'sizeError' in sizeAnswer ? (sizeAnswer.sizeError as string) : null
 	);
+	/** Whether the household's saved standard lets landlords see the guarantor. */
+	let guarantorIncluded = $derived(data.household.summary_fields?.includes('guarantor') ?? false);
+	/** Links already made keep their own choice, so the standard alone does not say who sees it. */
+	let guarantorText = $derived.by(() => {
+		const { showing, without } = data.guarantorLinks;
+		const links = guarantorIncluded
+			? without === 1
+				? m.guarantor_links_without_one()
+				: without > 1 && m.guarantor_links_without({ count: without })
+			: showing === 1
+				? m.guarantor_links_showing_one()
+				: showing > 1 && m.guarantor_links_showing({ count: showing });
+		return [guarantorIncluded ? m.guarantor_shown() : m.guarantor_hidden(), links]
+			.filter(Boolean)
+			.join(' ');
+	});
 	let sizeWrong = $derived<string[]>(
 		sizeAnswer && 'sizeWrong' in sizeAnswer ? (sizeAnswer.sizeWrong as string[]) : []
 	);
@@ -399,7 +416,12 @@
 				</fieldset>
 
 				<fieldset class="part plain">
-					<legend>{m.finances_reference_title()}</legend>
+					<!-- Named as the folds under it are: a link from a home's page comes straight here. -->
+					<legend>
+						{isYou
+							? m.finances_reference_title()
+							: m.finances_reference_title_named({ name: nameOf(member) })}
+					</legend>
 					{@render text(member.id, 'reference_info', m.finances_reference_label(), stored, {
 						max: FINANCE_LIMITS.reference_info,
 						rows: 3,
@@ -552,6 +574,51 @@
 					</noscript>
 				</div>
 			</form>
+			<!-- A yes or no. Who it is, is another person's data: there is no field for it (spec 10). -->
+			<form
+				class="part"
+				method="POST"
+				action="?/guarantor"
+				use:enhance={guarantorSave.submit}
+				{@attach guarantorSave.form}
+			>
+				<h3>{m.guarantor_title()}</h3>
+				<div class="guarantor-row">
+					<label class="checkbox">
+						<input
+							type="checkbox"
+							name="has_guarantor"
+							defaultChecked={data.household.has_guarantor}
+							aria-describedby="guarantor-hint"
+						/>
+						{m.guarantor_have()}
+					</label>
+					<SaveState save={guarantorSave} idle="">
+						{#snippet more()}
+							<!-- Comes with the tick, so it is read out with "Saved"; it is seen under the hint. -->
+							{#if guarantorSave.status === 'saved' && data.household.has_guarantor}
+								<span class="visually-hidden">{guarantorText}</span>
+							{/if}
+						{/snippet}
+					</SaveState>
+					<p class="muted small" id="guarantor-hint">{m.guarantor_hint()}</p>
+				</div>
+				{#if form && 'guarantorFailed' in form && guarantorSave.answer === undefined}
+					<!-- A post without JavaScript; otherwise the line beside the box says it. -->
+					<p class="field-error" role="alert">{m.error_generic()}</p>
+				{/if}
+				{#if data.household.has_guarantor}
+					<p class="small guarantor-shown">
+						{guarantorText}
+						<a class="tap" href="{resolve('/(app)/finances/summary')}#choose-guarantor">
+							{guarantorIncluded ? m.guarantor_choose() : m.guarantor_include()}
+						</a>
+					</p>
+				{/if}
+				<noscript>
+					<button type="submit" class="secondary">{m.finances_save()}</button>
+				</noscript>
+			</form>
 		</div>
 	</section>
 
@@ -570,5 +637,43 @@
 		font-weight: 700;
 		color: var(--color-carbon);
 		white-space: nowrap;
+	}
+
+	.guarantor-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+	}
+
+	/* As large as the checklist's own boxes. */
+	.guarantor-row label {
+		min-width: 0;
+		min-height: 2.75rem;
+		hyphens: auto;
+		overflow-wrap: anywhere;
+		align-items: center;
+	}
+
+	.guarantor-row input {
+		flex: none;
+		width: 1.25rem;
+		height: 1.25rem;
+		margin: 0;
+	}
+
+	.guarantor-row #guarantor-hint {
+		flex-basis: 100%;
+		order: 1;
+	}
+
+	/* Longer than "Saved": under the text, so that it does not push it down. */
+	.guarantor-row :global(.save-status.failed) {
+		flex-basis: 100%;
+		order: 2;
+	}
+
+	.guarantor-shown {
+		margin-bottom: 0;
 	}
 </style>

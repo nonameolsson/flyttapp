@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LanguageModel } from 'ai';
-import { applicationReadiness } from '#lib/finance/readiness.ts';
 import {
 	cleanReply,
 	normalizeReply,
@@ -11,6 +10,7 @@ import {
 	type ReplyDocument
 } from '#lib/listings/reply.ts';
 import { swedishToday } from '#lib/server/describe-wishes.ts';
+import { loadReadiness } from '#lib/server/readiness.ts';
 import { aiEnabled, aiSwitchedOn, generateStructured } from '#lib/server/ai.ts';
 import type { ApplicationItem, Database } from '#lib/supabase/database.types.ts';
 
@@ -60,21 +60,8 @@ export async function documentStates(
 ): Promise<DocumentState[]> {
 	const items = documents.flatMap((document) => (document.item ? [document.item] : []));
 	if (items.length === 0) return [];
-	const [members, finances, checks] = await Promise.all([
-		supabase.from('profile').select('id').order('created_at'),
-		supabase.from('finance_profile').select('*'),
-		supabase.from('application_check').select('*')
-	]);
-	const error = members.error ?? finances.error ?? checks.error;
-	if (error || !members.data || !finances.data || !checks.data) {
-		console.error('Loading the checklist for a reply failed', error?.code, error?.message);
-		return [];
-	}
-	const readiness = applicationReadiness(
-		members.data.map((member) => member.id),
-		finances.data,
-		checks.data
-	);
+	const readiness = await loadReadiness(supabase);
+	if (!readiness) return [];
 	return items.map((item) => {
 		const states = readiness.members.map((member) => ({
 			userId: member.userId,

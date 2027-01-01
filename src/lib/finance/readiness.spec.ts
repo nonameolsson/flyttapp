@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApplicationCheckRow, ApplicationItem } from '#lib/supabase/database.types.ts';
-import { applicationReadiness, papersLeft, parseCheckForm } from './readiness.ts';
+import { applicationReadiness, papersLeft, papersToFix, parseCheckForm } from './readiness.ts';
 
 const A = 'member-a';
 const B = 'member-b';
@@ -251,5 +251,44 @@ describe('parseCheckForm', () => {
 			ok: false,
 			problem: 'personnummer'
 		});
+	});
+});
+
+describe('papersToFix', () => {
+	const employed = { user_id: A, employer: 'Exempelbolaget AB', monthly_income: 30000 };
+
+	it('names what is missing or too old, paper by paper, with whose it is', () => {
+		const readiness = applicationReadiness(
+			[A, B],
+			[employed, { ...employed, user_id: B, reference_info: 'Exempel Fastigheter' }],
+			[
+				check(A, 'employment_certificate', true, '2026-11-01'),
+				check(A, 'income_proof', true, '2026-12-01'),
+				check(B, 'employment_certificate', true, '2026-12-10')
+			],
+			TODAY
+		);
+		expect(papersToFix(readiness)).toEqual([
+			{ userId: A, item: 'employment_certificate', state: 'stale' },
+			{ userId: B, item: 'income_proof', state: 'missing' },
+			{ userId: A, item: 'references', state: 'missing' }
+		]);
+	});
+
+	it('leaves out ID, the credit check and what a member does not need', () => {
+		const readiness = applicationReadiness(
+			[A],
+			[
+				{
+					user_id: A,
+					employment_type: 'student',
+					monthly_income: 0,
+					reference_info: 'Exempel Fastigheter'
+				}
+			],
+			[],
+			TODAY
+		);
+		expect(papersToFix(readiness)).toEqual([]);
 	});
 });

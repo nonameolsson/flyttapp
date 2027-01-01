@@ -18,9 +18,25 @@ Spec: 7.19, 8, 10.
 
 På Flytten ser ni nu de närmaste uppgifterna och bockar av dem där, och Visa alla visar resten på samma sida.
 
-Den egna sidan Flyttplan är borta, men gamla notiser och länkar leder rätt. När ett kontrakt är skrivet frågar Flytten om du har slutat leta bostad. Svarar du ja får du inga fler notiser om nya bostäder, och bara Flytten och Vi är kvar som flikar. Era bostäder ligger då överst under Vi, och Leta igen tar tillbaka allt. Ni svarar var för sig.
+Den egna sidan Flyttplan är borta, men gamla notiser och länkar leder rätt. När ett kontrakt är skrivet frågar Flytten om du har slutat leta bostad. Svarar du ja får du inga fler notiser om nya bostäder, och bara Flytten och Vi är kvar som flikar. Hitta och På gång ligger då överst under Vi, och Leta igen tar tillbaka allt. Ni svarar var för sig.
 
 Spec: 7.19, 9.
+
+## 2027-01-01 — Added — Se vad som saknas innan ni söker
+
+På en bostad ni inte har sökt än står nu vilka papper som saknas eller är för gamla, och vems de är.
+
+Öppna Er ansökan och sedan Innan ni söker. Ett tryck på ett papper leder dit ni bockar av det eller skriver ett nytt datum. Ni kan söka ändå, appen stoppar er aldrig.
+
+Spec: 7.2, 7.5.
+
+## 2027-01-01 — Added — Berätta att ni har en borgensman
+
+Under Vi > Om er kan ni säga att ni har en borgensman, alltså någon som lovar att betala hyran om ni inte kan.
+
+Hyresvärden ser det bara om ni väljer att ta med det i underlaget. Appen frågar aldrig vem det är. Lämnar någon av er hushållet får ni svara igen.
+
+Spec: 7.5. Page: /finances.
 
 ## 2027-01-01 — Added — Påminnelse om att följa upp en ansökan
 

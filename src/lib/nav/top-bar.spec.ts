@@ -125,6 +125,11 @@ describe('a search that is over', () => {
 		).toBe('/ongoing');
 	});
 
+	it('finds Hitta under Vi, and its hidden homes under Hitta', () => {
+		expect(back('/(app)')?.href).toBe('/us');
+		expect(back('/(app)', { view: 'not-interested' })?.href).toBe('/');
+	});
+
 	it('never leads to Hitta, which has no tab', () => {
 		expect(back('/(app)/notifications')?.href).toBe('/move');
 		expect(back('/(app)/listings/new')).toMatchObject({ href: '/move', cancels: true });

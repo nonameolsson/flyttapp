@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { AnswerRow } from '#lib/answer-rows.ts';
@@ -84,9 +85,19 @@
 		void replaceState(resolve('/(app)/move'), page.state);
 	});
 
-	const answered = kept({
-		after: () => void refocus(() => document.getElementById('search-answer'))
-	});
+	/** The answer being sent, which its button says from the tap. */
+	let answering = $state('');
+	const answered: SubmitFunction = (input) => {
+		answering = String(input.submitter?.getAttribute('value'));
+		return kept({
+			settled: () => (answering = ''),
+			// To what stands there now: the answer, or the question again.
+			after: () =>
+				void refocus(
+					() => document.getElementById('search-answer') ?? document.getElementById('search-title')
+				)
+		})(input);
+	};
 
 	/** The form for a plan, in place of the offer of one. */
 	let making = $state(false);
@@ -275,31 +286,68 @@
 	</p>
 {/if}
 
+<!-- Both texts hold the width, so that the buttons stay where they are. -->
+{#snippet label(busy: boolean, text: string)}
+	<span class="label">
+		<span class:off={busy}>{text}</span>
+		<span class:off={!busy}>{m.household_saving()}</span>
+	</span>
+{/snippet}
+
+{#snippet search()}
+	{#if form && 'searchOver' in form && !askSearch}
+		<div class="answer" role="status" id="search-answer" tabindex="-1">
+			<p class="success">{form.searchOver ? m.move_search_off() : m.move_search_on()}</p>
+			{#if form.searchOver}
+				<form method="POST" action="?/search" use:enhance={answered}>
+					<input type="hidden" name="listing" value={id} />
+					<button type="submit" name="over" value="undo" class="link" disabled={!!answering}>
+						{m.feed_undo()}
+					</button>
+				</form>
+			{/if}
+		</div>
+	{/if}
+	{#if askSearch}
+		<section class="card next" aria-labelledby="search-title">
+			{#if !data.plan}<p class="box-label">{m.move_offer_title()}</p>{/if}
+			<h2 id="search-title" tabindex="-1">{m.move_search_title()}</h2>
+			<p>{m.move_search_body()}</p>
+			<!-- Alike: only the member knows which is theirs. -->
+			<form method="POST" action="?/search" use:enhance={answered} class="ways">
+				<input type="hidden" name="listing" value={id} />
+				<button
+					type="submit"
+					name="over"
+					value="yes"
+					class="secondary"
+					disabled={!!answering}
+					aria-busy={answering === 'yes'}
+				>
+					{@render label(answering === 'yes', m.move_search_yes())}
+				</button>
+				<button
+					type="submit"
+					name="over"
+					value="no"
+					class="secondary"
+					disabled={!!answering}
+					aria-busy={answering === 'no'}
+				>
+					{@render label(answering === 'no', m.move_search_no())}
+				</button>
+			</form>
+		</section>
+	{/if}
+{/snippet}
+
 <!-- eslint-disable svelte/no-navigation-without-resolve -- resolved above -->
 <div class="move-columns">
 	<div>
 		{#if form && 'actionError' in form && form.actionError}
 			<p class="error" role="alert">{m.error_generic()}</p>
 		{/if}
-		{#if form && 'searchOver' in form && !askSearch}
-			<p class="success" role="status" id="search-answer" tabindex="-1">
-				{form.searchOver ? m.move_search_off() : m.move_search_on()}
-			</p>
-		{/if}
-		{#if askSearch}
-			<section class="card next" aria-labelledby="search-title">
-				{#if !data.plan}<p class="box-label">{m.move_offer_title()}</p>{/if}
-				<h2 id="search-title">{m.move_search_title()}</h2>
-				<p>{m.move_search_body()}</p>
-				<form method="POST" action="?/search" use:enhance={answered} class="ways">
-					<input type="hidden" name="listing" value={id} />
-					<button type="submit" name="over" value="yes">{m.move_search_yes()}</button>
-					<button type="submit" name="over" value="no" class="secondary">
-						{m.move_search_no()}
-					</button>
-				</form>
-			</section>
-		{/if}
+		{#if !data.plan}{@render search()}{/if}
 		{#if stage && data.boxes}
 			{@const { count, out, in: inside, done } = data.boxes}
 			<section class="card next" aria-labelledby="stage-title">
@@ -351,6 +399,8 @@
 				inTab
 				bind:open={planOpen}
 			/>
+			<!-- Under what is next, which may be due today. -->
+			{@render search()}
 		{:else if making || planValues}
 			<p class="intro">{m.move_intro()}</p>
 			<section class="card next" aria-labelledby="new-plan">
@@ -368,7 +418,7 @@
 				<h2 id="next-title">{askSearch ? m.move_title() : m.move_offer_title()}</h2>
 				<p>{m.move_offer_body()}</p>
 				<p class="ways">
-					<button type="button" class:secondary={askSearch} onclick={startPlan}>
+					<button type="button" onclick={startPlan}>
 						{m.move_create()}
 					</button>
 				</p>
@@ -431,8 +481,38 @@
 		margin: 0 0 1rem;
 	}
 
-	.next h2:focus {
+	.next h2:focus,
+	.answer:focus {
 		outline: none;
+	}
+
+	.answer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1rem;
+		margin-bottom: 1rem;
+	}
+
+	.label {
+		display: inline-grid;
+	}
+
+	.label > span {
+		grid-area: 1 / 1;
+	}
+
+	.label .off {
+		visibility: hidden;
+	}
+
+	.answer p,
+	.answer form {
+		margin: 0;
+	}
+
+	.answer button {
+		min-height: 2.75rem;
 	}
 
 	/* On the same line of text beside each other, and clear of each other when they wrap. */

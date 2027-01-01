@@ -193,6 +193,25 @@ describe('contact details, household size and move-in date', () => {
 	});
 });
 
+describe('the guarantor', () => {
+	it('is one line that never says who', () => {
+		const payload = { fields: ['guarantor'], guarantor: true, members: [] } satisfies Parameters<
+			typeof buildSummary
+		>[0];
+		expect(buildSummary(payload, { locale: 'sv' }).facts).toEqual([
+			{ label: 'Borgensman', value: 'Finns' }
+		]);
+		expect(buildSummary(payload, { locale: 'en' }).facts).toEqual([
+			{ label: 'Guarantor', value: 'Yes' }
+		]);
+	});
+
+	it('says nothing when the household has none', () => {
+		const doc = buildSummary({ fields: ['guarantor'], members: [] }, { locale: 'sv' });
+		expect(doc.empty).toBe(true);
+	});
+});
+
 describe('member photos', () => {
 	const photo = '/9j/4AAQ';
 
