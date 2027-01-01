@@ -20,7 +20,11 @@
 	import { formatQueueDate } from '#lib/queues.ts';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { InviteForm } from '#lib/server/invite-actions.ts';
-	import type { MovePartFields, MovePartKind } from '#lib/supabase/database.types.ts';
+	import type {
+		MovePartFields,
+		MovePartKind,
+		MovePartPlace
+	} from '#lib/supabase/database.types.ts';
 
 	let {
 		parts,
@@ -28,15 +32,20 @@
 		moveOn,
 		today,
 		town,
+		street,
+		addressRule,
 		form,
 		onsaid
 	}: {
-		parts: readonly (MovePartFields & { id: string })[];
+		parts: readonly (MovePartFields & MovePartPlace & { id: string })[];
 		people: readonly InvitePerson[];
 		moveOn: string;
 		today: string;
 		/** Where the new home is. */
 		town: string | null;
+		street: string | null;
+		/** When friends see an address. */
+		addressRule: string;
 		form: InviteForm | null;
 		/** What was done, said aloud by the page. */
 		onsaid: (text: string) => void;
@@ -65,7 +74,7 @@
 	let choosing = $state(false);
 	/** The home they leave is the same one that is cleaned, so it is only written once. */
 	const place = $derived.by(() => {
-		if (adding === 'in') return { town, floor: null, lift: null };
+		if (adding === 'in') return { town, floor: null, lift: null, street, parking: null };
 		const old = adding === 'out' ? 'clean' : adding === 'clean' ? 'out' : null;
 		return parts.find(({ kind }) => kind === old) ?? null;
 	});
@@ -121,6 +130,7 @@
 							{part}
 							kind={part.kind}
 							day={part.day}
+							{addressRule}
 							answered={coming.map((one) => one.name)}
 							bind:dirty
 							{form}
@@ -173,6 +183,9 @@
 							</p>
 						{/if}
 						{#if partWhere(part, locale)}<p>{partWhere(part, locale)}</p>{/if}
+						{#if part.street || part.parking}
+							<p>{[part.street, part.parking].filter(Boolean).join(' · ')}</p>
+						{/if}
 						<p class="stands">
 							<strong>{partStands({ ...part, coming: coming.length }, locale)}</strong>
 							{#if coming.length > 0}<br />{list.format(coming.map((one) => one.name))}{/if}
@@ -190,6 +203,7 @@
 				kind={adding}
 				day={adding === 'clean' || moveOn < today ? '' : moveOn}
 				{place}
+				{addressRule}
 				bind:dirty
 				{form}
 				onsaved={(name: string) => saved(name, 'add-part')}

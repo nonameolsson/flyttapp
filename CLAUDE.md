@@ -513,7 +513,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   actions in `src/lib/server/invite-actions.ts`. A friend writes only through `answer_move_invite()`, known by
   a cookie (`helper_guest`) whose id the members never get. `move_helper.message` is the friend's words and
   `note` the members', which the friend must never see. `move_helper_part` keeps the day and time of the yes: compare
-  it with the part's (`was`, `moved`). `src/lib/server/helper-answers.ts` tells the members hourly and deletes the
+  it with the part's (`was`, `moved`). What shows from when (`move_invite`, issue #453) is decided in
+  `private.move_part_payload()` and never in the page: what does not show yet is not sent. It is set on
+  `helpers/shows/`, whose previews come from `preview_move_invite()`. `src/lib/server/helper-answers.ts` tells the members hourly and deletes the
   people 14 days after the last part (stage `helper_answers`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is

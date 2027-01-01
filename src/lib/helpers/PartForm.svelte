@@ -2,18 +2,23 @@
 	// What friends are asked to help with: one part of the move, new or changed (spec 7.19).
 	import { tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { INVITE_LIMITS, partName, type PartErrors } from '#lib/invite.ts';
+	import { INVITE_LIMITS, looksLikeCode, partName, type PartErrors } from '#lib/invite.ts';
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { InviteForm } from '#lib/server/invite-actions.ts';
-	import type { MovePartFields, MovePartKind } from '#lib/supabase/database.types.ts';
+	import type {
+		MovePartFields,
+		MovePartKind,
+		MovePartPlace
+	} from '#lib/supabase/database.types.ts';
 
 	let {
 		part,
 		kind,
 		day,
 		place = null,
+		addressRule,
 		answered = [],
 		dirty = $bindable(false),
 		form,
@@ -21,12 +26,14 @@
 		oncancel
 	}: {
 		/** The part to change; none for a new one of `kind`. */
-		part?: MovePartFields & { id: string };
+		part?: MovePartFields & MovePartPlace & { id: string };
 		kind: MovePartKind;
 		/** Suggested for a new one. */
 		day: string;
 		/** Where a new one is likely to be. */
-		place?: Pick<MovePartFields, 'town' | 'floor' | 'lift'> | null;
+		place?: (Pick<MovePartFields, 'town' | 'floor' | 'lift'> & MovePartPlace) | null;
+		/** When friends see the address, as the household has chosen. */
+		addressRule: string;
 		/** The names of those who come to it already. */
 		answered?: readonly string[];
 		/** Something is typed that is not saved. */
@@ -48,6 +55,8 @@
 			starts_at: part?.starts_at?.slice(0, 5) ?? '',
 			ends_at: part?.ends_at?.slice(0, 5) ?? '',
 			town: from?.town ?? '',
+			street: from?.street ?? '',
+			parking: from?.parking ?? '',
 			floor: from?.floor?.toString() ?? '',
 			lift: from?.lift === true ? 'yes' : from?.lift === false ? 'no' : '',
 			needed: part?.needed?.toString() ?? ''
@@ -67,7 +76,9 @@
 		starts_at: () => m.invite_part_error_start(),
 		ends_at: () => m.invite_part_error_end(),
 		needed: () => m.invite_part_error_needed(),
-		floor: () => m.invite_part_error_floor()
+		floor: () => m.invite_part_error_floor(),
+		street: () => m.invite_part_error_street(),
+		parking: () => m.invite_part_error_parking()
 	};
 	type Field = keyof typeof said;
 	const describe = (field: Field, hint = '') =>
@@ -175,9 +186,38 @@
 				maxlength="60"
 				autocomplete="off"
 				bind:value={draft.town}
-				aria-describedby="part-{key}-town-hint"
 			/>
-			<p class="muted small" id="part-{key}-town-hint">{m.invite_part_town_hint()}</p>
+		</div>
+		<div class="field">
+			<label for="part-{key}-street">{m.invite_part_street()}</label>
+			<input
+				id="part-{key}-street"
+				name="street"
+				maxlength={INVITE_LIMITS.street}
+				autocomplete="off"
+				bind:value={draft.street}
+				aria-invalid={errors.street ? true : undefined}
+				aria-describedby={describe('street', `part-${key}-street-hint`)}
+			/>
+			<p class="muted small" id="part-{key}-street-hint">{addressRule}</p>
+			{@render wrong('street')}
+		</div>
+		<div class="field">
+			<label for="part-{key}-parking">{m.invite_part_parking()}</label>
+			<input
+				id="part-{key}-parking"
+				name="parking"
+				maxlength={INVITE_LIMITS.parking}
+				autocomplete="off"
+				bind:value={draft.parking}
+				aria-invalid={errors.parking ? true : undefined}
+				aria-describedby={describe('parking', `part-${key}-parking-hint`)}
+			/>
+			<p class="muted small" id="part-{key}-parking-hint">{m.invite_part_parking_hint()}</p>
+			{@render wrong('parking')}
+			<p class="code" role="status">
+				{#if looksLikeCode(draft.parking)}{m.invite_code_warning()}{/if}
+			</p>
 		</div>
 		<div class="two">
 			<div class="field">
@@ -255,6 +295,10 @@
 	input,
 	select {
 		min-height: 2.75rem;
+	}
+
+	.code {
+		font-weight: 700;
 	}
 
 	.ways {

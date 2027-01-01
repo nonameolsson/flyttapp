@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+	addressUrl,
 	answersNotice,
 	boxesFirst,
+	comesLater,
+	INVITE_DEFAULTS,
 	inviteRow,
 	keptUntil,
 	lastDayOf,
 	looksLeftBehind,
 	looksLikeCode,
+	noAddress,
 	parseAnswerForm,
+	parseInviteSettings,
 	parsePartForm,
 	partName,
 	partStands,
@@ -15,8 +20,9 @@ import {
 	partWhere,
 	samePeople,
 	standing,
-	withRoute,
-	type InvitePerson
+	type InvitePerson,
+	whoComes,
+	withRoute
 } from './invite.ts';
 
 const TODAY = '2031-05-01';
@@ -180,12 +186,13 @@ describe('the people', () => {
 		expect(row({ today: '2031-05-14' })).not.toBeNull();
 	});
 
-	it('are kept until two weeks after the last part', () => {
+	it('are kept for as long as is chosen after the last part', () => {
 		expect(lastDayOf('2031-05-10', [{ day: '2031-05-02' }])).toBe('2031-05-10');
-		expect(keptUntil([{ day: '2031-05-02' }, { day: '2031-05-09' }], '2031-05-10')).toBe(
+		expect(keptUntil([{ day: '2031-05-02' }, { day: '2031-05-09' }], '2031-05-10', 14)).toBe(
 			'2031-05-23'
 		);
-		expect(keptUntil([], '2031-05-10')).toBe('2031-05-24');
+		expect(keptUntil([], '2031-05-10', 14)).toBe('2031-05-24');
+		expect(keptUntil([], '2031-05-10', 3)).toBe('2031-05-13');
 	});
 });
 
@@ -203,12 +210,23 @@ describe('the forms', () => {
 	};
 
 	it('read a part', () => {
-		expect(parsePartForm(formOf(part))).toEqual({
+		expect(parsePartForm(formOf({ ...part, street: ' Exempelgatan  1 ' }))).toEqual({
 			ok: true,
-			part: { ...part, name: null, town: 'Exempelstad', floor: -1, lift: false, needed: 4 }
+			part: {
+				...part,
+				name: null,
+				town: 'Exempelstad',
+				street: 'Exempelgatan 1',
+				parking: null,
+				floor: -1,
+				lift: false,
+				needed: 4
+			}
 		});
 		expect(
-			parsePartForm(formOf({ kind: 'trip', day: '2031-05-17', floor: '3', lift: 'yes' }))
+			parsePartForm(
+				formOf({ kind: 'trip', day: '2031-05-17', floor: '3', lift: 'yes', street: 'Storgatan 1' })
+			)
 		).toEqual({
 			ok: true,
 			part: {
@@ -218,6 +236,8 @@ describe('the forms', () => {
 				starts_at: null,
 				ends_at: null,
 				town: null,
+				street: null,
+				parking: null,
 				floor: null,
 				lift: null,
 				needed: null
@@ -235,6 +255,10 @@ describe('the forms', () => {
 		expect(errors({ day: '2031-02-30' })).toEqual({ day: 'missing' });
 		expect(errors({ starts_at: '' })).toEqual({ starts_at: 'missing' });
 		expect(errors({ ends_at: '09:00' })).toEqual({ ends_at: 'wrong' });
+		expect(errors({ street: 'x'.repeat(101), parking: '19900101-1234' })).toEqual({
+			street: 'wrong',
+			parking: 'wrong'
+		});
 		expect(errors({ needed: '21', floor: 'tre' })).toEqual({ needed: 'wrong', floor: 'wrong' });
 	});
 
@@ -308,5 +332,71 @@ describe('the notice', () => {
 			body: 'Kim och Bo kommer. Ale kan inte.'
 		});
 		expect(notice(['A', 'B', 'C', 'D', 'E'].map(can)).body).toBe('A, B, C och 2 till kommer.');
+	});
+});
+
+describe('what the invite shows', () => {
+	const hidden = {
+		times_from: null,
+		addresses: [],
+		addresses_from: null,
+		addresses_if_coming: false
+	};
+
+	it('says what comes later, once, and never what will not', () => {
+		expect(comesLater([hidden], 'sv')).toEqual([]);
+		const parts = [
+			{ ...hidden, times_from: '2031-05-13', addresses_from: '2031-05-13' },
+			{ ...hidden, addresses_from: '2031-05-09' }
+		];
+		expect(comesLater(parts, 'sv')).toEqual([
+			'Tiderna visas här från 13 maj.',
+			'Gatuadressen visas här från 9 maj.'
+		]);
+		expect(
+			comesLater([{ ...hidden, addresses_from: '2031-05-09', addresses_if_coming: true }], 'en')
+		).toEqual(['Those who are coming see the street address here from 9 May.']);
+		expect(comesLater([{ ...hidden, addresses_if_coming: true }], 'en')).toEqual([
+			'Those who are coming see the street address here.'
+		]);
+	});
+
+	it('sends friends to the one who asked only when no address will show', () => {
+		const address = { street: 'Exempelgatan 1', town: null, parking: null };
+		expect(noAddress([hidden])).toBe(true);
+		expect(noAddress([hidden, { ...hidden, addresses: [address] }])).toBe(false);
+		expect(noAddress([{ ...hidden, addresses_from: '2031-05-09' }])).toBe(false);
+		expect(addressUrl({ street: 'Exempelgatan 1', town: 'Ort' })).toBe(
+			'https://www.google.com/maps/search/?api=1&query=Exempelgatan+1%2C+Ort'
+		);
+	});
+
+	it('names only those who agreed, and counts the rest', () => {
+		expect(whoComes({ coming: 3, who: [] }, 'sv')).toBe('');
+		expect(whoComes({ coming: 1, who: ['Kim'] }, 'sv')).toBe('Kim');
+		expect(whoComes({ coming: 4, who: ['Kim', 'Bo'] }, 'sv')).toBe('Kim, Bo och 2 till');
+	});
+
+	it('is read from the form, with the start for anything else', () => {
+		expect(
+			parseInviteSettings(
+				formOf({
+					show_times: '1',
+					show_addresses: 'never',
+					addresses_to: 'everyone',
+					show_names: 'yes',
+					keep_days: '30'
+				})
+			)
+		).toEqual({
+			show_times: '1',
+			show_addresses: 'never',
+			addresses_to: 'everyone',
+			show_names: true,
+			keep_days: 30
+		});
+		expect(parseInviteSettings(formOf({ show_times: '5', keep_days: '400' }))).toEqual(
+			INVITE_DEFAULTS
+		);
 	});
 });

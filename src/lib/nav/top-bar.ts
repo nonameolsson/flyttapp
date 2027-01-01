@@ -191,6 +191,13 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		title: m.helpers_title(),
 		back: toPlan(listing?.id, tab)
 	}),
+	'/(app)/listings/[id]/move/helpers/shows': ({ listing }) => ({
+		title: m.invite_settings_title(),
+		back: {
+			href: resolve('/(app)/listings/[id]/move/helpers', { id: listing?.id ?? '' }),
+			label: m.helpers_title()
+		}
+	}),
 	'/(app)/listings/[id]/viewing': ({ listing }) => ({
 		title: listing ? listingName(listing) : '',
 		back: toListing(listing?.id, m.viewing_back())

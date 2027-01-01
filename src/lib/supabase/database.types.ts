@@ -354,14 +354,40 @@ export type MovePartFields = {
 	/** How many friends it takes. */
 	needed: number | null;
 };
+/** Where a part is, which friends see only as the invite's settings say. */
+export type MovePartPlace = { street: string | null; parking: string | null };
 
-/** The invite as a friend sees it (private.invite_payload()): how many come, never who. */
-export type InvitePayload = { parts: (MovePartPayload & { coming: number })[] };
+/** What the invite shows, and when (spec 7.19): a number is days before the move. */
+export type InviteShowFrom = 'now' | '14' | '7' | '3' | '1' | 'never';
+export type InviteSettings = {
+	show_times: InviteShowFrom;
+	show_addresses: InviteShowFrom;
+	addresses_to: 'coming' | 'everyone';
+	show_names: boolean;
+	keep_days: 3 | 14 | 30;
+};
+
+/** The invite as a friend sees it (private.invite_payload()): what does not show yet is not in it. */
+export type InvitePayload = {
+	/** Whether those who have agreed to it are named to everyone with the link. */
+	names: boolean;
+	keep_days: number;
+	parts: (MovePartPayload & { coming: number; who: string[] })[];
+};
+export type MovePartAddress = { street: string; town: string | null; parking: string | null };
 type MovePartPayload = MovePartFields & {
 	id: string;
 	/** Only a trip's: the towns of moving out and moving in. */
 	from?: string | null;
 	to?: string | null;
+	/** The day the times show, when there are some that don't yet. */
+	times_from: string | null;
+	/** A trip has up to two: where it starts and where it ends. Empty until they show. */
+	addresses: MovePartAddress[];
+	/** The day they show, when that is ahead. */
+	addresses_from: string | null;
+	/** They show, or will, only to those who have said yes to the part. */
+	addresses_if_coming: boolean;
 };
 
 /** What a browser has answered (public.my_move_answer()). */
@@ -369,6 +395,10 @@ export type MoveAnswer = {
 	name: string;
 	note: string | null;
 	declined: boolean;
+	/** They have agreed to be named to others with the link. */
+	named: boolean;
+	/** How many days after the last part this answer is kept. */
+	keep_days: number;
 	/** `was` is when it was as they said yes, if it has been moved since. */
 	parts: (MovePartPayload & { was: Pick<MovePartFields, 'day' | 'starts_at'> | null })[];
 };
@@ -385,6 +415,16 @@ export type PendingHelperAnswers = {
 	/** When the newest of the answers came. */
 	until: string;
 	answers: { name: string; declined: boolean; parts: Pick<MovePartFields, 'kind' | 'name'>[] }[];
+};
+
+/** One entry of public.pending_address_notices(): friends can see the addresses since that day. */
+export type PendingAddressNotice = Omit<
+	PendingHelperAnswers,
+	'told_until' | 'until' | 'answers'
+> & {
+	told: string | null;
+	shown_on: string;
+	to: InviteSettings['addresses_to'];
 };
 
 /** One account without a household (public.admin_accounts()). */
@@ -1888,19 +1928,40 @@ export type Database = {
 				Relationships: [];
 			};
 			move_part: {
-				Row: MovePartFields & {
-					id: string;
-					household_id: string;
-					plan_id: string;
-					created_at: string;
-				};
-				Insert: MovePartFields & { plan_id: string };
-				Update: Partial<MovePartFields>;
+				Row: MovePartFields &
+					MovePartPlace & {
+						id: string;
+						household_id: string;
+						plan_id: string;
+						created_at: string;
+					};
+				Insert: MovePartFields & Partial<MovePartPlace> & { plan_id: string };
+				Update: Partial<MovePartFields & MovePartPlace>;
+				Relationships: [
+					{
+						foreignKeyName: 'move_part_plan_id_fkey';
+						columns: ['plan_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_plan';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			/** Which members know that friends can see the addresses. Server only. */
+			move_address_notice: {
+				Row: { plan_id: string; user_id: string; shown_on: string };
+				Insert: { plan_id: string; user_id: string; shown_on: string };
+				Update: { shown_on: string };
 				Relationships: [];
 			};
-			/** Opened and closed by functions. */
+			/** Opened, closed and set by functions. */
 			move_invite: {
-				Row: { plan_id: string; household_id: string; open: boolean; opened_at: string | null };
+				Row: InviteSettings & {
+					plan_id: string;
+					household_id: string;
+					open: boolean;
+					opened_at: string | null;
+				};
 				Insert: never;
 				Update: never;
 				Relationships: [];
@@ -1923,6 +1984,10 @@ export type Database = {
 					/** A member has changed the friend's answer. */
 					corrected: boolean;
 					told_apart: boolean;
+					/** They have agreed to be named to others with the link. */
+					named: boolean;
+					/** What the page promised when they answered. */
+					keep_days: number;
 					created_by: string | null;
 					created_at: string;
 				};
@@ -1939,6 +2004,8 @@ export type Database = {
 					/** When the part was as they said yes. */
 					day: string;
 					starts_at: string | null;
+					/** False when the page showed no time then. */
+					time_known: boolean;
 				};
 				Insert: never;
 				Update: never;
@@ -2830,6 +2897,22 @@ export type Database = {
 				Returns: string | null;
 			};
 			close_move_invite: { Args: { p_listing_id: string }; Returns: undefined };
+			set_move_invite: {
+				Args: {
+					p_listing_id: string;
+					p_times: InviteShowFrom;
+					p_addresses: InviteShowFrom;
+					p_addresses_to: InviteSettings['addresses_to'];
+					p_names: boolean;
+					p_keep_days: number;
+				};
+				Returns: undefined;
+			};
+			/** The household's own look, as it is on a day: to who just looks, or who comes to it all. */
+			preview_move_invite: {
+				Args: { p_listing_id: string; p_on: string; p_coming: boolean };
+				Returns: InvitePayload | null;
+			};
 			save_move_helper: {
 				Args: {
 					p_listing_id: string;
@@ -2852,11 +2935,19 @@ export type Database = {
 					p_parts: string[];
 					p_declined: boolean;
 					p_note: string | null;
+					/** The page said that others see the name. */
+					p_named?: boolean;
 				};
+				Returns: undefined;
+			};
+			name_move_helper: {
+				Args: { p_token: string; p_guest: string; p_named: boolean };
 				Returns: undefined;
 			};
 			/** Server only (secret key). */
 			pending_helper_answers: { Args: Record<never, never>; Returns: PendingHelperAnswers[] };
+			/** Server only (secret key). */
+			pending_address_notices: { Args: Record<never, never>; Returns: PendingAddressNotice[] };
 			/** Server only (secret key): how many people were deleted. */
 			prune_move_helpers: { Args: Record<never, never>; Returns: number };
 			shared_shortlist: {
