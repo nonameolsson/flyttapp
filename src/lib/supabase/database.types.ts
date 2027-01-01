@@ -3828,6 +3828,8 @@ export type MoveTaskKind =
 	| 'mail'
 	| 'furnishing'
 	| 'cleaning'
+	| 'prepare'
+	| 'handover'
 	| 'photos'
 	| 'registration'
 	| 'keys'
@@ -3853,6 +3855,8 @@ export type MoveTaskFields = {
 	due_on?: string | null;
 	/** Changed by hand: the date stays when the move-in date moves. */
 	due_changed?: boolean;
+	/** When on that day, "09:00:00" as the database gives it; null for any time. */
+	at_time?: string | null;
 	/** Null means both members. */
 	assignee_id?: string | null;
 	note?: string | null;

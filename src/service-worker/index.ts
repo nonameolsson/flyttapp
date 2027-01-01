@@ -4,7 +4,7 @@
 // /offline, shown when a navigation fails for lack of a connection, and /slow,
 // when it has had no answer for a while, and a start page with only the app's
 // key on it, while the first page is on its way (start-page.ts). At the moving boxes' address both show the
-// boxes this phone has kept (NoPage.svelte), which are not in any cache here. It also shows push alerts (spec 7.4).
+// boxes this phone has kept, and at moving day's its times (NoPage.svelte), which are not in any cache here. It also shows push alerts (spec 7.4).
 
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';

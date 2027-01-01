@@ -17,9 +17,11 @@
 	import { dropKeptInspections } from '#lib/inspection.ts';
 	import { dropKeptBoxes } from '#lib/moving-boxes.ts';
 	import { dropAddressMessages } from '#lib/address-message.ts';
+	import { dropKeptDays } from '#lib/day-screen.ts';
 	import { dropInviteMessages } from '#lib/invite-messages.ts';
 	import { dropKeptLists } from '#lib/move-lists.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
+	import { todayIn } from '#lib/queues.ts';
 	import { dropQueueVisits } from '#lib/queue-visits.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { dropKeptLayouts } from '#lib/kept-layout.ts';
@@ -73,6 +75,7 @@
 			dropKeptViewings(localStorage, left ? 'all' : 'old');
 			dropKeptInspections(localStorage, left ? 'all' : 'old');
 			dropKeptBoxes(localStorage, left ? 'all' : 'old');
+			dropKeptDays(localStorage, left ? 'all' : 'signin', todayIn('Europe/Stockholm'));
 			dropKeptLists(localStorage, left ? 'all' : 'old');
 			dropAddressMessages(localStorage, left ? 'all' : 'old');
 			dropInviteMessages(localStorage, left ? 'all' : 'old');

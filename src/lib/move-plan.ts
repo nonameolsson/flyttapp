@@ -35,6 +35,8 @@ export const MOVE_TASK_KINDS = [
 	'mail',
 	'furnishing',
 	'cleaning',
+	'prepare',
+	'handover',
 	'photos',
 	'registration',
 	'keys',
@@ -57,6 +59,8 @@ const DAYS_FROM_MOVE_IN = {
 	insurance: -14,
 	mail: -14,
 	furnishing: -7,
+	prepare: -3,
+	handover: 0,
 	photos: 0,
 	// Skatteverket: at the latest one week after the move.
 	registration: 7,
@@ -305,7 +309,9 @@ export function doubleRent(
 /** `waiting` is for someone else's answer after a call, until the day to ask again. */
 export type MoveGroup = 'late' | 'week' | 'undated' | 'later' | 'waiting' | 'done';
 
-type Dated = Pick<MoveTaskRow, 'id' | 'kind' | 'due_on' | 'due_changed' | 'done_at'> & Called;
+type Dated = Pick<MoveTaskRow, 'id' | 'kind' | 'due_on' | 'due_changed' | 'done_at'> &
+	Partial<Pick<MoveTaskRow, 'at_time'>> &
+	Called;
 
 export function groupOf(
 	task: Pick<MoveTaskRow, 'kind' | 'due_on' | 'due_changed' | 'done_at'> & Called,
@@ -347,6 +353,8 @@ const dayOf = (task: Dated) =>
 function byDate(a: Dated, b: Dated): number {
 	return (
 		(dayOf(a) ?? '').localeCompare(dayOf(b) ?? '') ||
+		// What has no time can be done around what has.
+		(a.at_time ?? '99').localeCompare(b.at_time ?? '99') ||
 		MOVE_TASK_KINDS.indexOf(a.kind) - MOVE_TASK_KINDS.indexOf(b.kind) ||
 		a.id.localeCompare(b.id)
 	);
@@ -493,6 +501,8 @@ const titles: Record<Exclude<MoveTaskKind, 'custom'>, typeof m.move_task_notice>
 	mail: m.move_task_mail,
 	furnishing: m.move_task_furnishing,
 	cleaning: m.move_task_cleaning,
+	prepare: m.move_task_prepare,
+	handover: m.move_task_handover,
 	photos: m.move_task_photos,
 	registration: m.move_task_registration,
 	keys: m.move_task_keys,
@@ -634,6 +644,7 @@ export function parseMoveInForm(
 export type TaskErrors = {
 	title?: 'required' | 'too_long' | 'personnummer';
 	due_on?: 'invalid';
+	at_time?: 'invalid' | 'no_day';
 	assignee?: 'invalid';
 	note?: 'too_long' | 'personnummer';
 };
@@ -663,6 +674,10 @@ export function parseTaskForm(
 	if (dueInput !== '' && !isDay(dueInput)) errors.due_on = 'invalid';
 	const due_on = dueInput || null;
 
+	const at_time = formText(form, 'at_time').slice(0, 5) || null;
+	if (at_time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(at_time)) errors.at_time = 'invalid';
+	else if (at_time && !due_on && !errors.due_on) errors.at_time = 'no_day';
+
 	const assignee = formText(form, 'assignee_id');
 	if (assignee !== '' && !members.includes(assignee)) errors.assignee = 'invalid';
 
@@ -677,6 +692,7 @@ export function parseTaskForm(
 			title,
 			due_on,
 			due_changed: current === null || current.due_changed || current.due_on !== due_on,
+			at_time,
 			assignee_id: assignee || null,
 			note: note || null
 		}
@@ -694,7 +710,7 @@ export function parseTaskForm(
  */
 export function changedFields(form: FormData, value: Required<MoveTaskFields>): MoveTaskFields {
 	const changes: MoveTaskFields = { ...value };
-	for (const field of ['title', 'due_on', 'assignee_id', 'note'] as const) {
+	for (const field of ['title', 'due_on', 'at_time', 'assignee_id', 'note'] as const) {
 		if (!form.has(`was_${field}`) || formText(form, `was_${field}`) !== formText(form, field))
 			continue;
 		delete changes[field];

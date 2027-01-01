@@ -28,6 +28,18 @@ export function isPublicPath(pathname: string): boolean {
 	return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
+/**
+ * A page's own question for data, as the queues of what is not sent yet ask it.
+ * Signed out it needs a real 401: SvelteKit answers a redirect with 200 and a
+ * description of it, which a queue takes for saved and forgets what it held.
+ */
+export function asksForData(request: Request): boolean {
+	return (
+		(request.headers.get('accept') ?? '').includes('application/json') &&
+		!request.headers.has('x-sveltekit-action')
+	);
+}
+
 /** Only allow redirects to paths inside the app, never to another site. */
 export function safeRedirectPath(next: string | null | undefined): string {
 	if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) {

@@ -2,9 +2,11 @@
 <script lang="ts">
 	import { onMount, type Component } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { dayAt, dayCopy, dayTicksKey, type DayCopy } from '#lib/day-screen.ts';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
 	import { boxesAt, boxesCopy, hasKeptBoxes, type BoxesCopy } from '#lib/moving-boxes.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { todayIn } from '#lib/queues.ts';
 	import { arePhotosKept } from '#lib/viewing/kept-photos.ts';
 	import { isViewingKept, viewingAt } from '#lib/viewing.ts';
 
@@ -23,6 +25,35 @@
 	} | null>(null);
 	/** Anywhere else, the way to them. */
 	let boxesUrl = $state<string | null>(null);
+
+	/** Moving day as this phone last saw it, and the way to it from anywhere else. */
+	let day = $state.raw<{
+		Page: Component<{ data: DayCopy; keptAt: number }>;
+		data: DayCopy;
+		keptAt: number;
+	} | null>(null);
+	let dayUrl = $state<string | null>(null);
+
+	async function openDay(): Promise<boolean> {
+		try {
+			const home = dayAt(location.pathname);
+			const kept = dayCopy(localStorage, home, todayIn('Europe/Stockholm'));
+			if (!kept) return false;
+			const { copy, at } = kept;
+			if (!home) {
+				dayUrl = resolve('/(app)/listings/[id]/move/day', { id: copy.listing.id });
+				if (localStorage.getItem(dayTicksKey(copy.userId, copy.listing.id)))
+					noted ??= m.offline_day_kept;
+				return false;
+			}
+			const page = await import('../../routes/(app)/listings/[id]/move/day/DayPage.svelte');
+			day = { Page: page.default, data: copy, keptAt: at };
+			return true;
+		} catch {
+			// Storage off, or the app's files are not on the phone.
+			return false;
+		}
+	}
 
 	async function openBoxes(): Promise<boolean> {
 		try {
@@ -76,7 +107,7 @@
 		}
 
 		// Reload by itself when the connection comes back, unless something is being ticked off.
-		const waited = openBoxes();
+		const waited = Promise.all([openDay(), openBoxes()]).then((shown) => shown.includes(true));
 		const back = () => void waited.then((shown) => !shown && retry());
 		addEventListener('online', back);
 
@@ -98,7 +129,11 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-{#if boxes}
+{#if day}
+	<main>
+		<day.Page data={day.data} keptAt={day.keptAt} />
+	</main>
+{:else if boxes}
 	<main>
 		<boxes.Page data={boxes.data} keptAt={boxes.keptAt} />
 	</main>
@@ -117,6 +152,12 @@
 				<p>{body({}, { locale: 'en' })}</p>
 				{#if noted}<p><strong>{noted({}, { locale: 'en' })}</strong></p>{/if}
 			</section>
+			{#if dayUrl}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `openDay` -->
+				<a class="button" href={dayUrl} data-sveltekit-reload>
+					{m.offline_day_open({}, { locale: 'sv' })} · {m.offline_day_open({}, { locale: 'en' })}
+				</a>
+			{/if}
 			{#if boxesUrl}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `openBoxes` -->
 				<a class="button secondary" href={boxesUrl} data-sveltekit-reload>
@@ -127,7 +168,7 @@
 				</a>
 			{/if}
 			<div>
-				<button type="button" onclick={retry} aria-disabled={trying}>
+				<button type="button" class:secondary={dayUrl} onclick={retry} aria-disabled={trying}>
 					{retryText({}, { locale: 'sv' })} · {retryText({}, { locale: 'en' })}
 				</button>
 			</div>
