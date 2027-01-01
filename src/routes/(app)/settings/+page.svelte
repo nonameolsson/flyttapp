@@ -7,6 +7,7 @@
 	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import DeviceState from '#lib/push/DeviceState.svelte';
 	import { saveOnLeaving } from '#lib/autosave/leaving.ts';
+	import { FOLLOW_UP_DAY_OPTIONS } from '#lib/follow-up.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import { slipSize } from '#lib/autosave/slip-size.ts';
 	import {
@@ -57,6 +58,7 @@
 		quiet_hours_end: () => m.settings_quiet_end(),
 		reminder_hours_before: () => m.settings_reminder_hours(),
 		reminder_saved_days: () => m.settings_reminder_saved_days(),
+		reminder_follow_up_days: () => m.settings_follow_up_days(),
 		digest_mode: () => m.settings_digest_mode(),
 		digest_time: () => m.settings_digest_time(),
 		notify_status_changes: () => m.settings_status_changes(),
@@ -81,6 +83,7 @@
 				return m.settings_error_threshold();
 			case 'reminder_hours_before':
 			case 'reminder_saved_days':
+			case 'reminder_follow_up_days':
 				return m.settings_error_reminder();
 			case 'digest_mode':
 			case 'notify_status_changes':
@@ -100,6 +103,7 @@
 		'quiet_hours_end',
 		'reminder_hours_before',
 		'reminder_saved_days',
+		'reminder_follow_up_days',
 		'notify_status_changes',
 		'notify_notes'
 	];
@@ -426,6 +430,30 @@
 				{/each}
 			</select>
 			<p class="muted small" id="reminder-saved-hint">{m.settings_reminder_saved_hint()}</p>
+		</div>
+
+		<div class="field">
+			<label for="f-reminder_follow_up_days">{m.settings_follow_up_days()}</label>
+			<select
+				id="f-reminder_follow_up_days"
+				name="reminder_follow_up_days"
+				form={FORM_ID}
+				aria-invalid={errors.reminder_follow_up_days ? true : undefined}
+				aria-describedby="follow-up-hint"
+			>
+				{#each FOLLOW_UP_DAY_OPTIONS as days (days)}
+					<option
+						value={days}
+						selected={Number(value('reminder_follow_up_days', prefs.reminder_follow_up_days)) ===
+							days}
+					>
+						{days === 0
+							? m.settings_reminder_saved_off()
+							: m.settings_reminder_saved_option({ days })}
+					</option>
+				{/each}
+			</select>
+			<p class="muted small" id="follow-up-hint">{m.settings_follow_up_hint()}</p>
 		</div>
 
 		<hr class="perforation" />

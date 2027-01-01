@@ -22,7 +22,7 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 	const { data, error } = await supabase
 		.from('listing')
 		.select(
-			`id, title, address, type, rent_sek, rooms, closes_at, contract_type, removed_at,
+			`id, title, address, type, rent_sek, rooms, closes_at, contract_type, removed_at, kept_waiting_at,
 			listing_source (source),
 			listing_image (url, position),
 			listing_status!inner (status, viewing_at, answer_by, changed_at, changed_by),
@@ -44,6 +44,7 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 	const otherRated = new Set<string>();
 	const overall = new Map<string, number[]>();
 	const saidYes = new Set<string>();
+	const letterAt = new Map<string, string>();
 	// The viewings that are over: have they written to the landlord since?
 	const seenAt = new Map(
 		rows.flatMap(({ row, status }) =>
@@ -54,22 +55,30 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 				: []
 		)
 	);
+	// A letter sent to ask again starts the wait for an answer over.
+	const writtenTo = [
+		...seenAt.keys(),
+		...rows.filter(({ status }) => status.status === 'applied').map(({ row }) => row.id)
+	];
 	if (rows.length > 0) {
 		const [{ data: ratings, error: ratingsError }, { data: notes, error: notesError }] =
 			await Promise.all([
 				supabase.rpc('listing_ratings', { p_listings: rows.map(({ row }) => row.id) }),
-				seenAt.size > 0
+				writtenTo.length > 0
 					? supabase
 							.from('listing_note')
 							.select('listing_id, body, created_at')
-							.in('listing_id', [...seenAt.keys()])
+							.in('listing_id', writtenTo)
 					: { data: [], error: null }
 			]);
-		// Without them the page asks for a decision that may be made already.
+		// Without them the page asks for what may be done already.
 		if (notesError) console.error('Loading sent letters failed', notesError.message);
-		for (const note of notes ?? [])
-			if (isSentNote(note.body) && Date.parse(note.created_at) > seenAt.get(note.listing_id)!)
-				saidYes.add(note.listing_id);
+		for (const { listing_id, body, created_at } of notes ?? []) {
+			if (!isSentNote(body)) continue;
+			if (created_at > (letterAt.get(listing_id) ?? '')) letterAt.set(listing_id, created_at);
+			const seen = seenAt.get(listing_id);
+			if (seen !== undefined && Date.parse(created_at) > seen) saidYes.add(listing_id);
+		}
 		// Without them the page asks for a rating that may be given already.
 		if (ratingsError) console.error('Loading ratings failed', ratingsError.message);
 		for (const rating of ratings ?? []) {
@@ -106,6 +115,8 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 			changedBy: status.changed_by,
 			score: null,
 			saidYes: saidYes.has(row.id),
+			letterAt: letterAt.get(row.id) ?? null,
+			keptWaitingAt: row.kept_waiting_at,
 			mean: given.length === 2 ? (given[0] + given[1]) / 2 : null
 		};
 	});
@@ -215,6 +226,8 @@ export async function countDueToday(
 				changedBy: null,
 				score: null,
 				saidYes: false,
+				letterAt: null,
+				keptWaitingAt: null,
 				mean: null
 			}
 		];

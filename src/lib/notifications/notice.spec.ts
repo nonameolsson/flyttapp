@@ -11,6 +11,7 @@ const listing = (overrides: Partial<NoticeListing> = {}): NoticeListing => ({
 	closes_at: null,
 	removed_at: null,
 	listing_status: [],
+	kept_waiting_at: null,
 	listing_hidden: null,
 	...overrides
 });
@@ -44,6 +45,21 @@ const deadline = (closes_at: string, more: Partial<NoticeListing> = {}) => ({
 	kind: 'deadline' as const,
 	title: 'Sista ansökningsdag i morgon',
 	listing: listing({ closes_at, listing_status: [saved], ...more })
+});
+
+describe('a question whether the landlord has answered', () => {
+	const applied = { ...saved, status: 'applied' as const };
+	const asked = (more: Partial<NoticeListing> = {}) =>
+		view({ kind: 'follow_up', listing: listing({ listing_status: [applied], ...more }) }).over;
+
+	it('is over once the home has moved on, they have written again or they keep waiting', () => {
+		expect(asked()).toBe(false);
+		expect(asked({ kept_waiting_at: '2027-01-05T09:00:00Z' })).toBe(false);
+		expect(asked({ kept_waiting_at: '2027-01-13T10:00:00Z' })).toBe(true);
+		expect(asked({ letter_at: '2027-01-05T09:00:00Z' })).toBe(false);
+		expect(asked({ letter_at: '2027-01-13T10:00:00Z' })).toBe(true);
+		expect(asked({ listing_status: [{ ...applied, status: 'offered' }] })).toBe(true);
+	});
 });
 
 describe('a change at the source', () => {

@@ -30,7 +30,9 @@ export const load: PageServerLoad = async ({ locals, parent }) => {
 		other: other?.display_name ? { id: other.id, name: other.display_name } : null,
 		viewings,
 		userId: me,
-		timeZone: preferences.data.time_zone
+		timeZone: preferences.data.time_zone,
+		/** After how many days the page asks about an application (spec 7.7). */
+		followUpDays: preferences.data.reminder_follow_up_days
 	};
 };
 

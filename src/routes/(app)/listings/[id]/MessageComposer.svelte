@@ -21,7 +21,6 @@
 		emptyFields,
 		expiresSoon,
 		fillTemplate,
-		goOnBody,
 		mailtoLink,
 		MESSAGE_MAX,
 		messageSubject,
@@ -30,6 +29,7 @@
 		placeholderValues,
 		pushUndo,
 		sentNote,
+		shortLetter,
 		shouldMarkApplied,
 		storedMessageKey,
 		swapLink,
@@ -77,6 +77,7 @@
 		remembered = { templateId: null, language: null },
 		draft,
 		timeZone,
+		asksAfterwards = false,
 		onresume,
 		onstatus
 	}: {
@@ -99,6 +100,8 @@
 		/** The AI draft (issue #22): whether AI is on, and the household's saved summary fields to start from. */
 		draft: { available: boolean; options: SummaryOptions };
 		timeZone: string;
+		/** The app asks whether the landlord has answered, counted from a saved letter (spec 7.7). */
+		asksAfterwards?: boolean;
 		/** Called when the member's own text was brought back, so the page can open the fold. */
 		onresume?: () => void;
 		/** Called when saving the message also changes the status. */
@@ -425,27 +428,50 @@
 		announce(m.message_questions_added());
 	}
 
-	/** The short letter after a viewing, unless the member has a text of their own under way. */
-	export function goOn() {
+	/** The short letter asked for while a text of their own was there, which is kept. */
+	let ownText = $state<'goOn' | 'followUp' | null>(null);
+
+	/**
+	 * One of the app's short letters, after a viewing or some time after the
+	 * application, unless the member has a text of their own under way.
+	 */
+	export function write(kind: 'goOn' | 'followUp', replace = false) {
 		if (drafting) return announce(m.message_ai_working());
-		if (body !== composed) return;
-		undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: 'goOn' });
-		body = fillTemplate(goOnBody(chosen.language), placeholderValues(fullContext, chosen.language));
+		if (body !== composed && !replace) {
+			// A short letter that is there already, changed or not, is the one asked for.
+			if (lastStep?.reason !== kind) ownText = kind;
+			return;
+		}
+		ownText = null;
+		undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: kind });
+		body = fillTemplate(
+			shortLetter(kind, chosen.language),
+			placeholderValues(fullContext, chosen.language)
+		);
 		copied = null;
-		announce(m.message_go_on_done());
+		announce(stepText[kind].done());
+	}
+
+	/** Their own text for the short letter; the undo above the text brings it back. */
+	function swapOwn() {
+		if (ownText) write(ownText, true);
+		void refocus(() => textarea);
 	}
 
 	const stepText: Record<UndoReason, { done: () => string; undo: () => string }> = {
 		refill: { done: m.message_refilled, undo: m.message_undo },
 		draft: { done: m.message_ai_done, undo: m.message_ai_undo },
 		questions: { done: m.message_questions_added, undo: m.message_questions_undo },
-		goOn: { done: m.message_go_on_done, undo: m.message_go_on_undo }
+		goOn: { done: m.message_go_on_done, undo: m.message_go_on_undo },
+		followUp: { done: m.message_follow_up_done, undo: m.message_go_on_undo }
 	};
 
 	/** The chosen link goes to a summary in another language than the letter. */
 	let linkMismatch = $derived(link && link.language !== chosen.language ? link.language : null);
-	/** The chosen link stops working soon, perhaps before the landlord reads the message. */
-	let linkEnding = $derived(link && expiresSoon(link.expires_at) ? link.expires_at : null);
+	/** The link in the text stops working soon, perhaps before the landlord reads the message. */
+	let linkEnding = $derived(
+		link && body.includes(link.url) && expiresSoon(link.expires_at) ? link.expires_at : null
+	);
 
 	/** The new link that took the place of one about to end, said until another is chosen. */
 	let renewed = $state<string | null>(null);
@@ -852,6 +878,13 @@
 		</p>
 	{/if}
 
+	{#if ownText && body !== composed}
+		<div class="own-text" role="status">
+			<p class="small fallback">{m.message_own_kept()}</p>
+			<button type="button" class="link" onclick={swapOwn}>{m.message_own_swap()}</button>
+		</div>
+	{/if}
+
 	<!-- Right above the text it is about, and near the choice that changed it. -->
 	{#if lastStep}
 		<div class="text-undo" tabindex="-1" bind:this={slip}>
@@ -1063,7 +1096,11 @@
 	{#if offered}
 		<form method="POST" action="?/sent" class="sent" bind:this={sentForm} use:enhance={submitSent}>
 			<h3>{m.message_sent_title()}</h3>
-			<p class="small">{m.message_sent_hint()}</p>
+			<p class="small">
+				{status === 'applied' && asksAfterwards
+					? m.message_sent_hint_again()
+					: m.message_sent_hint()}
+			</p>
 			<input type="hidden" name="body" value={body} />
 			{#if shouldMarkApplied(status)}
 				<label class="checkbox">
@@ -1208,8 +1245,17 @@
 		margin: -0.5rem 0 0.5rem;
 	}
 
+	.own-text {
+		margin-bottom: 0.5rem;
+	}
+
+	.own-text .fallback {
+		margin-bottom: 0;
+	}
+
 	/* Thumb-sized hit areas that keep the words aligned with the text around them. */
 	.attach-offer button,
+	.own-text button,
 	.renew button,
 	.text-undo button,
 	.choices-line button,

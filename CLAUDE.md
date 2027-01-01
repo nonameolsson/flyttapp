@@ -229,6 +229,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   application day or a viewing, after days in Saved, a removed listing) and
   their text (spec 7.7); `src/lib/server/reminders.ts` sends them after the
   alerts in the same hourly run, logged in the `reminder` table.
+- `src/lib/follow-up.ts`: the day to ask whether a landlord has answered an
+  application (issue #220), one rule for the reminder (kind `follow_up`), the listing
+  page's Now card and På gång (`isSilent()`). Counted from Applied, the latest sent
+  letter (`isSentNote()`; `pending_reminders()` knows such notes by their first words),
+  the last application day or `listing.kept_waiting_at` (`keep_waiting()`).
 - An offer's last day to answer is `listing_status.answer_by`, only with
   `offered` (issue #270): reminded as kind `answer`, and what saying no or
   signing costs is `offerRulesFor()` in `src/lib/landlord-notes.ts`, only as a

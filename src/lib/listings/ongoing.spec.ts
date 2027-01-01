@@ -29,6 +29,8 @@ const home = (id: string, fields: Partial<OngoingHome> = {}): OngoingHome => ({
 	notInterested: false,
 	rated: false,
 	saidYes: false,
+	letterAt: null,
+	keptWaitingAt: null,
 	otherRated: false,
 	changedBy: null,
 	score: null,
@@ -121,7 +123,7 @@ describe('sortOngoing', () => {
 
 	it('sorts the rest by how far they have come, and leaves out what is new', () => {
 		const { waiting, signed, ended } = sorted(
-			home('a', { status: 'applied', changedAt: '2027-01-02T09:00:00Z' }),
+			home('a', { status: 'applied', changedAt: '2027-01-09T09:00:00Z' }),
 			home('b', { status: 'applied' }),
 			home('c', { status: 'signed' }),
 			home('d', { status: 'rejected' }),
@@ -157,11 +159,27 @@ describe('isSilent', () => {
 	const applied = (changedAt: string, fields: Partial<OngoingHome> = {}) =>
 		home('a', { status: 'applied', changedAt, ...fields });
 
-	it('is an application without an answer for two weeks, but not a place in a queue', () => {
-		expect(isSilent(applied('2027-01-01T20:00:00Z'), zone, now)).toBe(true);
-		expect(isSilent(applied('2027-01-02T09:00:00Z'), zone, now)).toBe(false);
+	it('is an application a week ago, but not a place in a queue', () => {
+		expect(isSilent(applied('2027-01-08T20:00:00Z'), zone, now)).toBe(true);
+		expect(isSilent(applied('2027-01-09T09:00:00Z'), zone, now)).toBe(false);
 		expect(isSilent(applied('2026-12-01T09:00:00Z', { byQueue: true }), zone, now)).toBe(false);
 		expect(isSilent(home('a', { changedAt: '2026-12-01T09:00:00Z' }), zone, now)).toBe(false);
+	});
+
+	it('follows the days the member chose, and a week when the reminder is off', () => {
+		const home = applied('2027-01-05T09:00:00Z');
+		expect(isSilent(home, zone, now, 10)).toBe(true);
+		expect(isSilent(home, zone, now, 14)).toBe(false);
+		expect(isSilent(home, zone, now, 0)).toBe(true);
+	});
+
+	it('starts over from a letter, a choice to wait and the last application day', () => {
+		const old = '2026-12-20T09:00:00Z';
+		const recent = '2027-01-12T09:00:00Z';
+		expect(isSilent(applied(old, { letterAt: recent }), zone, now)).toBe(false);
+		expect(isSilent(applied(old, { keptWaitingAt: recent }), zone, now)).toBe(false);
+		expect(isSilent(applied(old, { closes_at: '2027-01-12' }), zone, now)).toBe(false);
+		expect(isSilent(applied(old, { closes_at: '2027-01-08' }), zone, now)).toBe(true);
 	});
 
 	it('puts the silent ones first', () => {
