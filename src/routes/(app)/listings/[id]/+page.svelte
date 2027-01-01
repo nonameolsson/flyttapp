@@ -315,6 +315,8 @@
 	let composer = $state<{
 		ask: (questions: Question[]) => void;
 		write: (kind: 'goOn' | 'followUp') => void;
+		saveSent: () => boolean;
+		notSent: () => void;
 		holds: (question: Question) => boolean;
 	}>();
 	let replyFold = $state<FoldHandle>();
@@ -1271,6 +1273,8 @@
 	}
 	/** Some time after the application: a short letter that asks how it goes. */
 	function writeAgain() {
+		// The other member may have written since this page was opened.
+		void reloadPage();
 		composer?.write('followUp');
 		toLetter();
 	}
@@ -1288,20 +1292,66 @@
 			!current.hidden &&
 			timeToFollowUp(application, followUpDays, timeZone, new Date())
 	);
-	/** They keep waiting: when the question comes back. */
+	/** While nothing is asked: the day it will be. */
+	let waiting = $derived(countedFrom(application, timeZone).waited);
 	let asksAgain = $derived(
-		status === 'applied' && !byQueue && !followsUp && countedFrom(application, timeZone).waited
+		status === 'applied' && !byQueue && !followsUp
 			? followUpDay(application, followUpDays, timeZone)
 			: null
 	);
+	/** Who chose to wait: this member, until the server's answer is loaded. */
+	let waitingBy = $derived(
+		application.keptWaitingAt === listing.kept_waiting_at ? listing.kept_waiting_by : data.userId
+	);
+	/** The day the question comes back when they choose to wait now. */
+	let waitUntil = $derived(
+		followUpDay({ ...application, keptWaitingAt: new Date().toISOString() }, followUpDays, timeZone)
+	);
 	const agoOf = (value: string) => formatAgo(value, timeZone).replace(/(\d) /, '$1\u00a0');
+	/** A date that ends a sentence, where "jan." must not give two full stops. */
+	const lastDate = (value: string) => shortDate(value).replace(/\.$/, '');
 	const asksAgainText = (day: string) =>
-		m.follow_up_next({ date: shortDate(day).replace(/\.$/, '') });
+		(waiting || wroteAgain ? m.follow_up_next : m.follow_up_first)({ date: lastDate(day) });
 	/** The letter sent since the application, to ask how it goes. */
 	let wroteAgain = $derived.by(() => {
 		const from = Date.parse(application.appliedAt) + 60_000;
 		return notes.findLast((note) => isSentNote(note.body) && Date.parse(note.created_at) > from);
 	});
+	/** The other member wrote, and the landlord has not had time to answer: said before a second letter. */
+	let otherWrote = $derived(
+		asksAgain && wroteAgain?.author_id && wroteAgain.author_id !== data.userId
+			? m.going_on_written({
+					date: formatShortDateTime(wroteAgain.created_at, timeZone),
+					who: memberName(wroteAgain.author_id)
+				})
+			: null
+	);
+	/** Since when a letter has waited for the answer to whether it was sent (bound to the composer). */
+	let letterOut = $state<number | null>(null);
+	/** Asked on the card too, which is what shows when they come back from the landlord's page. */
+	let asksSent = $derived(
+		status === 'applied' &&
+			!byQueue &&
+			!current.hidden &&
+			letterOut !== null &&
+			letterOut > Date.parse(application.appliedAt)
+	);
+	const toNowHeading = () => refocus(() => nowCard?.querySelector('h2'));
+	function saveSent() {
+		if (composer?.saveSent()) void toNowHeading();
+		else toLetter();
+	}
+	/** "We have an answer": the card asks which. */
+	let whichFor = $state<string | null>(null);
+	let asksAnswer = $derived(whichFor === listing.id && status === 'applied');
+	function askAnswer() {
+		whichFor = listing.id;
+		void toNowHeading();
+	}
+	async function heard(picked: ListingStatusName) {
+		await answerWith(picked);
+		whichFor = null;
+	}
 	/** The letter sent since the viewing: they have said that they want the home. */
 	let saidYes = $derived.by(() => {
 		const seen = current.status?.viewing_at;
@@ -1310,6 +1360,7 @@
 	});
 	function toMainStep() {
 		// The day, the rules and the two answers are all with the status.
+		if (mainStep === 'heard' && status === 'applied') return askAnswer();
 		if (mainStep === 'answer' || mainStep === 'heard') return void changeStatus();
 		if (mainStep !== 'reply') return toLetter();
 		cameFrom = { button: document.activeElement, to: 'reply' };
@@ -1788,6 +1839,16 @@
 		}
 	}
 	let nowCard = $state<HTMLElement>();
+	// The letter is further down the page: what it says must not move as the card changes.
+	$effect.pre(() => {
+		void asksSent;
+		const still = untrack(() => nowCard)?.nextElementSibling;
+		const top = still?.getBoundingClientRect().top;
+		if (!still || top === undefined || top > 0 || CSS.supports('overflow-anchor', 'auto')) return;
+		void tick().then(() =>
+			scrollBy({ top: still.getBoundingClientRect().top - top, behavior: 'instant' })
+		);
+	});
 	/** Beside the rows on a wide screen: taller than the window, it follows the page to its end. */
 	let sideHeight = $state(0);
 	/** Back to the list the home was opened from. */
@@ -1807,6 +1868,12 @@
 			void tick().then(() => {
 				composer?.write('followUp');
 				void messageFold?.show();
+			});
+		// "We have an answer" there: the card asks which.
+		if (location.hash === '#answer' && status === 'applied')
+			void tick().then(() => {
+				askAnswer();
+				nowCard?.scrollIntoView({ block: 'nearest' });
 			});
 	});
 	// "Rate it" on the viewing page leads here (#rating), whatever the status.
@@ -2228,6 +2295,9 @@
 				bind:this={composer}
 				{timeZone}
 				asksAfterwards={!byQueue}
+				nextAsk={asksAgain && asksAgainText(asksAgain)}
+				{otherWrote}
+				bind:outSince={letterOut}
 				listingId={listing.id}
 				onresume={() => (messageOpen = folds.application = true)}
 				context={{
@@ -3377,7 +3447,7 @@
 			{#if saidYes}
 				<p>
 					{m.going_on_written({
-						date: shortDate(saidYes.created_at),
+						date: lastDate(saidYes.created_at),
 						who: memberName(saidYes.author_id)
 					})}
 				</p>
@@ -3410,8 +3480,18 @@
 			<p class="box-label now-label">{m.now_label()}</p>
 			{@render cardFailedLine()}
 			{#if status === 'applied'}
-				<h2 tabindex="-1">{followsUp ? m.follow_up_title() : m.now_waiting()}</h2>
-				{#if sent}
+				<h2 tabindex="-1">
+					{asksAnswer
+						? m.follow_up_which()
+						: asksSent
+							? m.follow_up_sent_title()
+							: followsUp
+								? m.follow_up_title()
+								: m.now_waiting()}
+				</h2>
+				{#if asksSent && !asksAnswer}
+					<p>{m.message_sent_hint_again()}</p>
+				{:else if sent}
 					<p>
 						{(byQueue ? m.now_registered : m.now_sent)({
 							date: shortDate(sent.changed_at),
@@ -3422,51 +3502,99 @@
 							})}{/if}
 					</p>
 				{/if}
-				{#if wroteAgain}
+				{#if wroteAgain && !(asksSent && !asksAnswer)}
 					<p>
 						{m.going_on_written({
-							date: shortDate(wroteAgain.created_at),
+							date: lastDate(wroteAgain.created_at),
 							who: memberName(wroteAgain.author_id)
 						})}
 						{#if followsUp}{m.follow_up_ago({ ago: agoOf(wroteAgain.created_at) })}{/if}
 					</p>
 				{/if}
-				{#if asksAgain}
+				{#if asksAgain && !asksAnswer && !asksSent}
 					<p class="muted small">
+						{#if waiting && waitingBy}
+							{m.follow_up_waiting({ who: memberName(waitingBy) })}
+						{/if}
 						{asksAgainText(asksAgain)}
 					</p>
 				{/if}
 				{#if byQueue && listing.closes_at}<p class="muted small">{m.queue_apply_next()}</p>{/if}
 				{@render queuePlace()}
-				<div class="now-actions">
-					{#if followsUp}
-						<button type="button" onclick={writeAgain}>{m.ongoing_write_again()}</button>
-					{/if}
-					{@render nextButton(followsUp)}
-					{#if followsUp}
-						<form
-							method="POST"
-							action="?/wait"
-							use:enhance={submitWait(
-								{ id: listing.id, name: listingName(listing) },
-								{
-									onstart: () => {
-										notice = { kind: 'wait', before: application.keptWaitingAt };
-										void refocus(() => nowCard?.querySelector('h2'));
-									},
-									onfailed: () => {
-										if (notice?.kind === 'wait') notice = null;
-									}
-								}
-							)}
+				{#if asksAnswer}
+					<div class="now-actions">
+						<button type="button" class="secondary" onclick={() => void heard('viewing_booked')}>
+							{m.follow_up_viewing()}
+						</button>
+						<button type="button" class="secondary" onclick={() => void heard('offered')}>
+							{m.now_got_it()}
+						</button>
+						<button type="button" class="secondary" onclick={() => void heard('rejected')}>
+							{m.ongoing_came_to_nothing()}
+						</button>
+						{#if mainStep === 'reply'}
+							<button type="button" class="link" onclick={toMainStep}>
+								{m.listing_paste_reply()}
+							</button>
+						{/if}
+						<button
+							type="button"
+							class="link"
+							onclick={() => {
+								whichFor = null;
+								void toNowHeading();
+							}}
 						>
-							<button type="submit" class="link">{m.follow_up_wait()}</button>
-						</form>
-					{/if}
-					{#if ratingPlace === 'link' && !seenIt}
-						<button type="button" class="link" onclick={sawIt}>{m.rating_seen_link()}</button>
-					{/if}
-				</div>
+							{m.follow_up_back()}
+						</button>
+					</div>
+				{:else if asksSent}
+					<div class="now-actions">
+						<button type="button" onclick={saveSent}>{m.message_save_sent()}</button>
+						<button
+							type="button"
+							class="link"
+							onclick={() => {
+								composer?.notSent();
+								void toNowHeading();
+							}}
+						>
+							{m.message_not_yet()}
+						</button>
+					</div>
+				{:else}
+					<div class="now-actions">
+						{#if followsUp}
+							<button type="button" onclick={writeAgain}>{m.ongoing_write_again()}</button>
+						{/if}
+						{@render nextButton(followsUp)}
+						{#if followsUp}
+							<form
+								method="POST"
+								action="?/wait"
+								use:enhance={submitWait(
+									{ id: listing.id, name: listingName(listing) },
+									{
+										onstart: () => {
+											notice = { kind: 'wait', before: application.keptWaitingAt };
+											void refocus(() => nowCard?.querySelector('h2'));
+										},
+										onfailed: () => {
+											if (notice?.kind === 'wait') notice = null;
+										}
+									}
+								)}
+							>
+								<button type="submit" class="link">
+									{m.follow_up_wait_until({ date: unbroken(shortDate(waitUntil)) })}
+								</button>
+							</form>
+						{/if}
+						{#if ratingPlace === 'link' && !seenIt}
+							<button type="button" class="link" onclick={sawIt}>{m.rating_seen_link()}</button>
+						{/if}
+					</div>
+				{/if}
 			{:else if ratingNow}
 				{#if decideFirst}{@render goingOn()}{/if}
 				{#key listing.id}
@@ -4690,7 +4818,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.35rem 1.25rem;
+		gap: 0.6rem 1.25rem;
 		margin-top: 0.6rem;
 	}
 
