@@ -1,0 +1,312 @@
+import { describe, expect, it } from 'vitest';
+import {
+	answersNotice,
+	boxesFirst,
+	inviteRow,
+	keptUntil,
+	lastDayOf,
+	looksLeftBehind,
+	looksLikeCode,
+	parseAnswerForm,
+	parsePartForm,
+	partName,
+	partStands,
+	partWhen,
+	partWhere,
+	samePeople,
+	standing,
+	withRoute,
+	type InvitePerson
+} from './invite.ts';
+
+const TODAY = '2031-05-01';
+
+function formOf(fields: Record<string, string | string[]>): FormData {
+	const form = new FormData();
+	for (const [name, value] of Object.entries(fields))
+		for (const one of [value].flat()) form.append(name, one);
+	return form;
+}
+
+function person(values: Partial<InvitePerson> & { id: string }): InvitePerson {
+	return {
+		name: 'Kim',
+		message: null,
+		note: null,
+		declined: false,
+		from_link: false,
+		corrected: false,
+		told_apart: false,
+		parts: [],
+		moved: [],
+		...values
+	};
+}
+
+describe('a part of the move', () => {
+	it('is named and placed in the language of the page', () => {
+		expect(partName({ kind: 'out', name: null }, 'sv')).toBe('Flytta ut');
+		expect(partName({ kind: 'out', name: null }, 'en')).toBe('Moving out');
+		expect(partName({ kind: 'out', name: 'Bära hos mormor' }, 'en')).toBe('Bära hos mormor');
+		expect(partWhere({ town: 'Exempelstad', floor: 3, lift: false }, 'sv')).toBe(
+			'Exempelstad, våning 3, ingen hiss'
+		);
+		expect(partWhere({ town: null, floor: 0, lift: true }, 'en')).toBe(
+			'ground floor, there is a lift'
+		);
+		expect(partWhere({ town: null, floor: null, lift: null }, 'sv')).toBe('');
+	});
+
+	it('says when, with the year only when it is another one', () => {
+		const part = { day: '2031-05-17', starts_at: '09:00:00', ends_at: '12:00:00' };
+		expect(partWhen(part, TODAY, 'sv')).toBe('lördag 17 maj, 09:00–12:00');
+		expect(partWhen({ ...part, ends_at: null }, TODAY, 'sv')).toBe('lördag 17 maj, från 09:00');
+		expect(partWhen({ ...part, starts_at: null, ends_at: null }, '2030-12-30', 'sv')).toBe(
+			'lördag 17 maj 2031'
+		);
+	});
+
+	it('says today for today', () => {
+		expect(partWhen({ day: TODAY, starts_at: '09:00' }, TODAY, 'sv')).toBe('i dag, från 09:00');
+	});
+
+	it('goes between the towns they leave and come to, when it is the trip', () => {
+		const none = {
+			name: null,
+			ends_at: null,
+			starts_at: null,
+			floor: null,
+			lift: null,
+			needed: null
+		};
+		const out = { ...none, kind: 'out', day: '2031-05-17', town: 'Exempelby' } as const;
+		const trip = { ...none, kind: 'trip', day: '2031-05-17', town: null } as const;
+		const into = { ...none, kind: 'in', day: '2031-05-18', town: 'Exempelstad' } as const;
+		const where = (parts: Parameters<typeof withRoute>[0]) =>
+			partWhere(withRoute(parts).find(({ kind }) => kind === 'trip') ?? trip, 'sv');
+		expect(where([into, trip, out])).toBe('Från Exempelby till Exempelstad');
+		expect(where([trip, out])).toBe('Från Exempelby');
+		expect(where([trip, into])).toBe('Till Exempelstad');
+		expect(where([trip])).toBe('');
+	});
+
+	it('looks left behind when the move is on another day than it was', () => {
+		const left = (kind: 'out' | 'in' | 'clean', day: string) =>
+			looksLeftBehind({ kind, day }, '2031-05-10');
+		expect(left('in', '2031-05-10')).toBe(false);
+		expect(left('in', '2031-05-09')).toBe(true);
+		expect(left('out', '2031-05-03')).toBe(false);
+		expect(left('out', '2031-05-02')).toBe(true);
+		expect(left('in', '2031-05-18')).toBe(true);
+		expect(left('clean', '2031-06-30')).toBe(false);
+	});
+
+	it('says how many come and how many are missing', () => {
+		const say = (coming: number, needed: number | null) => partStands({ coming, needed }, 'sv');
+		expect(say(0, null)).toBe('Ingen kommer än');
+		expect(say(0, 4)).toBe('4 behövs');
+		expect(say(3, 4)).toBe('3 kommer, 1 till behövs');
+		expect(say(4, 4)).toBe('4 kommer, det räcker');
+		expect(say(2, null)).toBe('2 kommer');
+	});
+});
+
+describe('what the page leads with', () => {
+	it('is the boxes from the day the carrying starts', () => {
+		const parts = [
+			{ kind: 'other', day: '2031-04-20' },
+			{ kind: 'out', day: '2031-05-02' },
+			{ kind: 'in', day: '2031-05-03' }
+		] as const;
+		expect(boxesFirst(parts, '2031-05-01')).toBe(false);
+		expect(boxesFirst(parts, '2031-05-02')).toBe(true);
+		expect(boxesFirst([{ kind: 'clean', day: '2031-05-09' }], '2031-05-08')).toBe(false);
+		expect(boxesFirst([], TODAY)).toBe(true);
+	});
+});
+
+describe('the people', () => {
+	it('come, cannot or have not answered', () => {
+		expect(standing({ declined: false, parts: ['a'] })).toBe('coming');
+		expect(standing({ declined: true, parts: [] })).toBe('declined');
+		expect(standing({ declined: false, parts: [] })).toBe('waiting');
+	});
+
+	it('may be the same as someone who was added', () => {
+		const added = person({ id: 'added', name: 'Kim  E' });
+		const answer = person({ id: 'answer', name: 'kim e', from_link: true });
+		expect(samePeople([added, answer])).toEqual([{ answer, added }]);
+		expect(samePeople([added, { ...answer, told_apart: true }])).toEqual([]);
+		expect(samePeople([{ ...added, from_link: true }, answer])).toEqual([]);
+		expect(samePeople([person({ id: 'x', name: 'Bo' }), answer])).toEqual([]);
+	});
+
+	it('are counted on Flytten until the move is well over', () => {
+		const row = (values: Partial<Parameters<typeof inviteRow>[0]> = {}) =>
+			inviteRow({
+				moveOn: '2031-05-10',
+				today: TODAY,
+				lastDays: ['2031-05-20', '2031-04-02'],
+				parts: [],
+				people: [],
+				open: false,
+				...values
+			});
+		expect(
+			row({
+				people: [
+					person({ id: '1', name: 'Kim', parts: ['a', 'b'], from_link: true }),
+					person({ id: '2', name: 'Bo' }),
+					person({ id: '3', name: 'Ale', declined: true }),
+					// The one who answered, as far as anyone knows.
+					person({ id: '4', name: 'kim' })
+				]
+			})
+		).toEqual({
+			coming: 1,
+			waiting: 1,
+			declined: 1,
+			unsure: 1,
+			until: '2031-05-20',
+			early: false,
+			open: false,
+			empty: false
+		});
+		// Cleaning is later than the link works.
+		expect(row({ parts: [{ day: '2031-06-01' }] })?.early).toBe(true);
+		expect(row({ lastDays: [] })).toMatchObject({ until: null, early: false, empty: true });
+		expect(row({ lastDays: [], today: '2031-05-13' })).not.toBeNull();
+		expect(row({ lastDays: [], today: '2031-05-14' })).toBeNull();
+		expect(row({ today: '2031-05-14' })).not.toBeNull();
+	});
+
+	it('are kept until two weeks after the last part', () => {
+		expect(lastDayOf('2031-05-10', [{ day: '2031-05-02' }])).toBe('2031-05-10');
+		expect(keptUntil([{ day: '2031-05-02' }, { day: '2031-05-09' }], '2031-05-10')).toBe(
+			'2031-05-23'
+		);
+		expect(keptUntil([], '2031-05-10')).toBe('2031-05-24');
+	});
+});
+
+describe('the forms', () => {
+	const part = {
+		kind: 'out',
+		name: '',
+		day: '2031-05-17',
+		starts_at: '09:00',
+		ends_at: '12:00',
+		town: ' Exempelstad ',
+		floor: '-1',
+		lift: 'no',
+		needed: '4'
+	};
+
+	it('read a part', () => {
+		expect(parsePartForm(formOf(part))).toEqual({
+			ok: true,
+			part: { ...part, name: null, town: 'Exempelstad', floor: -1, lift: false, needed: 4 }
+		});
+		expect(
+			parsePartForm(formOf({ kind: 'trip', day: '2031-05-17', floor: '3', lift: 'yes' }))
+		).toEqual({
+			ok: true,
+			part: {
+				kind: 'trip',
+				name: null,
+				day: '2031-05-17',
+				starts_at: null,
+				ends_at: null,
+				town: null,
+				floor: null,
+				lift: null,
+				needed: null
+			}
+		});
+	});
+
+	it('say what is wrong with a part', () => {
+		const errors = (values: Record<string, string>) => {
+			const parsed = parsePartForm(formOf({ ...part, ...values }));
+			return parsed.ok ? null : parsed.errors;
+		};
+		expect(errors({ kind: 'other' })).toEqual({ name: 'missing' });
+		expect(errors({ name: '19900101-1234' })).toEqual({ name: 'wrong' });
+		expect(errors({ day: '2031-02-30' })).toEqual({ day: 'missing' });
+		expect(errors({ starts_at: '' })).toEqual({ starts_at: 'missing' });
+		expect(errors({ ends_at: '09:00' })).toEqual({ ends_at: 'wrong' });
+		expect(errors({ needed: '21', floor: 'tre' })).toEqual({ needed: 'wrong', floor: 'wrong' });
+	});
+
+	it('read an answer', () => {
+		expect(
+			parseAnswerForm(formOf({ name: ' Kim \n E ', note: '', part: ['a', 'b'], answer: 'yes' }))
+		).toEqual({
+			values: { name: 'Kim E', note: '', parts: ['a', 'b'], declined: false },
+			error: null
+		});
+		// The ticks that were left do not count for who can't.
+		expect(parseAnswerForm(formOf({ name: 'Kim', part: ['a'], answer: 'no' }))).toMatchObject({
+			values: { parts: [], declined: true },
+			error: null
+		});
+		expect(parseAnswerForm(formOf({ name: '', part: 'a' })).error).toBe('name');
+		expect(parseAnswerForm(formOf({ name: 'x'.repeat(41), part: 'a' })).error).toBe('name');
+		expect(parseAnswerForm(formOf({ name: 'Kim', part: 'a', note: 'x'.repeat(201) })).error).toBe(
+			'note'
+		);
+		expect(parseAnswerForm(formOf({ name: 'Kim' })).error).toBe('parts');
+		expect(parseAnswerForm(formOf({ name: 'Kim', part: 'a', answer: 'unknown' }))).toMatchObject({
+			values: { parts: [], declined: false },
+			error: null
+		});
+	});
+
+	it('know what looks like a code', () => {
+		for (const text of [
+			'Portkod 1234',
+			'koden är: 4321',
+			'1234 är koden',
+			'#1234',
+			'1234*',
+			'code 998'
+		])
+			expect(looksLikeCode(text), text).toBe(true);
+		for (const text of ['Jag kommer kl. 1030', 'Har 2 bilar', '', 'Ring 070 123 45 67'])
+			expect(looksLikeCode(text), text).toBe(false);
+	});
+});
+
+describe('the notice', () => {
+	const notice = (answers: Parameters<typeof answersNotice>[0]['answers']) =>
+		answersNotice({ language: 'sv', listing_id: 'home-1', answers });
+	const can = (name: string) => ({
+		name,
+		declined: false,
+		parts: [
+			{ kind: 'out' as const, name: null },
+			{ kind: 'other' as const, name: 'Måla' }
+		]
+	});
+	const cannot = (name: string) => ({ name, declined: true, parts: [] });
+
+	it('names one who answered and what they come to', () => {
+		expect(notice([can('Kim')])).toMatchObject({
+			title: 'Kim kommer och hjälper till',
+			body: 'Flytta ut och Måla',
+			url: '/listings/home-1/move/helpers#people-title',
+			kind: 'helper_answer'
+		});
+		expect(notice([cannot('Kim')])).toMatchObject({
+			title: 'Kim kan inte hjälpa till den här gången'
+		});
+	});
+
+	it('counts several, and names a few', () => {
+		expect(notice([can('Kim'), can('Bo'), cannot('Ale')])).toMatchObject({
+			title: '3 har svarat om flytten',
+			body: 'Kim och Bo kommer. Ale kan inte.'
+		});
+		expect(notice(['A', 'B', 'C', 'D', 'E'].map(can)).body).toBe('A, B, C och 2 till kommer.');
+	});
+});

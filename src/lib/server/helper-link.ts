@@ -1,6 +1,6 @@
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
 import { HELPER_LINK_DAYS, helperPage, type HelperPage } from '#lib/helper-link.ts';
-import type { Language } from '#lib/supabase/database.types.ts';
+import type { InvitePayload, Language, MoveAnswer } from '#lib/supabase/database.types.ts';
 
 /**
  * A helper who has opened their link and scans the code on a moving box sees
@@ -8,25 +8,51 @@ import type { Language } from '#lib/supabase/database.types.ts';
  * behind login, so the link is remembered in a cookie that only those addresses get.
  */
 const COOKIE = 'helper_link';
+/**
+ * Lets a friend change their answer: a random id, made when they first answer and
+ * sent only to the helpers' pages. It says nothing about who they are.
+ */
+const GUEST = 'helper_guest';
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+/** As long as a link can work. */
+const MAX_AGE = HELPER_LINK_DAYS.most * 24 * 60 * 60;
 const BOX_PATH = /^\/listings\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/move\/boxes\/?$/i;
 
-export type SharedHelperPage = { locale: Language; shown: HelperPage };
+export type SharedHelperPage = {
+	locale: Language;
+	shown: HelperPage;
+	/** Null until the household opens it. */
+	invite: InvitePayload | null;
+	/** It has been open and is not any more. */
+	closed: boolean;
+	/** What this browser has answered. */
+	mine: MoveAnswer | null;
+};
 
 /** What a link shows now; null when it has ended, undefined when the database did not answer. */
 export async function sharedHelperPage(
-	{ locals }: Pick<RequestEvent, 'locals'>,
+	event: Pick<RequestEvent, 'cookies' | 'locals'>,
 	token: string,
 	log: boolean
 ): Promise<SharedHelperPage | null | undefined> {
-	const { data, error } = await locals.supabase.rpc('shared_helper_page', {
-		p_token: token,
-		p_log: log
-	});
+	const [{ data, error }, mine] = await Promise.all([
+		event.locals.supabase.rpc('shared_helper_page', { p_token: token, p_log: log }),
+		myAnswer(event, token)
+	]);
 	if (error) {
 		console.error('Helper page failed', error.code, error.message);
 		return undefined;
 	}
-	return data && { locale: data.language, shown: helperPage(data, data.language) };
+	return (
+		data && {
+			locale: data.language,
+			shown: helperPage(data, data.language),
+			// The app before this function's newest version gives none.
+			invite: data.invite ?? null,
+			closed: data.invite_closed ?? false,
+			mine
+		}
+	);
 }
 
 export function rememberHelperLink(cookies: Cookies, token: string): void {
@@ -34,8 +60,38 @@ export function rememberHelperLink(cookies: Cookies, token: string): void {
 		path: '/listings',
 		httpOnly: true,
 		sameSite: 'lax',
-		maxAge: HELPER_LINK_DAYS.max * 24 * 60 * 60
+		maxAge: MAX_AGE
 	});
+}
+
+/** This browser's id, when it has answered an invite. */
+export function guestOf(cookies: Cookies): string | null {
+	const id = cookies.get(GUEST);
+	return id && UUID.test(id) ? id : null;
+}
+
+export function rememberGuest(cookies: Cookies, id: string): void {
+	cookies.set(GUEST, id, {
+		path: '/helpers',
+		httpOnly: true,
+		sameSite: 'lax',
+		maxAge: MAX_AGE
+	});
+}
+
+/** What this browser has answered; null when it has not, or when it cannot be said. */
+async function myAnswer(
+	{ cookies, locals }: Pick<RequestEvent, 'cookies' | 'locals'>,
+	token: string
+): Promise<MoveAnswer | null> {
+	const guest = guestOf(cookies);
+	if (!guest) return null;
+	const { data, error } = await locals.supabase.rpc('my_move_answer', {
+		p_token: token,
+		p_guest: guest
+	});
+	if (error) console.error('Reading a friend’s answer failed', error.code);
+	return data ?? null;
 }
 
 /** The home and the box that a label's code names; null for any other address. */

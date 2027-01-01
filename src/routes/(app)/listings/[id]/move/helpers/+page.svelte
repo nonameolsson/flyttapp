@@ -1,12 +1,18 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { browser } from '$app/env';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { linkState } from '#lib/finance/finance.ts';
 	import { hasBoxes, helperPage, LABEL_MAX } from '#lib/helper-link.ts';
+	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
+	import InviteParts from '#lib/helpers/InviteParts.svelte';
+	import InvitePeople from '#lib/helpers/InvitePeople.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
+	import { boxesFirst, byTime } from '#lib/invite.ts';
 	import { formatShortDate, formatShortDateTime, listingName } from '#lib/listings/labels.ts';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatQueueDate } from '#lib/queues.ts';
@@ -15,7 +21,40 @@
 
 	let { data, form }: PageProps = $props();
 
-	const boxesUrl = $derived(resolve('/(app)/listings/[id]/move/boxes', { id: data.listing.id }));
+	/** To the plan, which for the move under way is the tab Flytten. */
+	const inTab = $derived((browser ? unread.move : data.move)?.id === data.listing.id);
+	const planUrl = $derived(
+		inTab ? resolve('/(app)/move') : resolve('/(app)/listings/[id]/move', { id: data.listing.id })
+	);
+	const ahead = $derived(data.parts.some(({ day }) => day >= data.today));
+	const answers = $derived(form && 'about' in form ? form : null);
+	/** The parts as the invite shows them. */
+	const shownParts = $derived(
+		data.parts
+			.map((part) => ({
+				...part,
+				coming: data.people.filter((one) => one.parts.includes(part.id)).length
+			}))
+			.sort(byTime)
+	);
+	let changingInvite = $state(false);
+	const invited = (done: () => string) =>
+		kept({
+			navigate: false,
+			settled: () => (changingInvite = false),
+			after: (type) => {
+				if (type === 'success') said = done();
+				const made = answers?.madeLink;
+				opened = type === 'success' && data.open ? (made ?? active[0]?.id ?? null) : null;
+				void tick().then(() => toLink(opened));
+			}
+		});
+	/** The next step is to send the link: brought into view, with the keyboard's place. */
+	function toLink(id: string | null) {
+		const title = document.getElementById(id ? `link-title-${id}` : 'invite-title');
+		title?.focus({ preventScroll: true });
+		title?.scrollIntoView({ block: id ? 'center' : 'nearest' });
+	}
 	const date = (iso: string) => formatShortDate(iso, 'Europe/Stockholm');
 	/** With the time when nothing else tells two links apart. */
 	const made = ({ label, created_at }: (typeof data.links)[number]) =>
@@ -38,12 +77,18 @@
 	);
 	/** The link ends before the move, as when that is more than a month away. */
 	const early = $derived(
-		data.moveOn && draft.until && draft.until < data.moveOn && data.moveOn >= data.days.first
-			? data.moveOn
+		draft.until && draft.until < data.lastDay && data.lastDay >= data.days.first
+			? data.lastDay
 			: null
 	);
 	const shown = $derived(helperPage(data.payload, draft.language));
-	const working = $derived(data.links.some((link) => linkState(link) === 'active'));
+	const active = $derived(data.links.filter((link) => linkState(link) === 'active'));
+	const working = $derived(active.length > 0);
+	/** What a new link shows first. */
+	const asksFirst = $derived(data.open && !(hasBoxes(shown) && boxesFirst(data.parts, data.today)));
+	/** The link to send now: just made, or there when the invite was opened. */
+	let opened = $state<string | null>(null);
+	const fresh = $derived(opened ?? data.created);
 	/** The form is folded while a link works, and never folds over what went wrong in it. */
 	let making = $state(untrack(() => problem !== null));
 
@@ -70,7 +115,9 @@
 				said = type === 'success' ? done() : '';
 				void refocus(
 					() =>
-						document.getElementById(`link-title-${id}`) ?? document.getElementById('links-title')
+						document.getElementById(`link-title-${id}`) ??
+						document.getElementById('links-title') ??
+						document.getElementById('invite-title')
 				);
 			}
 		});
@@ -79,6 +126,19 @@
 	const extendedNow = (id: string) => {
 		const link = data.links.find((one) => one.id === id);
 		return link ? extended(link) : '';
+	};
+
+	type Link = (typeof data.links)[number];
+	/** Somebody has opened it, so sending it is no longer the next step. */
+	const isSent = (link: Link) => fresh !== link.id && !(data.open && link.views.count === 0);
+	const viewsOf = ({ views }: Link) => {
+		const count =
+			views.count === 0
+				? m.summary_link_views_none()
+				: views.count === 1
+					? m.summary_link_views_one()
+					: m.summary_link_views({ count: views.count });
+		return views.last ? `${count}, ${m.summary_link_last_view({ date: date(views.last) })}` : count;
 	};
 
 	// Only where the phone or browser has a share menu.
@@ -93,7 +153,8 @@
 		// The next link is for someone else.
 		draft.label = '';
 		making = false;
-		document.getElementById(`link-title-${data.created}`)?.focus();
+		opened = null;
+		toLink(data.created);
 	});
 
 	let copied = $state<string | null>(null);
@@ -117,7 +178,9 @@
 	async function share(link: (typeof data.links)[number]) {
 		try {
 			await navigator.share({
-				title: m.helpers_page_title({}, { locale: link.language }),
+				title: data.open
+					? m.invite_page_title({}, { locale: link.language })
+					: m.helpers_page_title({}, { locale: link.language }),
 				url: link.url
 			});
 		} catch {
@@ -130,42 +193,140 @@
 	<title>{m.helpers_title()} · {listingName(data.listing)} · {m.app_name()}</title>
 </svelte:head>
 
-<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in boxesUrl -->
-<p class="back"><a class="tap" href={boxesUrl}>← {m.boxes_title()}</a></p>
+<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in planUrl -->
+<p class="back"><a class="tap" href={planUrl}>← {inTab ? m.nav_move() : m.move_title()}</a></p>
 <h1>{m.helpers_title()}</h1>
 <p>{listingName(data.listing)}</p>
-<p class="muted">{m.helpers_lede()}</p>
+<p class="muted">
+	{m.invite_lede()}
+	{m.invite_move_in({ date: formatQueueDate(data.moveOn, data.language) })}
+</p>
 
 <!-- Said aloud: the button's new label alone is not announced. -->
 <p class="visually-hidden" role="status">{copied ? m.summary_link_copied() : said}</p>
 
-<!-- A link that works is what a member comes back for, so it is above the form. -->
-{#if working}
-	{@render links()}
-	<details class="card new-fold" bind:open={making}>
-		<summary><h2>{m.model_new()}</h2></summary>
-		<div class="new">{@render newLink()}</div>
-	</details>
-{:else}
-	<section class="card new" aria-labelledby="new-title">
-		<h2 id="new-title">{m.model_new()}</h2>
-		{@render newLink()}
+<div class="columns">
+	<InviteParts
+		parts={data.parts}
+		people={data.people}
+		moveOn={data.moveOn}
+		today={data.today}
+		town={data.town}
+		form={answers}
+		onsaid={(text: string) => (said = text)}
+	/>
+	{@render invite()}
+	<InvitePeople
+		people={data.people}
+		parts={data.parts}
+		form={answers}
+		onsaid={(text: string) => (said = text)}
+	/>
+</div>
+
+{#snippet invite()}
+	<section class="card invite" aria-labelledby="invite-title">
+		<div class="share-link-head">
+			<h2 id="invite-title" tabindex="-1">{m.invite_open_title()}</h2>
+			<span class="stamp" class:good={data.open} class:closed={!data.open}>
+				{data.open ? m.invite_open_open() : m.invite_open_closed()}
+			</span>
+		</div>
+		{#if data.open}
+			{#if working}
+				<p>{m.invite_open_now()}</p>
+			{:else}
+				<p><strong>{m.invite_open_no_link()}</strong></p>
+				<form
+					method="POST"
+					action="?/open"
+					use:enhance={(input) => {
+						changingInvite = true;
+						return invited(m.invite_link_made)(input);
+					}}
+				>
+					<button type="submit" disabled={changingInvite || !ahead}>
+						{m.invite_open_new_link()}
+					</button>
+				</form>
+			{/if}
+			<p class="muted small">
+				{m.invite_open_kept({ date: formatQueueDate(data.keptUntil, data.language) })}
+			</p>
+			<form
+				method="POST"
+				action="?/close"
+				use:enhance={confirmed(m.invite_close_confirm, (input) => {
+					changingInvite = true;
+					return invited(m.invite_closed)(input);
+				})}
+			>
+				<button type="submit" class="secondary" disabled={changingInvite}>
+					{m.invite_close_button()}
+				</button>
+			</form>
+		{:else}
+			<p>
+				{m.invite_open_body()}
+				{#if working}{m.invite_open_links()}{/if}
+			</p>
+		{/if}
+		{#if !data.open && data.parts.length > 0}
+			<details>
+				<summary>{m.helpers_preview()}</summary>
+				<div class="preview" lang={draft.language}>
+					<p class="preview-name">{m.invite_page_title({}, { locale: draft.language })}</p>
+					<InviteAnswer parts={shownParts} locale={draft.language} today={data.today} own />
+				</div>
+			</details>
+		{/if}
+		{#if !data.open && ahead}
+			<form
+				method="POST"
+				action="?/open"
+				use:enhance={(input) => {
+					changingInvite = true;
+					return invited(m.invite_opened)(input);
+				}}
+			>
+				<button type="submit" disabled={changingInvite}>{m.invite_open_button()}</button>
+			</form>
+		{:else if !data.open}
+			<p class="muted">{m.invite_open_first()}</p>
+		{/if}
+		{#if answers?.about === 'invite' && answers.inviteFailed}
+			<p class="error" role="alert">{m.error_generic()}</p>
+		{/if}
+		{#if working}{@render toSend()}{/if}
+		<!-- Opening the invite makes a link, so a new one is for one more, or for the boxes alone. -->
+		<details class="new-fold" bind:open={making}>
+			<summary>{data.links.length > 0 ? m.invite_links_manage() : m.model_new()}</summary>
+			<div class="new">
+				{#if data.links.length > 0}
+					{@render links()}
+					<h3>{m.model_new()}</h3>
+				{/if}
+				{@render newLink()}
+			</div>
+		</details>
 	</section>
-	{@render links()}
-{/if}
+{/snippet}
 
 {#snippet newLink()}
+	<!-- Under "New link", which is a heading only below the links there are. -->
+	{@const heading = data.links.length > 0 ? 'h4' : 'h3'}
 	<div class="what">
 		<div>
-			<h3>{m.helpers_shows_title()}</h3>
+			<svelte:element this={heading}>{m.helpers_shows_title()}</svelte:element>
 			<ul>
+				<li>{m.helpers_shows_invite()}</li>
 				<li>{m.helpers_shows_boxes()}</li>
 				<li>{m.helpers_shows_names()}</li>
 				<li>{m.helpers_shows_sketch()}</li>
 			</ul>
 		</div>
 		<div>
-			<h3>{m.helpers_hides_title()}</h3>
+			<svelte:element this={heading}>{m.helpers_hides_title()}</svelte:element>
 			<ul>
 				<li>{m.helpers_hides_address()}</li>
 				<li>{m.helpers_hides_contents()}</li>
@@ -198,7 +359,9 @@
 					? ' until-early'
 					: ''}"
 			/>
-			<p class="muted small" id="until-hint">{m.helpers_until_hint()}</p>
+			<p class="muted small" id="until-hint">
+				{m.helpers_until_hint({ last: formatQueueDate(data.days.last, data.language) })}
+			</p>
 			{#if problem === 'until'}
 				<p class="field-error" id="until-error" role="alert">
 					{m.helpers_until_error({ last: formatQueueDate(data.days.last, data.language) })}
@@ -238,11 +401,16 @@
 		</div>
 	</form>
 	<details>
-		<summary>{m.helpers_preview()}</summary>
+		<summary>{asksFirst ? m.helpers_preview() : m.helpers_preview_boxes()}</summary>
 		<div class="preview" lang={draft.language}>
-			<p class="preview-name">{m.helpers_page_title({}, { locale: draft.language })}</p>
-			{#if hasBoxes(shown)}<p>{m.helpers_page_lead({}, { locale: draft.language })}</p>{/if}
-			<WhereTo {shown} locale={draft.language} />
+			{#if asksFirst}
+				<p class="preview-name">{m.invite_page_title({}, { locale: draft.language })}</p>
+				<InviteAnswer parts={shownParts} locale={draft.language} today={data.today} own />
+			{:else}
+				<p class="preview-name">{m.helpers_page_title({}, { locale: draft.language })}</p>
+				{#if hasBoxes(shown)}<p>{m.helpers_page_lead({}, { locale: draft.language })}</p>{/if}
+				<WhereTo {shown} locale={draft.language} />
+			{/if}
 		</div>
 	</details>
 	{#if problem === 'gone'}
@@ -256,184 +424,196 @@
 	<p class="muted small">{m.helpers_follows()}</p>
 {/snippet}
 
-{#snippet links()}
-	<section class="card" aria-labelledby="links-title">
-		<h2 id="links-title" tabindex="-1">{m.helpers_links()}</h2>
-		{#if data.links.length === 0}
-			<p class="muted">{m.summary_links_none()}</p>
-		{:else}
-			<ul class="share-links">
-				{#each data.links as link (link.id)}
-					{@const state = linkState(link)}
-					{@const isNew = data.created === link.id}
-					{@const extendTo = link.early ? link.early.extendTo : link.longer}
-					<li
-						class="share-link"
-						class:ended={state !== 'active'}
-						class:fresh={isNew && state === 'active'}
-					>
-						<div class="share-link-head">
-							<h3 class="share-link-title" id="link-title-{link.id}" tabindex="-1">
-								{nameOf(link)}
-							</h3>
-							<span class="stamp" class:good={state === 'active'}>
-								{state === 'active'
-									? m.summary_link_active()
-									: state === 'expired'
-										? m.summary_link_expired()
-										: m.shortlist_revoked()}
-							</span>
-						</div>
-						<p class="share-link-meta">
-							{state === 'active'
-								? m.summary_link_meta({
-										created: made(link),
-										expires: date(link.expires_at)
-									})
-								: m.summary_link_meta_ended({
-										created: made(link),
-										ended: date(link.revoked_at ?? link.expires_at)
-									})}
+{#snippet toSend()}
+	<ul class="share-links">
+		{#each active as link (link.id)}
+			{@const isNew = fresh === link.id}
+			{@const extendTo = link.early ? link.early.extendTo : link.longer}
+			<li class="share-link" class:fresh={isNew}>
+				<h3 class="share-link-title" id="link-title-{link.id}" tabindex="-1">{nameOf(link)}</h3>
+				{#if isNew}
+					<p class="success">{canShare ? m.helpers_created() : m.helpers_created_copy()}</p>
+				{/if}
+				{#if link.early || link.longer}
+					<div class="early">
+						<p>
+							{#if link.early}
+								{@const moving = { date: formatQueueDate(data.lastDay, data.language) }}
+								{extendTo ? m.helpers_ends_early(moving) : m.helpers_ends_early_far(moving)}
+							{:else}
+								{m.helpers_ends_soon({ date: formatQueueDate(link.lastDay, data.language) })}
+							{/if}
 						</p>
-						{#if link.label}
-							<p class="share-link-meta">
-								{link.language === 'sv' ? m.helpers_link_sv() : m.helpers_link_en()}
-							</p>
-						{/if}
-						<p class="share-link-meta">
-							{link.views.count === 0
-								? m.summary_link_views_none()
-								: link.views.count === 1
-									? m.summary_link_views_one()
-									: m.summary_link_views({ count: link.views.count })}{#if link.views.last}, {m.summary_link_last_view(
-									{ date: date(link.views.last) }
-								)}{/if}
-						</p>
-						{#if isNew && state === 'active'}
-							<p class="success">
-								{canShare ? m.helpers_created() : m.helpers_created_copy()}
-							</p>
-						{/if}
-						{#if state === 'active' && ((link.early && data.moveOn) || link.longer)}
-							<div class="early">
-								<p>
-									{#if link.early && data.moveOn}
-										{@const moving = { date: formatQueueDate(data.moveOn, data.language) }}
-										{extendTo ? m.helpers_ends_early(moving) : m.helpers_ends_early_far(moving)}
-									{:else}
-										{m.helpers_ends_soon({ date: formatQueueDate(link.lastDay, data.language) })}
-									{/if}
-								</p>
-								{#if extendTo}
-									<form
-										method="POST"
-										action="?/extend"
-										use:enhance={ending(link.id, m.helpers_extend_lost, () => extendedNow(link.id))}
-									>
-										<input type="hidden" name="id" value={link.id} />
-										<input type="hidden" name="until" value={extendTo} />
-										<button
-											type="submit"
-											class={link.early ? undefined : 'secondary'}
-											aria-describedby="link-title-{link.id}"
-										>
-											{m.helpers_extend({ date: formatQueueDate(extendTo, data.language) })}
-										</button>
-									</form>
-								{/if}
-							</div>
-						{:else if state === 'active' && form && 'extended' in form && form.extended === link.id}
-							<p class="success">{extended(link)}</p>
-						{/if}
-						{#if state === 'active'}
-							<div class="share-link-url">
-								<label class="visually-hidden" for="url-{link.id}">{m.helpers_url()}</label>
-								<input id="url-{link.id}" class="url" value={link.url} readonly />
+						{#if extendTo}
+							<form
+								method="POST"
+								action="?/extend"
+								use:enhance={ending(link.id, m.helpers_extend_lost, () => extendedNow(link.id))}
+							>
+								<input type="hidden" name="id" value={link.id} />
+								<input type="hidden" name="until" value={extendTo} />
 								<button
-									type="button"
-									class={isNew ? undefined : 'secondary'}
+									type="submit"
+									class={link.early ? undefined : 'secondary'}
 									aria-describedby="link-title-{link.id}"
-									onclick={() => copy(link)}
 								>
-									{copied === link.id ? m.summary_link_copied() : m.summary_link_copy()}
+									{m.helpers_extend({ date: formatQueueDate(extendTo, data.language) })}
 								</button>
-							</div>
-							{#if refused === link.id}
-								<p class="small" role="status">{m.model_copy_refused()}</p>
-							{/if}
+							</form>
 						{/if}
-						<div class="share-link-actions">
-							{#if state === 'active'}
-								{#if canShare}
-									<button
-										type="button"
-										class="secondary"
-										aria-describedby="link-title-{link.id}"
-										onclick={() => share(link)}
-									>
-										{m.shortlist_send()}
-									</button>
-								{/if}
-								<!-- eslint-disable svelte/no-navigation-without-resolve -- the full share URL -->
-								<a
-									href={link.url}
-									target="_blank"
-									rel="noopener"
-									aria-describedby="link-title-{link.id}"
-								>
-									{m.summary_link_open()}
-								</a>
-								<!-- eslint-enable svelte/no-navigation-without-resolve -->
-							{/if}
-							<!-- A form of its own for each: use:enhance keeps the handler it started with. -->
-							{#key state}
-								<form
-									method="POST"
-									action="?/{state === 'active' ? 'revoke' : 'remove'}"
-									class="inline"
-									use:enhance={state === 'active'
-										? confirmed(
-												() => m.helpers_revoke_confirm({ name: nameOf(link) }),
-												ending(link.id, m.helpers_revoke_lost, () =>
-													m.helpers_revoked({ name: nameOf(link) })
-												)
-											)
-										: ending(link.id, m.request_no_answer, m.helpers_removed)}
-								>
-									<input type="hidden" name="id" value={link.id} />
-									<button
-										type="submit"
-										class={state === 'active' && !isNew ? 'danger' : 'link'}
-										aria-describedby="link-title-{link.id}"
-									>
-										{state === 'active' ? m.shortlist_revoke() : m.summary_link_delete()}
-									</button>
-								</form>
-							{/key}
-						</div>
-						{#if form && 'linkError' in form && form.linkError === link.id}
-							<p class="error" role="alert">{m.error_generic()}</p>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-		{/if}
-	</section>
+					</div>
+				{:else if form && 'extended' in form && form.extended === link.id}
+					<p class="success">{extended(link)}</p>
+				{/if}
+				<label class="visually-hidden" for="url-{link.id}">{m.helpers_url()}</label>
+				<input id="url-{link.id}" class="url" value={link.url} readonly />
+				<div class="share-link-actions">
+					{#if canShare}
+						<button
+							type="button"
+							class={isSent(link) ? 'secondary' : undefined}
+							aria-describedby="link-title-{link.id}"
+							onclick={() => share(link)}
+						>
+							{m.shortlist_send()}
+						</button>
+					{/if}
+					<button
+						type="button"
+						class={isSent(link) || canShare ? 'secondary' : undefined}
+						aria-describedby="link-title-{link.id}"
+						onclick={() => copy(link)}
+					>
+						{copied === link.id ? m.summary_link_copied() : m.summary_link_copy()}
+					</button>
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- the full share URL -->
+					<a href={link.url} target="_blank" rel="noopener" aria-describedby="link-title-{link.id}">
+						{m.invite_link_see()}
+					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				</div>
+				{#if refused === link.id}
+					<p class="small" role="status">{m.model_copy_refused()}</p>
+				{/if}
+				<p class="share-link-meta">{viewsOf(link)}</p>
+				{@render linkError(link.id)}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+{#snippet linkError(id: string)}
+	{#if form && 'linkError' in form && form.linkError === id}
+		<p class="error" role="alert">{m.error_generic()}</p>
+	{/if}
+{/snippet}
+
+{#snippet links()}
+	<div>
+		<h3 id="links-title" tabindex="-1">{m.helpers_links()}</h3>
+		<ul class="share-links">
+			{#each data.links as link (link.id)}
+				{@const state = linkState(link)}
+				<li class="share-link" class:ended={state !== 'active'}>
+					<div class="share-link-head">
+						<h4 class="share-link-title" id="manage-title-{link.id}">{nameOf(link)}</h4>
+						<span class="stamp" class:good={state === 'active'}>
+							{state === 'active'
+								? m.summary_link_active()
+								: state === 'expired'
+									? m.summary_link_expired()
+									: m.shortlist_revoked()}
+						</span>
+					</div>
+					<p class="share-link-meta">
+						{state === 'active'
+							? m.summary_link_meta({
+									created: made(link),
+									expires: date(link.expires_at)
+								})
+							: m.summary_link_meta_ended({
+									created: made(link),
+									ended: date(link.revoked_at ?? link.expires_at)
+								})}
+					</p>
+					{#if link.label}
+						<p class="share-link-meta">
+							{link.language === 'sv' ? m.helpers_link_sv() : m.helpers_link_en()}
+						</p>
+					{/if}
+					{#if state !== 'active'}<p class="share-link-meta">{viewsOf(link)}</p>{/if}
+					<!-- A form of its own for each: use:enhance keeps the handler it started with. -->
+					{#key state}
+						<form
+							method="POST"
+							action="?/{state === 'active' ? 'revoke' : 'remove'}"
+							class="inline"
+							use:enhance={state === 'active'
+								? confirmed(
+										() => m.helpers_revoke_confirm({ name: nameOf(link) }),
+										ending(link.id, m.helpers_revoke_lost, () =>
+											m.helpers_revoked({ name: nameOf(link) })
+										)
+									)
+								: ending(link.id, m.request_no_answer, m.helpers_removed)}
+						>
+							<input type="hidden" name="id" value={link.id} />
+							<button
+								type="submit"
+								class={state === 'active' ? 'danger' : 'link'}
+								aria-describedby="manage-title-{link.id}"
+							>
+								{state === 'active' ? m.helpers_revoke() : m.summary_link_delete()}
+							</button>
+						</form>
+					{/key}
+					{#if state !== 'active'}{@render linkError(link.id)}{/if}
+				</li>
+			{/each}
+		</ul>
+	</div>
 {/snippet}
 
 <style>
-	.new {
+	/* The answers, and the link beside them. */
+	@media (min-width: 60rem) {
+		.columns {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			grid-template-rows: auto 1fr;
+			align-items: start;
+			gap: 0 1.5rem;
+		}
+
+		.invite {
+			grid-row: span 2;
+		}
+	}
+
+	.invite {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 	}
 
-	.new-fold > summary {
-		padding-block: 0;
+	.invite > *,
+	.invite h2 {
+		margin: 0;
 	}
 
-	.new-fold > summary h2 {
-		margin: 0;
+	/* Not opened yet, which is no fault. */
+	.closed {
+		color: var(--color-muted);
+	}
+
+	.invite :is(h2, h3, h4):focus {
+		outline: none;
+	}
+
+	.new {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.75rem;
 	}
 
 	.new-fold[open] > summary {
@@ -460,13 +640,20 @@
 		gap: 0.75rem 1.5rem;
 	}
 
-	.what h3 {
+	.what :is(h3, h4) {
 		margin: 0 0 0.25rem;
 	}
 
 	.what ul {
 		margin: 0;
 		padding-inline-start: 1.2rem;
+	}
+
+	/* The links stand in the invite's card, without one of their own. */
+	.share-link:not(.fresh) {
+		padding: 0.75rem 0;
+		border-width: 1px 0 0;
+		border-radius: 0;
 	}
 
 	.early {
@@ -502,14 +689,13 @@
 		font-weight: 700;
 	}
 
+	.url {
+		width: 100%;
+	}
+
 	.share-link-actions > a {
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
-	}
-
-	/* Away from the everyday buttons. */
-	.share-link-actions form {
-		margin-inline-start: auto;
 	}
 </style>

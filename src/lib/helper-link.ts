@@ -7,12 +7,26 @@ import { roomNamed, tapeLabel } from '#lib/moving-day.ts';
 import { daysBetween, isDay } from '#lib/queues.ts';
 import type { HelperPayload, Language } from '#lib/supabase/database.types.ts';
 
-/** How long a link works: until so many days after the move, and never longer than `max`. */
-export const HELPER_LINK_DAYS = { afterMove: 3, max: 30 } as const;
+/**
+ * How long a link works: until so many days after the move, at least a month when
+ * that is later, and never a year.
+ */
+export const HELPER_LINK_DAYS = { afterMove: 3, max: 30, most: 365 } as const;
 
-/** The last day that is suggested for a new link. */
+/** The last day a link may be given, as `private.helper_link_last_day()` has it. */
+export function lastUntil(moveOn: string | null, today: string): string {
+	const month = addDays(today, HELPER_LINK_DAYS.max);
+	const after = moveOn ? addDays(moveOn, HELPER_LINK_DAYS.afterMove) : month;
+	const most = addDays(today, HELPER_LINK_DAYS.most);
+	return after > most ? most : after > month ? after : month;
+}
+
+/**
+ * The last day that is suggested for a new link. `moveOn` is the last day of the
+ * move, here and below: the day they move in, or a part that friends help with later.
+ */
 export function suggestedUntil(moveOn: string | null, today: string): string {
-	const last = addDays(today, HELPER_LINK_DAYS.max);
+	const last = lastUntil(moveOn, today);
 	if (!moveOn) return last;
 	const after = addDays(moveOn, HELPER_LINK_DAYS.afterMove);
 	return after < today ? today : after > last ? last : after;
@@ -20,7 +34,7 @@ export function suggestedUntil(moveOn: string | null, today: string): string {
 
 /**
  * For a link that stops before the move, as when that has been put off: the day it
- * can be extended to, or null while the move is further away than a link can last.
+ * can be extended to, or null while the move is more than a year away.
  * Undefined when nothing is wrong.
  */
 export function endsTooEarly(
@@ -46,28 +60,6 @@ export function longerUntil(lastDay: string, moveOn: string | null, today: strin
 	return left >= 0 && left <= LAST_DAYS.left ? addDays(lastDay, LAST_DAYS.more) : null;
 }
 
-/** How long before the move Flytten suggests a link, when none works. */
-const SUGGEST_DAYS = 14;
-
-/**
- * What Flytten says about the links: the last day of the one that works longest,
- * and whether that is before the move. `suggest` while the move is near, there are
- * boxes left to carry and no link works. Null when there is nothing to say.
- */
-export function helperRow(
-	lastDays: readonly string[],
-	{ moveOn, toCarry, today }: { moveOn: string | null; toCarry: number; today: string }
-): { until: string; early: boolean } | 'suggest' | null {
-	const until = lastDays
-		.filter((day) => day >= today)
-		.sort()
-		.at(-1);
-	if (until) return { until, early: endsTooEarly(until, moveOn, today) !== undefined };
-	if (!moveOn || toCarry === 0) return null;
-	const left = daysBetween(today, moveOn);
-	return left <= SUGGEST_DAYS && left >= -HELPER_LINK_DAYS.afterMove ? 'suggest' : null;
-}
-
 /** How long a link's label may be, as the database has it. */
 export const LABEL_MAX = 100;
 
@@ -76,11 +68,11 @@ export type HelperLinkValues = { until: string; language: Language; label: strin
 /** What the form asks for; not `ok` when the last day is not one that can be chosen. */
 export function parseHelperLinkForm(
 	form: FormData,
-	today: string
+	{ first, last }: { first: string; last: string }
 ): { ok: boolean; values: HelperLinkValues } {
 	const until = formText(form, 'until').trim();
 	return {
-		ok: isDay(until) && until >= today && until <= addDays(today, HELPER_LINK_DAYS.max),
+		ok: isDay(until) && until >= first && until <= last,
 		values: {
 			until,
 			language: formText(form, 'language') === 'en' ? 'en' : 'sv',

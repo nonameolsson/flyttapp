@@ -13,6 +13,7 @@ import {
 	runAlerts,
 	runConditions,
 	runDigests,
+	runHelperAnswers,
 	runMoveReminders,
 	runPlaces,
 	runPlanReadings,
@@ -97,6 +98,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const listingChanges = await stage('listing_changes', () => runHomeChanges(admin, url.origin));
 	const queueReminders = await stage('queue_reminders', () => runQueueReminders(admin, url.origin));
 	const moveReminders = await stage('move_reminders', () => runMoveReminders(admin, url.origin));
+	const helperAnswers = await stage('helper_answers', () => runHelperAnswers(admin, url.origin));
 	const vacancyPages = await stage('vacancy_pages', () =>
 		runVacancyPageNotices(admin, url.origin, aiBudget)
 	);
@@ -132,6 +134,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			listingChanges,
 			queueReminders,
 			moveReminders,
+			helperAnswers,
 			vacancyPages,
 			statusNotices,
 			places,

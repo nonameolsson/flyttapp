@@ -5,12 +5,15 @@
 	import { page } from '$app/state';
 	import { dropCopy, keepCopy, KEPT_AT, renewCopy } from '#lib/helpers/copy.ts';
 	import { hasBoxes } from '#lib/helper-link.ts';
+	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
+	import { boxesFirst, partName, partWhen, partWhere, thanks } from '#lib/invite.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { todayIn } from '#lib/queues.ts';
 	import type { SharedHelperPage } from '#lib/server/helper-link.ts';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 	/** What the server has said since the page was opened; null once the link has ended. */
 	let latest = $state.raw<SharedHelperPage | null>();
 	const link = $derived(latest === undefined ? data.link : latest);
@@ -26,7 +29,12 @@
 	const quietly = (work: Promise<void>) =>
 		void work.catch((error: unknown) => console.warn('The copy of the page', error));
 	async function ask() {
-		if (!link || document.hidden || Date.now() - asked < 2_000) return;
+		today = todayIn('Europe/Stockholm');
+		if (document.hidden || Date.now() - asked < 2_000) return;
+		await askNow();
+	}
+	async function askNow() {
+		if (!link) return;
 		asked = Date.now();
 		try {
 			const answer = await fetch(
@@ -46,6 +54,8 @@
 		}
 	}
 	onMount(() => {
+		// The phone's copy can be opened on a later day.
+		today = todayIn('Europe/Stockholm');
 		// Opened from the phone's copy, or brought back by the browser.
 		const old = !navigator.onLine || Date.now() - seen.getTime() > EVERY_MS;
 		if (!link) quietly(dropCopy());
@@ -57,8 +67,52 @@
 		const timer = setInterval(() => void ask(), EVERY_MS);
 		return () => clearInterval(timer);
 	});
+	/** The phone's copy has the answer too, or it would ask again without reception. */
+	function sent() {
+		latest = undefined;
+		seen = new Date(data.at);
+		if (data.keep && data.link) quietly(keepCopy(path, data.link, seen));
+	}
 	const options = $derived(link ? { locale: link.locale } : undefined);
-	const title = $derived(link ? m.helpers_page_title({}, options) : m.shared_gone_title());
+	let today = $state(untrack(() => data.today));
+	/** Opened from a box's label, or with a number typed before. */
+	const scanned = untrack(() => page.url.searchParams.has('box'));
+	const invite = $derived(link?.invite?.parts.length ? link.invite : null);
+	/** Something is packed or placed already. */
+	const placed = $derived(
+		link !== null &&
+			(hasBoxes(link.shown) || link.shown.rooms.length + link.shown.sketches.length > 0)
+	);
+	/** What this friend comes to, which they see also once the invite is closed. */
+	const yes = $derived(link?.mine?.parts ?? []);
+	/** The invite has an answer, a question or only its end to show. */
+	const asks = $derived(invite !== null || yes.length > 0 || link?.closed === true);
+	/** On the day, or from a scanned label, where things go comes first: if anything is to go. */
+	const carrying = $derived(
+		!asks || scanned || (placed && boxesFirst(invite?.parts ?? yes, today))
+	);
+	/** Closed while the page was open: said before anything else. */
+	const closedNow = $derived(!invite && yes.length === 0 && Boolean(data.link?.invite));
+	const boxesLead = $derived(carrying && !closedNow);
+	const problem = $derived(form && 'problem' in form ? form.problem : null);
+	let changing = $state(untrack(() => problem !== null));
+	const answered = $derived(link?.mine && (!invite || !changing) && !data.own ? link.mine : null);
+	const title = $derived(
+		!link
+			? m.shared_gone_title()
+			: boxesLead
+				? m.helpers_page_title({}, options)
+				: answered && (invite || yes.length > 0)
+					? thanks(answered, { locale: link.locale })
+					: invite
+						? m.invite_page_title({}, options)
+						: m.invite_page_closed_title({}, options)
+	);
+	/** What they help with today, or next: for someone on their way. */
+	const next = $derived.by(() => {
+		const ahead = yes.filter(({ day }) => day >= today);
+		return ahead.filter(({ day }) => day === ahead[0].day);
+	});
 
 	const old = $derived.by(() => {
 		if (!link || !lost) return '';
@@ -98,24 +152,97 @@
 <svelte:head>
 	<title>{title}</title>
 	<meta name="robots" content="noindex, nofollow" />
-	<meta name="referrer" content="no-referrer" />
+	<meta name="referrer" content="same-origin" />
 	{#if link}
-		<meta property="og:title" content={title} />
-		<meta property="og:description" content={m.helpers_page_lead({}, options)} />
+		<!-- Seen by everyone in the chat: never when or where. -->
+		<meta
+			property="og:title"
+			content={invite ? m.invite_page_title({}, options) : m.helpers_page_title({}, options)}
+		/>
+		<meta
+			property="og:description"
+			content={invite ? m.invite_page_preview({}, options) : m.helpers_page_lead({}, options)}
+		/>
 		<meta property="og:image" content={data.preview} />
 	{/if}
 </svelte:head>
 
 <!-- Said aloud: here from the start, and still here when the page becomes another one. -->
 <p class="visually-hidden" role="status" lang={link?.locale}>
-	{#if old}{old}{:else if latest === null}{title}. {m.shortlist_gone_body()}{/if}
+	{#if old}{old}{:else if latest === null}{title}. {m.shortlist_gone_body()}{:else if closedNow}{title}.
+		{m.invite_page_closed({}, options)}{/if}
 </p>
+
+{#snippet whereTo({ shown, locale }: SharedHelperPage)}
+	{#if hasBoxes(shown)}<p>{m.helpers_page_lead({}, options)}</p>{/if}
+	<WhereTo {shown} {locale} old={boxesLead ? old : ''} bind:number />
+{/snippet}
+
+{#snippet answer({ locale, mine }: SharedHelperPage, headed: boolean)}
+	{#if invite || yes.length > 0}
+		<InviteAnswer
+			parts={invite?.parts ?? []}
+			{locale}
+			{today}
+			{mine}
+			own={data.own}
+			closed={!invite}
+			{headed}
+			bind:changing
+			{problem}
+			values={form && 'values' in form ? form.values : null}
+			onsent={sent}
+			onrefused={askNow}
+		/>
+	{:else}
+		<p>{m.invite_page_closed({}, options)}</p>
+	{/if}
+{/snippet}
 
 {#if link}
 	<main class="narrow" lang={link.locale}>
-		<h1>{title}</h1>
-		{#if hasBoxes(link.shown)}<p>{m.helpers_page_lead({}, options)}</p>{/if}
-		<WhereTo shown={link.shown} locale={link.locale} {old} bind:number />
+		<h1 id={!boxesLead && answered ? 'answered' : undefined} tabindex="-1">{title}</h1>
+		{#if boxesLead}
+			{#if next.length > 0}
+				<div class="yours">
+					<p>{m.invite_page_yours({}, options)}</p>
+					{#each next as part (part.id)}
+						<p>
+							<strong>{partName(part, link.locale)}</strong>, {[
+								partWhen(part, today, link.locale),
+								partWhere(part, link.locale)
+							]
+								.filter(Boolean)
+								.join(' · ')}
+						</p>
+					{/each}
+				</div>
+			{/if}
+			{@render whereTo(link)}
+			{#if invite || yes.length > 0}
+				<details class="other" open={problem ? true : undefined}>
+					<summary>
+						{invite && !link.mine && !data.own
+							? m.invite_page_ask_day({}, options)
+							: m.invite_page_lead_day({}, options)}
+					</summary>
+					{@render answer(link, false)}
+				</details>
+			{:else if link.closed}
+				<p class="muted small closed">
+					{m.invite_page_closed_title({}, options)}. {m.invite_page_closed({}, options)}
+				</p>
+			{/if}
+		{:else}
+			{#if old}<p class="old">{old}</p>{/if}
+			{@render answer(link, answered !== null)}
+			{#if placed}
+				<details class="other">
+					<summary>{m.invite_page_where({}, options)}</summary>
+					{@render whereTo(link)}
+				</details>
+			{/if}
+		{/if}
 		<div class="foot muted small">
 			{#if page.url.searchParams.has('label')}
 				<p>
@@ -137,6 +264,25 @@
 <style>
 	main {
 		overflow-wrap: anywhere;
+		hyphens: auto;
+	}
+
+	h1:focus {
+		outline: none;
+	}
+
+	.yours {
+		display: grid;
+		gap: 0.15rem;
+		margin-bottom: 1rem;
+	}
+
+	.yours p {
+		margin: 0;
+	}
+
+	.closed {
+		margin-top: 1.5rem;
 	}
 
 	/* The longest word stays whole on a small phone with large text. */
@@ -149,6 +295,20 @@
 		h1 {
 			font-size: min(1.5rem, 12vw);
 		}
+	}
+
+	.other {
+		margin-top: 1.5rem;
+	}
+
+	.other > summary {
+		min-height: 2.75rem;
+		padding-block: 0.6rem;
+		font-weight: 700;
+	}
+
+	.old {
+		font-weight: 700;
 	}
 
 	.foot {

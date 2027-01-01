@@ -3,6 +3,7 @@ import type { Database } from '#lib/supabase/database.types.ts';
 import { aiEnabled, aiSwitchedOn, createCallBudget, shareOfBudget, type CallBudget } from './ai.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { sendDigests, type DigestRunResult } from './digests.ts';
+import { sendHelperAnswers, type HelperAnswersRunResult } from './helper-answers.ts';
 import { runListingConditions, type ConditionRunResult } from './listing-condition.ts';
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
 import { fillPlanRatios, readPlansAhead, type PlansAheadResult } from './plan-ahead.ts';
@@ -228,6 +229,26 @@ export async function runMoveReminders(
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		console.error('Sending move reminders failed', message);
+		return { error: message.slice(0, 1000) };
+	}
+}
+
+export type HelperAnswersOutcome = HelperAnswersRunResult | { error: string };
+
+/**
+ * Tells members what friends have answered about the move, and deletes the names
+ * of those whose move is over (spec 7.19). Without VAPID keys nothing is pushed.
+ */
+export async function runHelperAnswers(
+	admin: SupabaseClient<Database>,
+	origin: string
+): Promise<HelperAnswersOutcome> {
+	const vapid = vapidDetails(origin);
+	try {
+		return await sendHelperAnswers(admin, vapid ? webPushSender(vapid) : null);
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error("Sending helpers' answers failed", message);
 		return { error: message.slice(0, 1000) };
 	}
 }
