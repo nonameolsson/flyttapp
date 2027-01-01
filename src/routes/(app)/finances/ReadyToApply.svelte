@@ -48,6 +48,8 @@
 
 	const locale = getLocale();
 	const stayOpen = keptOpen();
+	/** The rows as the member left them, or a save would fold them and take the keyboard's place. */
+	const opened = $state<Record<string, boolean>>({});
 
 	/** Today in Sweden, as the stale check compares dates. */
 	const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
@@ -112,6 +114,10 @@
 		}
 	}
 
+	/** Ready, but the app cannot tell when it gets too old. */
+	const isUndated = ({ item, state, check }: ReadinessItem) =>
+		state === 'ready' && STALE_MONTHS[item] !== undefined && !check?.ready_on;
+
 	function stateText(entry: ReadinessItem): string | null {
 		if (entry.state === 'stale') {
 			return entry.item === 'employment_certificate'
@@ -121,12 +127,14 @@
 		if (entry.atContract) return m.application_state_at_contract();
 		if (entry.state === 'not_needed') return m.application_state_not_needed();
 		if (entry.derived) return m.application_state_from_profile();
+		if (isUndated(entry)) return m.application_state_undated();
 		return null;
 	}
 </script>
 
 {#snippet row(memberId: string, entry: ReadinessItem)}
-	{@const key = `${memberId}-${entry.item}`}
+	<!-- The member last: a link to a field here, as from a home's page, shows their sheet. -->
+	{@const key = `${entry.item}-${memberId}`}
 	{@const save = saveFor(key)}
 	{@const problem = problemText(save)}
 	{@const state = stateText(entry)}
@@ -151,11 +159,17 @@
 			<div class="check-main">
 				<label class="checkbox">
 					<input
+						id="check-{key}"
 						type="checkbox"
 						name="ready"
 						checked={entry.check?.ready || entry.derived}
 						disabled={entry.derived && !entry.check?.ready}
 						aria-describedby="hint-{key}"
+						onchange={({ currentTarget }) => {
+							// Its date is what says when it gets too old, and is asked for here.
+							const undated = STALE_MONTHS[entry.item] !== undefined && !entry.check?.ready_on;
+							if (currentTarget.checked && undated) opened[key] = true;
+						}}
 					/>
 					<span class="check-name">{applicationItemLabel(entry.item, locale)}</span>
 				</label>
@@ -166,13 +180,19 @@
 			</div>
 			{#if noted}<p class="muted small check-noted">{noted}</p>{/if}
 			<!-- Where to get it, and its date and note: one tap away, so the list stays short. -->
-			<details class="check-more" open={stayOpen(key, Boolean(problem))}>
+			<details
+				class="check-more"
+				bind:open={() => Boolean(problem) || (opened[key] ?? false), (open) => (opened[key] = open)}
+			>
 				<summary class="small">
 					{m.application_row_more()}<span class="visually-hidden">
 						: {applicationItemLabel(entry.item, locale)}, {owner}
 					</span>
 				</summary>
 				<p class="muted small check-hint" id="hint-{key}">{hintText(memberId, entry.item)}</p>
+				{#if STALE_MONTHS[entry.item] !== undefined}
+					<p class="muted small" id="why-{key}">{m.application_date_why()}</p>
+				{/if}
 				{#if dated || noting}
 					<div class="pair">
 						{#if dated}
@@ -183,6 +203,9 @@
 									name="ready_on"
 									type="date"
 									class="figure"
+									aria-describedby={STALE_MONTHS[entry.item] !== undefined
+										? `why-${key}`
+										: undefined}
 									defaultValue={entry.check?.ready_on ?? ''}
 								/>
 							</div>
@@ -260,10 +283,16 @@
 				</ul>
 				<details
 					class="ready-optional"
-					open={stayOpen(
-						member.userId,
-						aside.some((entry) => entry.optional && entry.check)
-					)}
+					bind:open={
+						() =>
+							opened[member.userId] ??
+							stayOpen(
+								member.userId,
+								aside.some((entry) => entry.optional && entry.check)
+							) ??
+							false,
+						(open) => (opened[member.userId] = open)
+					}
 				>
 					<summary class="small">{m.application_optional()}</summary>
 					<ul class="check-list">
