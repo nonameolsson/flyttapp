@@ -19,12 +19,46 @@ Rentals go fast, so speed of decision matters. The desktop is a secondary scene
 for comparing listings side by side and for the finance and landlord summary
 work.
 
-A third, occasional audience: a landlord who opens a shared landlord summary
-link or PDF (spec 7.5). They see only the fields the household chose.
+Others see the app only briefly. A landlord opens a shared summary link or PDF
+(spec 7.5) and sees only the fields the household chose. Someone who helps with
+the move opens a link that says where each box goes (spec 7.19). A visitor
+without an account opens the public page (spec 7.22), usually on a phone, to
+learn what the app does and whether it covers their town before giving an email
+address.
 
-A fourth: someone looking for a rental home who does not have an account and
-opens the public page (spec 7.22), usually on a phone. They want to know what
-the app does and whether it covers their town before giving an email address.
+### Personas
+
+These are situations, not invented people, and one person can be in several.
+They are **assumptions**: no interviews stand behind them yet. Correct them when
+a real user says something else, and note here what was learned.
+
+Today the app is used by the household that builds it. The goal is that others
+can use it too. So a feature is built for persona 1 first, and must still make
+sense to personas 2 to 5.
+
+1. **Moving together** (first). Two adults who search, decide and move as one
+   household. They need to agree quickly and not do the same thing twice. It
+   goes wrong when one of them ends up doing all the searching.
+2. **Searching alone.** One member in the household. Needs the whole app
+   without a partner. It goes wrong when a page waits for, or talks to, a
+   second person who does not exist.
+3. **The invited partner.** Did not set the app up and opens it from a notice.
+   Wants to see a home and answer in seconds. It goes wrong when they must
+   learn the app or set something first.
+4. **Must move soon.** A contract ends or a job starts. Needs to apply first and
+   will accept less than a perfect match. It goes wrong when a suitable home is
+   hidden, comes late or takes long to apply for.
+5. **Waiting in queues.** Searches for months or years. Needs renewals and the
+   rare good home, and quiet in between. It goes wrong when the app nags, or a
+   place in a queue is lost.
+
+Use them to question an idea, never as proof that someone wants it:
+
+- Which persona has this problem, and at what point: searching, applying,
+  signed or moved in?
+- How do they manage today, and what does it cost them?
+- Whom does it get in the way of?
+- What would show that it helped?
 
 ## Product Purpose
 
