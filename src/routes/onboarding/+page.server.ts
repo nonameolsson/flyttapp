@@ -30,6 +30,7 @@ import {
 	resendInvitation,
 	withdrawInvitation
 } from '#lib/server/invite.ts';
+import { isFetched } from '#lib/landlords.ts';
 import { loadLandlords } from '#lib/server/landlords.ts';
 import { saveStatus } from '#lib/server/listing-changes.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
@@ -172,7 +173,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			.select('name, areas_changed_at, areas_fetched_at')
 			.eq('id', profile.household_id)
 			.single(),
-		locals.supabase.from('search_area').select('name, qasa_area, landlords').order('created_at'),
+		locals.supabase.from('search_area').select('name, landlords').order('created_at'),
 		locals.supabase
 			.from('user_preferences')
 			.select('rent_max, rooms_min, target_move_in, second_hand, second_hand_min_months')
@@ -201,10 +202,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const first = areas.data?.[0];
 	const currentSources =
 		step === 'town' && first
-			? {
-					qasa: first.qasa_area !== null,
-					landlords: first.landlords.flatMap((id) => catalog.find((l) => l.id === id)?.name ?? [])
-				}
+			? catalog.filter((l) => first.landlords.includes(l.id) && isFetched(l)).map((l) => l.name)
 			: null;
 
 	// Asked for already, so this is the same answer.
@@ -243,6 +241,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 			municipality: l.municipality,
 			municipalities: l.municipalities,
 			boio_slug: l.boio_slug ?? null,
+			vacancy_url: l.vacancy_url,
 			website: null
 		})),
 		currentSources,

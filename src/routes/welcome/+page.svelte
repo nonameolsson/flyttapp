@@ -69,13 +69,11 @@
 		easing: cubicOut
 	});
 
-	const sources = $derived([
-		'Qasa',
-		'Boio',
-		...(sentence.picked?.landlords ?? []).map(({ id, name }) =>
+	const sources = $derived(
+		(sentence.picked?.landlords ?? []).map(({ id, name }) =>
 			id in sourceLabel && !isAgency(id) ? sourceLabel[id as keyof typeof sourceLabel]() : name
 		)
-	]);
+	);
 	/** The signs that are read in the visitor's own town. */
 	const local = $derived(new Set(sentence.picked?.landlords.map(({ id }) => id)));
 	const list = (items: string[]) =>
@@ -176,7 +174,9 @@
 <!-- What the app reads in the visitor's town, or why it cannot say. -->
 {#snippet townSources()}
 	{#if sentence.picked}
-		{m.welcome_sources_town({ town: sentence.picked.name, sources: list(sources) })}
+		{sources.length > 0
+			? m.welcome_sources_town({ town: sentence.picked.name, sources: list(sources) })
+			: m.welcome_sources_town_none({ town: sentence.picked.name })}
 	{:else if sentence.searching}
 		{m.welcome_town_searching()}
 	{:else if sentence.unsure === 'shared'}
@@ -314,10 +314,7 @@
 				{/if}
 				<p>{m.welcome_sources_paste()}</p>
 			</div>
-			<ul class:local={local.size > 0} {@attach arriving('.sign', 25)}>
-				{#each [sourceLabel.qasa(), sourceLabel.boio()] as name (name)}
-					<li class="sign big">{name}</li>
-				{/each}
+			<ul class:local={Boolean(sentence.picked)} {@attach arriving('.sign', 25)}>
 				{#each LANDLORD_ADAPTERS as id (id)}
 					{@const at = LANDLORD_PLACES[id as keyof typeof LANDLORD_PLACES]}
 					<li class="sign" class:here={local.has(id)}>
@@ -863,13 +860,6 @@
 		list-style: none;
 	}
 
-	.sources .sign.big {
-		flex: 1 1 max(40%, 8.5rem);
-		padding: 0.3rem 1rem;
-		font-size: clamp(2.6rem, 6vw, 5rem);
-		line-height: 1.2;
-	}
-
 	/* Where it lets homes, for whoever does not know the name. */
 	.sources .at {
 		padding-left: 0.35em;
@@ -880,7 +870,7 @@
 	}
 
 	/* With a town picked, its own signs stay painted and the others are outlines. */
-	.sources .local .sign:not(.here, .big) {
+	.sources .local .sign:not(.here) {
 		background: transparent;
 		outline: 1px solid var(--color-keyline);
 		outline-offset: -1px;
