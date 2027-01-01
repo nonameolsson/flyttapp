@@ -70,6 +70,11 @@
 			label: m.settings_nav_account()
 		},
 		{
+			route: '/(app)/us/features',
+			href: resolve('/(app)/us/features'),
+			label: m.can_title()
+		},
+		{
 			// What the app gained, from CHANGELOG.md; counts what the member has not seen.
 			route: '/(app)/settings/changelog',
 			href: resolve('/(app)/settings/changelog'),

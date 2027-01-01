@@ -727,6 +727,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   shared by `/listings/new` and `/listings/[id]/edit` ("Ändra uppgifter", only homes with
   `created_by`; a fetched home is its source's). A new field goes there, in `form.ts`
   (`parseListingForm()` and `listingFormValues()`) and in the edit page's `select`.
+- `src/lib/app-can.ts`: the lines of Vi > Det här kan appen (`src/routes/(app)/us/features/`, spec 7.13), in place
+  of a tour: a new feature joins or replaces a line there, at most six to a group, and its link opens the feature
+  itself. An `AnswerRow` without `href` is only said, not linked.
 - `src/routes/(app)/us/furniture/`: Vi > Era möbler, the household's furniture list (spec 7.21), the only
   place where furniture is added, changed or removed. `?home=<id>&plan=n` is the drawing it was opened from.
   What becomes of a piece (issue #358) is `furniture.choice` (`src/lib/furniture-choice.ts`); `coming` follows it by

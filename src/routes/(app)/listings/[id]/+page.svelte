@@ -1858,6 +1858,16 @@
 	// "Write to the landlord" on På gång leads here (#letter).
 	onMount(() => {
 		if (location.hash === '#letter') void tick().then(() => messageFold?.show());
+		// The page about what the app can do leads to the thing itself.
+		if (location.hash === '#money') void tick().then(() => costFold?.show());
+		if (location.hash === '#reply') void tick().then(() => replyFold?.show());
+		if (location.hash === '#check') void tick().then(() => checkFold?.show());
+		if (location.hash === '#share') {
+			moreOpen = true;
+			void tick().then(() =>
+				document.getElementById('tag-more')?.scrollIntoView({ block: 'center' })
+			);
+		}
 		// "Write again" there brings the short letter that asks how it goes.
 		if (location.hash === '#follow-up')
 			void tick().then(() => {

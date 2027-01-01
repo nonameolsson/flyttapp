@@ -12,7 +12,6 @@ import {
 	nextStep,
 	parseNewHome,
 	PLACE_COOKIE,
-	RESTART_COOKIE,
 	startPage,
 	townAreaForm,
 	wizardSteps,
@@ -24,12 +23,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { parseSearchForm, SETTINGS_LIMITS } from '#lib/preferences.ts';
 import { deleteAccount } from '#lib/server/account.ts';
 import { describeAction, describeAvailable } from '#lib/server/describe-wishes.ts';
-import {
-	acceptInvitation,
-	declineInvitation,
-	myInvitation,
-	notifyHouseholdChange
-} from '#lib/server/household.ts';
+import { acceptInvitation, declineInvitation, myInvitation } from '#lib/server/household.ts';
 import {
 	cancelInvitation,
 	inviteMember,
@@ -51,8 +45,7 @@ import type { Actions, PageServerLoad, RequestEvent } from './$types';
 /**
  * The first-run setup wizard (spec 7.1). A new member answers a few short
  * steps, each saved when they go on; `?step=` names the step. Members who
- * finished it (profile.onboarded_at) are sent to the feed, unless they
- * opened it again from Settings > Account on this device (a replay).
+ * finished it (profile.onboarded_at) are sent to the feed.
  */
 
 type WizardMember = {
@@ -83,28 +76,18 @@ async function loadProfile(locals: App.Locals): Promise<Profile> {
 	return profile;
 }
 
-/**
- * A replay: a member who finished the wizard opened it again on this device.
- * Their mark stays set, so the rest of the app keeps working everywhere.
- */
-function isReplay(cookies: Cookies, profile: Profile): boolean {
-	return (
-		Boolean(profile.household_id && profile.onboarded_at) && cookies.get(RESTART_COOKIE) === '1'
-	);
-}
-
 /** What the founder has answered about where they are in the move, on this device. */
 function placeOf(cookies: Cookies): Place | null {
 	const place = cookies.get(PLACE_COOKIE);
 	return place === 'found' || place === 'looking' ? place : null;
 }
 
-/** What the wizard knows. A replay goes by what is saved, not by an old answer. */
+/** What the wizard knows. */
 function wizardState(
 	{ locals, cookies }: Pick<RequestEvent, 'locals' | 'cookies'>,
 	profile: Profile
 ): Promise<WizardState> {
-	return loadWizardState(locals, profile, isReplay(cookies, profile) ? null : placeOf(cookies));
+	return loadWizardState(locals, profile, placeOf(cookies));
 }
 
 /**
@@ -118,15 +101,14 @@ function onward(state: WizardState, step: WizardStep, saved = true): never {
 
 export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 	const profile = await loadProfile(locals);
-	const replay = isReplay(cookies, profile);
-	if (profile.household_id && profile.onboarded_at && !replay) redirect(303, '/');
+	if (profile.household_id && profile.onboarded_at) redirect(303, '/');
 
 	const state = await wizardState({ locals, cookies }, profile);
 	const steps = wizardSteps(state);
 	const step = currentStep(state, url.searchParams.get('step'));
 	// What a new member filled in on the public page (spec 7.22), offered in the
 	// steps they have not answered. The picked town is read again by its id.
-	const wishes = replay ? null : visitorWishes(cookies);
+	const wishes = visitorWishes(cookies);
 	const { data: wishedTown } = wishes?.townId
 		? await locals.supabase
 				.from('town')
@@ -147,11 +129,8 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		step,
 		founder: state.founder,
 		place: hasFound(state) ? ('found' as const) : ('looking' as const),
-		askPlace: !replay,
 		start: startPage(state),
 		underWay: state.underWay,
-		// Opened again from Settings > Account: offer a way back to the app.
-		restarted: replay,
 		skippable: canSkip(step, state),
 		// The step whose answer was just written, for the ring's mark.
 		saved: steps.find((s) => s === url.searchParams.get('saved')) ?? null,
@@ -321,11 +300,8 @@ export const actions: Actions = {
 			});
 			if (rpcError) return fail(400, { values, error: databaseErrorMessage(rpcError.message) });
 		}
-		// Not asked in a replay, nor once there is a home.
-		if (form.has('place')) {
-			event.cookies.set(PLACE_COOKIE, place, { path: '/', sameSite: 'lax', httpOnly: true });
-		}
-		if (place === 'looking' && form.has('place') && !(await dropNewHome(event)))
+		event.cookies.set(PLACE_COOKIE, place, { path: '/', sameSite: 'lax', httpOnly: true });
+		if (place === 'looking' && !(await dropNewHome(event)))
 			return fail(500, { values, error: m.error_generic() });
 		// An emptied field keeps the name already saved.
 		if (displayName !== '' && !(await saveName(event, displayName)))
@@ -406,11 +382,6 @@ export const actions: Actions = {
 		if (saveError) {
 			return fail(400, { values, error: databaseErrorMessage(saveError.message) });
 		}
-		// A replay moving the household's search tells the other member.
-		if (first && isReplay(event.cookies, profile)) {
-			await notifyHouseholdChange(event.locals, 'town', parsed.value.name);
-		}
-
 		onward(await wizardState(event, profile), 'town');
 	},
 
@@ -580,21 +551,14 @@ export const actions: Actions = {
 	/**
 	 * Marks the wizard as done and opens the app where the household is: Flytten,
 	 * På gång or the feed. With a home found and no town to search in, the search
-	 * is over for the member, until they say otherwise under Vi. A replay is already marked
-	 * done: leaving it only forgets the replay and returns to Settings > Account,
-	 * where it started.
+	 * is over for the member, until they say otherwise under Vi.
 	 */
 	finish: async ({ locals, cookies }) => {
 		const profile = await loadProfile(locals);
 		if (!profile.household_id) redirect(303, '/onboarding');
-		if (isReplay(cookies, profile)) {
-			cookies.delete(RESTART_COOKIE, { path: '/' });
-			redirect(303, '/settings/account?replay_done');
-		}
 		const state = await wizardState({ locals, cookies }, profile);
-		// Already done without a replay (it ended in another tab): keep the
-		// mark as it was.
-		if (profile.onboarded_at) redirect(303, '/settings/account?replay_done');
+		// Already done in another tab: keep the mark as it was.
+		if (profile.onboarded_at) redirect(303, '/');
 		const start = await startAddress(locals, state);
 		if (state.signed && hasFound(state)) {
 			const home = (await loadCurrentMove(locals.supabase, locals.user!.id))?.move;

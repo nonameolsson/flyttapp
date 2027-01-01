@@ -9,8 +9,13 @@
 <ul data-sveltekit-preload-code="viewport">
 	{#each rows as { href, label, icon, answer, figures, alert, late, fresh } (label)}
 		<li>
-			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the page -->
-			<a {href}>
+			{#if href}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the page -->
+				<a class="line" {href}>{@render content()}</a>
+			{:else}
+				<div class="line">{@render content()}</div>
+			{/if}
+			{#snippet content()}
 				<span class="pictured"><RowIcon name={icon} /></span>
 				<span class="label">{label}</span>
 				{#if answer || alert}
@@ -19,7 +24,7 @@
 						{#if alert}<span class="alert">{answer && '· '}{alert}</span>{/if}
 					</span>
 				{/if}
-			</a>
+			{/snippet}
 		</li>
 	{/each}
 </ul>
@@ -43,7 +48,7 @@
 		border-top: 1px solid var(--color-border);
 	}
 
-	a {
+	.line {
 		position: relative;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
@@ -131,7 +136,7 @@
 
 	/* The answer beside the name where there is room. */
 	@media (min-width: 40rem) {
-		a {
+		.line {
 			grid-template-columns: auto 11rem minmax(0, 1fr);
 			align-items: center;
 		}

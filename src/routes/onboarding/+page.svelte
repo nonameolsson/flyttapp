@@ -49,8 +49,7 @@
 	const back = $derived(previousStep(data.steps, data.step));
 	const skip = $derived(data.skippable ? nextStep(data.steps, data.step) : null);
 
-	// Leaving a step with changes on it (Back, Skip, a ring tag or leaving a
-	// replay) drops them, so the wizard asks first, in its own slip. The
+	// Leaving a step with changes on it (Back, Skip or a ring tag) drops them, so the wizard asks first, in its own slip. The
 	// step's own submit is not leaving.
 	let dirty = $state(false);
 	let stepping = false;
@@ -86,17 +85,6 @@
 		pendingLeave = null;
 		heading?.focus({ preventScroll: true });
 	}
-	/** The replay's exits post a form; with changes on the step, ask first. */
-	function guardExit(event: MouseEvent) {
-		if (!dirty) return;
-		event.preventDefault();
-		const exit = (event.currentTarget as HTMLButtonElement).form;
-		void ask(() => {
-			dirty = false;
-			exit?.requestSubmit();
-		});
-	}
-
 	// The device tag shows this device's own state: notifications allowed here.
 	let deviceOn = $state(false);
 	onMount(() => {
@@ -133,8 +121,8 @@
 		return m.onboarding_tag_found({ count: String(data.listings) });
 	});
 
-	/** A step the member has been through, or that a replay shows the saved answer of. */
-	const reached = (step: WizardStep) => data.restarted || data.steps.indexOf(step) < index;
+	/** A step the member has been through. */
+	const reached = (step: WizardStep) => data.steps.indexOf(step) < index;
 
 	const tags = $derived<RingTag[]>(
 		data.steps.map((step) => {
@@ -322,11 +310,9 @@
 	const title = $derived.by(() => {
 		switch (data.step) {
 			case 'household':
-				return data.restarted ? m.onboarding_name_title_replay() : m.onboarding_welcome_title();
+				return m.onboarding_welcome_title();
 			case 'name':
-				return data.restarted
-					? m.onboarding_name_title_replay()
-					: m.onboarding_name_title({ household: data.household?.name ?? '' });
+				return m.onboarding_name_title({ household: data.household?.name ?? '' });
 			case 'town':
 				return m.onboarding_town_title();
 			case 'home':
@@ -347,19 +333,9 @@
 
 <header class="setup-band">
 	<span class="setup-brand"><HouseKey />{m.app_name()}</span>
-	<!-- A replay offers the way back instead of signing out, which is under
-	     Settings > Account anyway, so the band keeps to one line. -->
-	{#if data.restarted}
-		<form method="POST" action="?/finish">
-			<button type="submit" class="link" onclick={guardExit}>
-				{m.onboarding_back_to_app()}
-			</button>
-		</form>
-	{:else}
-		<form method="POST" action="/logout">
-			<button type="submit" class="link">{m.nav_sign_out()}</button>
-		</form>
-	{/if}
+	<form method="POST" action="/logout">
+		<button type="submit" class="link">{m.nav_sign_out()}</button>
+	</form>
 </header>
 
 <KeyRing {tags} current={data.step} saved={data.saved} />
@@ -370,9 +346,6 @@
 			{m.onboarding_step_count({ current: String(index + 1), total: String(data.steps.length) })}
 		</p>
 		<h1 id="step-title" tabindex="-1" bind:this={heading}>{title}</h1>
-		{#if data.restarted && index === 0}
-			<p class="replay-note">{m.onboarding_replay_note()}</p>
-		{/if}
 		{#if pendingLeave}
 			<div class="unsaved-slip" bind:this={unsavedSlip}>
 				<p role="alert">{m.onboarding_unsaved_title()}</p>
@@ -386,10 +359,6 @@
 				</div>
 			</div>
 		{/if}
-		{#if data.restarted && other && data.step === 'town'}
-			<p class="shared-note">{m.onboarding_shared_change({ name: other.name })}</p>
-		{/if}
-
 		{#if data.step === 'household'}
 			{#if data.leftNote}<p class="left-note" role="status">{data.leftNote}</p>{/if}
 			{#if data.invitation}
@@ -418,39 +387,37 @@
 					<p class="hint muted small" id="display-name-hint">{m.onboarding_display_name_hint()}</p>
 					{#if nameError}<p class="error" role="alert" id="display-name-error">{nameError}</p>{/if}
 				</div>
-				{#if data.askPlace}
-					<fieldset class="picks">
-						<legend>{m.onboarding_place_title()}</legend>
-						<label class="checkbox pick">
-							<input
-								type="radio"
-								name="place"
-								value="looking"
-								defaultChecked={(values.place ?? data.place) === 'looking'}
-							/>
-							<span>
-								<strong>{m.onboarding_place_looking()}</strong>
-								<span class="muted small">
-									{data.newHome
-										? m.onboarding_place_looking_undo({ address: data.newHome.address })
-										: m.onboarding_place_looking_hint()}
-								</span>
+				<fieldset class="picks">
+					<legend>{m.onboarding_place_title()}</legend>
+					<label class="checkbox pick">
+						<input
+							type="radio"
+							name="place"
+							value="looking"
+							defaultChecked={(values.place ?? data.place) === 'looking'}
+						/>
+						<span>
+							<strong>{m.onboarding_place_looking()}</strong>
+							<span class="muted small">
+								{data.newHome
+									? m.onboarding_place_looking_undo({ address: data.newHome.address })
+									: m.onboarding_place_looking_hint()}
 							</span>
-						</label>
-						<label class="checkbox pick">
-							<input
-								type="radio"
-								name="place"
-								value="found"
-								defaultChecked={(values.place ?? data.place) === 'found'}
-							/>
-							<span>
-								<strong>{m.onboarding_place_found()}</strong>
-								<span class="muted small">{m.onboarding_place_found_hint()}</span>
-							</span>
-						</label>
-					</fieldset>
-				{/if}
+						</span>
+					</label>
+					<label class="checkbox pick">
+						<input
+							type="radio"
+							name="place"
+							value="found"
+							defaultChecked={(values.place ?? data.place) === 'found'}
+						/>
+						<span>
+							<strong>{m.onboarding_place_found()}</strong>
+							<span class="muted small">{m.onboarding_place_found_hint()}</span>
+						</span>
+					</label>
+				</fieldset>
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 				{@render actions(m.onboarding_continue())}
 			</form>
@@ -768,19 +735,10 @@
 			<DeviceStep why={finish.push} />
 			<form method="POST" action="?step=device&/finish" use:enhance={submitting}>
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
-				{@render actions(data.restarted ? m.onboarding_back_to_app() : finish.button)}
+				{@render actions(finish.button)}
 			</form>
 		{/if}
 	</section>
-
-	{#if data.restarted}
-		<!-- The way out again at the bottom, in thumb reach on a phone. -->
-		<form method="POST" action="?/finish" class="replay-exit">
-			<button type="submit" class="link" onclick={guardExit}>
-				{m.onboarding_back_to_app()}
-			</button>
-		</form>
-	{/if}
 
 	{#if data.step === 'household' && !data.household}
 		<div class="leave">
@@ -849,12 +807,6 @@
 		bottom: auto;
 	}
 
-	.replay-note,
-	.shared-note {
-		margin: 0;
-		color: var(--color-muted);
-	}
-
 	/* Unsaved changes: a full slip, as warnings are drawn elsewhere. */
 	.unsaved-slip {
 		display: grid;
@@ -878,17 +830,6 @@
 
 	.unsaved-actions button.link {
 		min-height: 2.75rem;
-	}
-
-	.replay-exit {
-		display: flex;
-		justify-content: center;
-		margin: 1rem 0 0;
-	}
-
-	.replay-exit button.link {
-		min-height: 2.75rem;
-		color: var(--color-muted);
 	}
 
 	.setup-band button.link {

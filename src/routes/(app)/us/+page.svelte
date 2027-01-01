@@ -190,6 +190,12 @@
 					icon: 'person',
 					answer: data.profile.email
 				},
+				{
+					href: resolve('/(app)/us/features'),
+					label: m.can_title(),
+					icon: 'eye',
+					answer: m.us_can()
+				},
 				...(news > 0 ? [] : [whatsNewRow]),
 				// Only admins see it; the page itself checks again.
 				...(data.isAdmin

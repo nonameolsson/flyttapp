@@ -20,6 +20,18 @@ Välj vid varje möbel under Vi > Era möbler, och tryck på Resten följer med 
 
 Spec: 7.19, 7.21, 8. Page: /us/furniture.
 
+## 2027-01-01 — Added — Det här kan appen
+
+En sida under Vi visar vad appen kan, från första sökningen till inflyttningen.
+
+Tryck på en rad för att öppna den. Det som gäller en bostad öppnas på den av era bostäder som har kommit längst. Har ni skrivit på för ett hem står flytten först.
+
+Sidan ersätter Visa introduktionen igen, som låg under Konto.
+
+Page: /us/features
+
+Spec: 7.13.
+
 ## 2027-01-01 — Improved — Introduktionen passar den som redan hittat bostad
 
 Den som är ny i appen säger först om ni letar bostad eller redan har hittat en.
