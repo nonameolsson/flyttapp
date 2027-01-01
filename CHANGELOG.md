@@ -34,9 +34,9 @@ Spec: 7.5. Page: /finances.
 
 En vecka efter att ni har sökt en bostad frågar appen om hyresvärden har svarat.
 
-På bostadens sida kan ni skriva igen med ett kort färdigt brev, säga vad ni fick för svar eller vänta lite till. Har inget hänt får ni frågan en gång till. På gång frågar från samma dag, och slutar fråga när ni har skrivit igen.
+På bostadens sida kan ni skriva igen med ett kort färdigt brev, säga vad ni fick för svar eller vänta lite till. Sidan säger vilken dag appen frågar igen och vem av er som valde att vänta. Har du kopierat brevet frågar den först om du skickade det, så att ni inte skriver två gånger.
 
-Du väljer själv antalet dagar, eller stänger av påminnelsen, under Vi > Notiser. Bostäder som går efter kötid frågar appen inte om.
+Du väljer själv antalet dagar, eller stänger av notisen, under Vi > Notiser. Bostäder som går efter kötid frågar appen inte om.
 
 Spec: 7.7, 7.6, 7.3. Page: /settings.
 

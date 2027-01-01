@@ -447,9 +447,7 @@
 						selected={Number(value('reminder_follow_up_days', prefs.reminder_follow_up_days)) ===
 							days}
 					>
-						{days === 0
-							? m.settings_reminder_saved_off()
-							: m.settings_reminder_saved_option({ days })}
+						{days === 0 ? m.settings_follow_up_off() : m.settings_reminder_saved_option({ days })}
 					</option>
 				{/each}
 			</select>
