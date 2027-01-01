@@ -151,7 +151,13 @@
 				</div>
 				{#if map}
 					<svg viewBox={map.size} aria-hidden="true">
-						<image href={photos.picture} width="100" height={map.high} preserveAspectRatio="none" />
+						<image
+							href={photos.picture}
+							width="100"
+							height={map.high}
+							preserveAspectRatio="none"
+							transform={photos.mirrored ? 'matrix(-1 0 0 1 100 0)' : undefined}
+						/>
 						{#each map.boxes as { x, y, w, h, here }, i (i)}
 							{#if here}<rect {x} {y} width={w} height={h} />{/if}
 						{/each}

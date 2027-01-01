@@ -388,20 +388,27 @@ export function unlikelyWidth(
 }
 
 /** One move, as the page sends it; `place` is null for a piece taken off the plan. */
-export type PlaceChange = { plan: string; furniture: string; place: Place | null };
+export type PlaceChange = {
+	plan: string;
+	furniture: string;
+	place: Place | null;
+	/** The page shows the plan left to right, and `place` is as it is shown. */
+	mirrored: boolean;
+};
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function parsePlaceChange(body: unknown): PlaceChange | null {
 	if (typeof body !== 'object' || body === null) return null;
-	const { plan, furniture, place } = body as Record<string, unknown>;
+	const { plan, furniture, place, mirrored: turned } = body as Record<string, unknown>;
+	const mirrored = turned === true;
 	if (typeof plan !== 'string' || typeof furniture !== 'string' || !UUID.test(furniture)) {
 		return null;
 	}
-	if (place === null) return { plan, furniture, place: null };
+	if (place === null) return { plan, furniture, place: null, mirrored };
 	if (typeof place !== 'object') return null;
 	const { x, y, turn } = place as Record<string, unknown>;
 	if (!isShare(x) || !isShare(y)) return null;
 	if (typeof turn !== 'number' || !Number.isInteger(turn) || turn < 0 || turn > 359) return null;
-	return { plan, furniture, place: { x, y, turn } };
+	return { plan, furniture, place: { x, y, turn }, mirrored };
 }

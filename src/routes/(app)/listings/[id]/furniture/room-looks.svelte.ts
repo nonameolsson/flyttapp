@@ -54,6 +54,8 @@ export class RoomLooks {
 	constructor(from: {
 		listing: string;
 		plan: string;
+		/** The server's answer is as on the landlord's drawing, which may be shown mirrored. */
+		turn: (answer: MaterialsState) => MaterialsState;
 		rooms: () => Room[];
 		loaded: () => MaterialsState;
 		/** The rooms and the kitchen that the household has corrected; null when none. */
@@ -288,7 +290,7 @@ export class RoomLooks {
 				body: JSON.stringify({ plan })
 			});
 			if (!response.ok || response.redirected) return null;
-			return (await response.json()) as MaterialsState;
+			return this.#from.turn((await response.json()) as MaterialsState);
 		} catch {
 			return null;
 		}

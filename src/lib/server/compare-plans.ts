@@ -3,6 +3,7 @@ import { parseRooms, type Furniture, type Place } from '#lib/furniture.ts';
 import { isMeasured, type HomeToCompare, type PlanToCompare } from '#lib/listings/compare-plans.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { listingName } from '#lib/listings/labels.ts';
+import { mirrorBox, mirrorMeasure, mirrorPlace, mirrorScale, turnIf } from '#lib/plan-mirror.ts';
 import { savedReading } from '#lib/plan-reading.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 
@@ -15,7 +16,7 @@ type Client = SupabaseClient<Database>;
 
 /** The homes' plans with their scale and rooms, in the order asked for; null when unreadable. */
 async function loadPlans(supabase: Client, ids: string[]): Promise<HomeToCompare[] | null> {
-	const [listings, scales, rooms, readings, measures] = await Promise.all([
+	const [listings, scales, rooms, readings, corrections, measures] = await Promise.all([
 		supabase
 			.from('listing')
 			.select(
@@ -28,6 +29,7 @@ async function loadPlans(supabase: Client, ids: string[]): Promise<HomeToCompare
 			.in('listing_id', ids),
 		supabase.from('plan_rooms').select('listing_id, plan_url, rooms').in('listing_id', ids),
 		supabase.from('plan_reading').select('listing_id, plan_url, reading').in('listing_id', ids),
+		supabase.from('plan_correction').select('listing_id, plan_url, mirrored').in('listing_id', ids),
 		supabase
 			.from('plan_measure')
 			.select(
@@ -39,7 +41,9 @@ async function loadPlans(supabase: Client, ids: string[]): Promise<HomeToCompare
 			.order('room')
 	]);
 	// Half of it could give a wrong size, such as AI's rooms where a member corrected them.
-	const failed = listings.error ?? scales.error ?? rooms.error ?? readings.error ?? measures.error;
+	const failed = [listings, scales, rooms, readings, corrections, measures].find(
+		({ error }) => error
+	)?.error;
 	if (failed || !listings.data) {
 		console.error('Loading floor plans to compare failed', failed?.message);
 		return null;
@@ -53,18 +57,23 @@ async function loadPlans(supabase: Client, ids: string[]): Promise<HomeToCompare
 			const own = scales.data?.find(isThis) ?? null;
 			const corrected = parseRooms(rooms.data?.find(isThis)?.rooms);
 			const read = savedReading(readings.data?.find(isThis)?.reading);
+			const mirrored = corrections.data?.find(isThis)?.mirrored ?? false;
+			const turn = turnIf(mirrored);
 			return {
 				url,
 				drawing: i + 1,
 				picture,
-				scale: own ?? read?.scale ?? null,
+				mirrored,
+				scale: turn(own ?? read?.scale ?? null, mirrorScale),
 				guessed: !own && !(measures.data ?? []).some(isThis),
-				rooms: corrected ?? read?.rooms ?? [],
-				measures: (measures.data ?? []).filter(isThis),
+				rooms: turn(corrected ?? read?.rooms ?? [], (all) => all.map(mirrorBox)),
+				measures: (measures.data ?? [])
+					.filter(isThis)
+					.map((measure) => turn(measure, mirrorMeasure)),
 				// A member who has set both has said that it can be measured.
 				tilted: read?.kind === 'tilted' && !(own && corrected),
 				ratio: own?.ratio ?? read?.ratio ?? null,
-				drawn: read?.furniture ?? [],
+				drawn: turn(read?.furniture ?? [], (all) => all.map(mirrorBox)),
 				places: {}
 			} satisfies PlanToCompare;
 		});
@@ -111,16 +120,17 @@ export async function loadPlansToCompare(
 			plans: home.plans.map((plan) => {
 				const isThis = (row: { listing_id: string; plan_url: string }) =>
 					row.listing_id === home.id && row.plan_url === plan.url;
+				const turn = turnIf(plan.mirrored);
 				return {
 					...plan,
-					drawn: parseRooms(cleared.data?.find(isThis)?.pieces) ?? plan.drawn,
+					drawn:
+						turn(parseRooms(cleared.data?.find(isThis)?.pieces), (all) => all.map(mirrorBox)) ??
+						plan.drawn,
 					places: Object.fromEntries(
-						places.data
-							.filter(isThis)
-							.map(({ furniture_id, x, y, turn }): [string, Place] => [
-								furniture_id,
-								{ x, y, turn }
-							])
+						places.data.filter(isThis).map((place): [string, Place] => {
+							const { x, y, turn: way } = turn(place, mirrorPlace);
+							return [place.furniture_id, { x, y, turn: way }];
+						})
 					)
 				};
 			})

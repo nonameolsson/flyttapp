@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { parsePlaceChange } from '#lib/furniture.ts';
+import { mirrorPlace, turnIf } from '#lib/plan-mirror.ts';
 import type { RequestHandler } from './$types';
 
 /**
@@ -11,7 +12,9 @@ export const PUT: RequestHandler = async ({ request, locals, params }) => {
 	if (!locals.user) error(401, 'Not signed in');
 	const change = parsePlaceChange(await request.json().catch(() => null));
 	if (!change) error(422, 'Not a move');
-	const { plan, furniture, place } = change;
+	const { plan, furniture, mirrored } = change;
+	// From a page that shows the plan mirrored: it is saved as on the landlord's drawing.
+	const place = turnIf(mirrored)(change.place, mirrorPlace);
 	const { error: saveError } = place
 		? await locals.supabase
 				.from('furniture_place')

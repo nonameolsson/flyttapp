@@ -49,7 +49,8 @@
 			{/each}
 		</nav>
 	{/if}
-	{#key plan.url}
+	<!-- Mirrored, everything on it has another place. -->
+	{#key `${plan.url} ${data.mirrored}`}
 		<FurniturePlan bind:this={shown} {data} {form} plan={plan.url} picture={plan.picture} />
 	{/key}
 {:else}
