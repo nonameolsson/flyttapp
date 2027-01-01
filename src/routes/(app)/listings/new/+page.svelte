@@ -3,7 +3,7 @@
 	import { PUBLIC_IOS_SHORTCUT_URL } from '$app/env/public';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { afterNavigate, goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Os } from '#lib/device.ts';
@@ -40,6 +40,7 @@
 		withoutReading,
 		type ListingDraft
 	} from '#lib/listings/new-draft.ts';
+	import { draftKept } from '#lib/listings/draft-kept.svelte.ts';
 	import { StandingPosition } from '#lib/listings/position.svelte.ts';
 	import ListingFields from '#lib/listings/ListingFields.svelte';
 	import StandingHere from '#lib/listings/StandingHere.svelte';
@@ -206,6 +207,14 @@
 
 	// The draft of a listing that is not saved yet (new-draft.ts).
 	let drafting = false;
+
+	// Left without saving: what is kept is said on the page the member comes to.
+	beforeNavigate(({ willUnload, to }) => {
+		if (willUnload || !drafting || to?.url.pathname === page.url.pathname) return;
+		keepDraft();
+		if (readDraft()) draftKept.say();
+	});
+	afterNavigate(draftKept.close);
 
 	function readDraft(): ListingDraft | null {
 		try {

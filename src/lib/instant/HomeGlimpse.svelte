@@ -1,12 +1,13 @@
 <script lang="ts">
 	// A tapped home whose page is still on its way: what the list knows of it, over
 	// the list and where the home's own page will have it. Phones only (spec 9).
+	import type { Wait } from '#lib/instant/awaited.svelte.ts';
 	import type { Glimpse } from '#lib/instant/glimpse.ts';
 	import { formatNumber, listingName } from '#lib/listings/labels.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
-	let { home }: { home: Glimpse } = $props();
+	let { home, wait, onretry }: { home: Glimpse; wait: Wait; onretry: () => void } = $props();
 
 	let facts = $derived(
 		[
@@ -20,19 +21,40 @@
 	);
 </script>
 
-<section class="glimpse" aria-busy="true">
+<section class="glimpse" aria-busy={wait !== 'failed'}>
 	<h1>{listingName(home)}</h1>
 	{#if subtitle}<p class="subtitle muted">{subtitle}</p>{/if}
 	{#if home.image}<div class="photo"><ListingPhoto src={home.image} first /></div>{/if}
-	<dl>
-		{#each facts as { label, value } (label)}
-			<div>
-				<dt>{label}</dt>
-				<dd>{value === null ? m.listing_missing() : formatNumber(Number(value))}</dd>
+	{#if facts.length > 0}
+		<!-- The home's own key tag, whose score and the rest come with the page. -->
+		<div class="tag-room">
+			<div class="coupon tag">
+				<div class="stub"><span class="stub-label">{m.listing_box_score()}</span></div>
+				<div class="coupon-body">
+					<dl class="fact-boxes">
+						{#each facts as { label, value } (label)}
+							<div class:missing={value === null}>
+								<dt class="box-label">{label}</dt>
+								<dd>{value === null ? m.listing_missing() : formatNumber(Number(value))}</dd>
+							</div>
+						{/each}
+					</dl>
+				</div>
 			</div>
-		{/each}
-	</dl>
-	<p class="muted small" role="status">{m.home_glimpse_loading()}</p>
+		</div>
+	{/if}
+	<div class="wait">
+		<p class:muted={wait === 'loading'} role="status">
+			{wait === 'failed'
+				? m.home_glimpse_failed()
+				: wait === 'slow'
+					? m.home_glimpse_slow()
+					: m.home_glimpse_loading()}
+		</p>
+		{#if wait !== 'loading'}
+			<button type="button" onclick={onretry}>{m.error_retry()}</button>
+		{/if}
+	</div>
 </section>
 
 <style>
@@ -41,7 +63,8 @@
 		inset: calc(var(--app-tabs-height) + 4px) 0 var(--tab-bar-height);
 		/* Over the list and what floats on it, under the bars. */
 		z-index: 9;
-		overflow: hidden;
+		overflow: hidden auto;
+		overscroll-behavior: contain;
 		padding: 1rem max(0.75rem, env(safe-area-inset-right)) 1rem
 			max(0.75rem, env(safe-area-inset-left));
 		background: var(--color-bg);
@@ -72,32 +95,53 @@
 		border-radius: var(--radius);
 	}
 
-	dl {
+	.tag-room {
+		container: tag / inline-size;
+		margin-top: 1.25rem;
+	}
+
+	/* As on the home's page (src/routes/(app)/listings/[id]/+page.svelte). */
+	.tag {
+		--stub: 5.25rem;
+		--hole-y: 3.35rem;
+		min-height: 7rem;
+	}
+
+	.tag .stub {
+		padding-top: 1.1rem;
+	}
+
+	.tag .coupon-body {
+		padding: 0.7rem 0.85rem 0.6rem;
+	}
+
+	.tag .fact-boxes {
+		margin-top: 0;
+	}
+
+	.tag .fact-boxes dd {
+		font-size: 1.2rem;
+	}
+
+	.tag .fact-boxes .missing dd {
+		font-size: 0.75rem;
+		letter-spacing: 0.04em;
+	}
+
+	.tag .fact-boxes dt {
+		white-space: normal;
+	}
+
+	.wait {
 		display: flex;
-		margin: 1rem 0;
-		background: var(--color-surface);
-		border: 1px solid var(--color-keyline);
-		border-radius: var(--radius);
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		margin-top: 1rem;
 	}
 
-	dl > div {
-		flex: 1;
-		padding: 0.6rem 0.75rem;
-	}
-
-	dl > div + div {
-		border-left: 1px solid var(--color-border);
-	}
-
-	dt {
-		font-size: 0.8rem;
-		color: var(--color-muted);
-	}
-
-	dd {
+	.wait p {
 		margin: 0;
-		font-size: 1.25rem;
-		font-weight: 700;
 	}
 
 	@media (prefers-reduced-motion: no-preference) {

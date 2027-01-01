@@ -34,6 +34,16 @@ describe('glimpseOf', () => {
 		expect(glimpseOf({ homes: [{ ...home, status: 'applied' }] }, id)?.image).toBeNull();
 	});
 
+	it('finds the home of a notification, and the name of a compared one', () => {
+		const notifications = [
+			{ listing_id: null, listing: null },
+			{ listing_id: id, listing: home }
+		];
+		expect(glimpseOf({ notifications }, id)).toMatchObject({ id, rent: 8000 });
+		const columns = [{ id, name: 'Storgatan 3', area: 'Centrum', image: null }];
+		expect(glimpseOf({ columns }, id)).toMatchObject({ address: 'Storgatan 3', rent: undefined });
+	});
+
 	it('is nothing when the page knows too little', () => {
 		expect(glimpseOf({}, id)).toBeNull();
 		expect(glimpseOf({ homes: [{ id }] }, id)).toBeNull();

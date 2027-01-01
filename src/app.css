@@ -1805,6 +1805,50 @@ li {
 		margin-left: 0;
 	}
 
+	/* Over the map one row each, whatever the text's size: the map gets the rest. What
+	   does not fit is a swipe to the side. */
+	.feed-bar.over-map {
+		flex-wrap: nowrap;
+		align-items: center;
+	}
+
+	.over-map .feed-layouts {
+		flex: none;
+		flex-wrap: nowrap;
+	}
+
+	.over-map .feed-wishes {
+		display: flex;
+		flex: 1 1 0;
+		align-items: center;
+	}
+
+	.over-map .feed-wishes > span:not(.visually-hidden) {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.feed-count.over-map:not(.plain) {
+		flex-wrap: nowrap;
+		/* To the screen's edges, so that what goes on past them is seen to. */
+		margin-inline: -0.75rem;
+		padding-inline: 0.75rem;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+	}
+
+	.feed-count.over-map > *,
+	.feed-count.over-map .count-line {
+		flex: none;
+		white-space: nowrap;
+	}
+
+	.feed-count.over-map .count-line {
+		flex-wrap: nowrap;
+	}
+
 	/* Still read out. */
 	.feed-count.quiet .count-line {
 		position: absolute;
@@ -2929,6 +2973,13 @@ button.link.search-clear {
 
 .undo-slip form {
 	margin: 0;
+}
+
+.undo-slip a.link {
+	display: inline-flex;
+	align-items: center;
+	min-height: 2.75rem;
+	font-weight: 700;
 }
 
 .undo-slip button.link {

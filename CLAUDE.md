@@ -808,7 +808,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   sections and the homes on screen, with `WARM_HEADER`: a `load` that makes
   something costly must not do so for such a request (see `listings/[id]`).
   `glimpse.ts` and `HomeGlimpse.svelte` are what shows of a tapped home until its page has come, read from
-  the open page's `listings` or `homes`: a new list of homes is found there only under those names.
+  the open page's `listings`, `homes`, `notifications` or `columns`: a new list of homes is found there only
+  under those names. `awaited.svelte.ts` holds that page's question when it fails or is late, so that the error page does
+  not replace the list. The glimpse has a history entry of its own (the way back closes it), which the
+  (app) layout's `arrive()` steps off before it opens the page.
 - `src/lib/pull/`: pull down to refresh the feed (spec 7.2), only in the installed
   app. `pull.ts` is the arithmetic, `PullToRefresh.svelte` the touch and the tag.
   It calls `reloadPage()` (`src/lib/instant/instant.ts`), which asks the server

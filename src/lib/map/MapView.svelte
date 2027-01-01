@@ -940,7 +940,8 @@
 					<a class="tool" href={resolve('/(app)/search/places')}>{m.map_place_add()}</a>
 				{/if}
 				<!-- Away while "Near me" is on: the map is about the surroundings then. -->
-				{#if outside.length > 0 && !near.on}
+				<!-- Nor on a map with little height, where the list of places leads there. -->
+				{#if outside.length > 0 && !near.on && (wide || side || !tight)}
 					<button type="button" class="outside" onclick={showOutside}>
 						{outside.length <= 2
 							? m.map_outside_one({
@@ -1201,9 +1202,21 @@
 					{/if}
 				</div>
 			{:else}
-				<p class="sheet-summary" role="status">
-					{m.map_on_map({ count: pins.features.length })}
-				</p>
+				<div class="sheet-summary">
+					<span role="status">{m.map_on_map({ count: pins.features.length })}</span>
+					{#if withoutPosition > 0 && !wide}
+						<button
+							type="button"
+							class="link"
+							aria-label="{m.map_missing_position({
+								count: withoutPosition
+							})}. {m.map_missing_show()}"
+							onclick={onmissing}
+						>
+							{m.map_missing_position({ count: withoutPosition })}
+						</button>
+					{/if}
+				</div>
 			{/if}
 
 			{#if rows.length > 0}
@@ -1257,7 +1270,8 @@
 	</div>
 
 	<p class="map-note">
-		{#if withoutPosition > 0}
+		<!-- On a phone the sheet says it, unless it holds a home or the nearest ones. -->
+		{#if withoutPosition > 0 && (wide || selectedItem || byDistance.length > 0)}
 			<span>{m.map_missing_position({ count: withoutPosition })}</span>
 			<button type="button" class="link" onclick={onmissing}>{m.map_missing_show()}</button>
 		{/if}
@@ -1487,6 +1501,10 @@
 	}
 
 	.sheet-summary {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1rem;
 		margin: 0;
 		padding: 0.5rem 0.75rem;
 		background: var(--color-surface);
@@ -1498,6 +1516,20 @@
 		text-transform: uppercase;
 		font-size: 0.85rem;
 		color: var(--color-muted);
+	}
+
+	.sheet-summary button {
+		position: relative;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+	}
+
+	/* A finger's height, past the line it stands on. */
+	.sheet-summary button::after {
+		content: '';
+		position: absolute;
+		inset: -0.75rem -0.5rem;
 	}
 
 	.sheet-card {

@@ -11,8 +11,10 @@
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
 	import { GLIMPSE_AFTER_MS, glimpseOf, homeIdOf, type Glimpse } from '#lib/instant/glimpse.ts';
 	import HomeGlimpse from '#lib/instant/HomeGlimpse.svelte';
-	import { inMemory, pageOpened, reloadPage } from '#lib/instant/instant.ts';
+	import { awaited, inMemory, pageOpened, reloadPage } from '#lib/instant/instant.ts';
+	import { pageKey } from '#lib/instant/kept-pages.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
+	import DraftSlip from '#lib/listings/DraftSlip.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { lateQueuesLabel } from '#lib/queues.ts';
 	import { tabSeen } from '#lib/move-plan/tab-seen.svelte.ts';
@@ -187,21 +189,49 @@
 	);
 	/** A tapped home whose page takes its time: what is known of it shows meanwhile. */
 	let glimpseSoon: ReturnType<typeof setTimeout> | undefined;
+	/** What shows of the home has an entry of its own in the history, so the phone's way back closes it. */
+	let glimpseLaid = false;
+	/** The home whose answer is here: it takes the place of that entry. */
+	let arriving: string | null = null;
 
-	function showGlimpse(to: URL) {
-		clearTimeout(glimpseSoon);
-		const id = phone.current && !inMemory(to) ? homeIdOf(to.pathname) : null;
-		const home = id && glimpseOf(page.data, id);
-		if (!home) return void (glimpse = null);
-		glimpseSoon = setTimeout(() => {
-			if (navigating.to?.url.pathname === to.pathname) glimpse = home;
-		}, GLIMPSE_AFTER_MS);
-	}
-	// The page is there, or is not coming.
-	$effect(() => {
-		if (navigating.to) return;
+	function endGlimpse() {
 		clearTimeout(glimpseSoon);
 		glimpse = null;
+		awaited.end();
+	}
+
+	function showGlimpse(to: URL, type: string) {
+		endGlimpse();
+		const id = phone.current && !inMemory(to) ? homeIdOf(to.pathname) : null;
+		const home = id && glimpseOf(page.data, id);
+		if (!home) return;
+		awaited.expect(pageKey(to));
+		glimpseSoon = setTimeout(() => {
+			if (navigating.to?.url.pathname !== to.pathname) return;
+			glimpse = home;
+			glimpseLaid = type === 'link';
+			if (glimpseLaid) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page that is open
+				void pushState(shownUrl.pathname + shownUrl.search, page.state);
+			}
+			awaited.start(pageKey(to), glimpseLaid ? () => arrive(to) : null);
+		}, GLIMPSE_AFTER_MS);
+	}
+
+	/** Steps off what was shown of the home, which SvelteKit takes for a way back, and opens its page. */
+	async function arrive(to: URL) {
+		arriving = to.pathname;
+		await stepBack(1);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the link that was tapped
+		void goto(to).finally(() => {
+			arriving = null;
+			if (!navigating.to) endGlimpse();
+		});
+	}
+
+	// The page is there, or is not coming.
+	$effect(() => {
+		if (!navigating.to && !arriving) endGlimpse();
 	});
 
 	/** The page's own heading has scrolled up under the bar, which then says it. */
@@ -343,7 +373,8 @@
 		// The home's page has not come: the list is still there, under what was shown of it.
 		if (glimpse) {
 			event.preventDefault();
-			glimpse = null;
+			if (glimpseLaid) return history.back();
+			endGlimpse();
 			const here = shownUrl.pathname + shownUrl.search;
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page that is open
 			return void goto(here, { replace: true, reset: false });
@@ -387,6 +418,9 @@
 			const place = places[start];
 			return void openAtBase(place?.path ?? start, place?.y ?? 0, place?.opener ?? null);
 		}
+		// A home on its way from the tab's start: the list is still there, where it was.
+		if (glimpse && glimpseLaid && isStart(shownUrl.pathname + shownUrl.search, start))
+			return history.back();
 		// While another page is on its way, the open tab leads back here instead.
 		if (navigating.to || moreToCome() || location.pathname + location.search !== start) {
 			const base = readBase();
@@ -408,12 +442,13 @@
 
 	// To change tab, this runs for the step back to the base and not for the page that
 	// takes its place: SvelteKit sees the two as one navigation.
-	beforeNavigate(({ willUnload, from, to, cancel }) => {
+	beforeNavigate(({ willUnload, from, to, type, cancel }) => {
 		if (willUnload) return;
 		// Without a connection only what is in memory can open: the page stays, and
 		// says so, rather than being replaced by the error page (spec 9).
 		if (
 			!rebasing &&
+			!arriving &&
 			!navigator.onLine &&
 			to &&
 			!inMemory(to.url) &&
@@ -427,7 +462,8 @@
 			saveFailure.show(m.offline_not_opened());
 			return;
 		}
-		if (to && !rebasing) showGlimpse(to.url);
+		const arrives = arriving && (type === 'popstate' || arriving === to?.url.pathname);
+		if (to && !rebasing && !arrives) showGlimpse(to.url, type);
 		// Before the home shows, so that no other tab is lit on the way in.
 		if (!rebasing && isHomePage(to?.route.id) && !isHomePage(page.route.id))
 			homeTab.now = openTabNow;
@@ -608,6 +644,15 @@
 
 	onMount(watchTaps);
 
+	// The reception is back: no need to ask the member to try again.
+	onMount(() => {
+		const online = () => {
+			if (awaited.wait === 'failed') awaited.again();
+		};
+		addEventListener('online', online);
+		return () => removeEventListener('online', online);
+	});
+
 	/** Which way the open tab moves in a row: from the page that shows to the one on its way. */
 	function wayIn(row: string) {
 		const tabs = [...document.querySelectorAll(`${row} a`)];
@@ -708,7 +753,7 @@
 		pageShown();
 		headingTo = null;
 		if (!to) return;
-		keepTrail(from, to, type);
+		keepTrail(from, to, arriving === to.url.pathname ? 'link' : type);
 		void pageOpened(to.url);
 		// The list marks what it shows as read, and the count follows from that.
 		if (to.route.id !== '/(app)/notifications') unread.refreshIfOld();
@@ -875,7 +920,7 @@
 	{#if page.route.id === '/(app)'}<SetupNudge />{/if}
 	{@render children()}
 </main>
-{#if glimpse}<HomeGlimpse home={glimpse} />{/if}
+{#if glimpse}<HomeGlimpse home={glimpse} wait={awaited.wait} onretry={() => awaited.again()} />{/if}
 
 <nav
 	class="tab-bar"
@@ -887,4 +932,5 @@
 	{@render tabs()}
 </nav>
 
+<DraftSlip />
 <FailureSlip />
