@@ -14,7 +14,8 @@ import {
 	parseLinkDays,
 	parseSummaryOptions,
 	summaryQuery,
-	shownParts
+	shownParts,
+	withGuarantor
 } from './finance.ts';
 
 function formOf(values: Record<string, string | string[]>): FormData {
@@ -160,6 +161,14 @@ describe('summary options', () => {
 	it('never offers contact details or photos to an AI draft', () => {
 		expect(AI_SUMMARY_FIELDS).not.toContain('contact');
 		expect(AI_SUMMARY_FIELDS).not.toContain('photo');
+	});
+
+	it('includes the guarantor only when asked, and offers it only to those who have one', () => {
+		expect(DEFAULT_SUMMARY_FIELDS).not.toContain('guarantor');
+		expect(AI_SUMMARY_FIELDS).not.toContain('guarantor');
+		const { fields } = parseSummaryOptions(new URLSearchParams('set=1&f=names&f=guarantor'), 'sv');
+		expect(withGuarantor(fields, true)).toEqual(['names', 'guarantor']);
+		expect(withGuarantor(fields, false)).toEqual(['names']);
 	});
 
 	it('reads the chosen fields, rent and language, and drops unknown ones', () => {

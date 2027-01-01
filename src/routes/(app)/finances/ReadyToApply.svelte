@@ -126,7 +126,8 @@
 </script>
 
 {#snippet row(memberId: string, entry: ReadinessItem)}
-	{@const key = `${memberId}-${entry.item}`}
+	<!-- The member last: a link to a field here, as from a home's page, shows their sheet. -->
+	{@const key = `${entry.item}-${memberId}`}
 	{@const save = saveFor(key)}
 	{@const problem = problemText(save)}
 	{@const state = stateText(entry)}
@@ -151,6 +152,7 @@
 			<div class="check-main">
 				<label class="checkbox">
 					<input
+						id="check-{key}"
 						type="checkbox"
 						name="ready"
 						checked={entry.check?.ready || entry.derived}

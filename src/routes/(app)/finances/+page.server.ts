@@ -34,6 +34,15 @@ function typedValues(form: FormData): Record<string, string> {
 	return values;
 }
 
+async function householdId(locals: App.Locals): Promise<string | null> {
+	const { data } = await locals.supabase
+		.from('profile')
+		.select('household_id')
+		.eq('id', locals.user!.id)
+		.single();
+	return data?.household_id ?? null;
+}
+
 export const actions: Actions = {
 	/** One item on the "ready to apply" checklist (spec 7.5): ready, date and note. */
 	check: async ({ request, locals }) => {
@@ -90,11 +99,25 @@ export const actions: Actions = {
 		return { member, saved: true };
 	},
 
+	/** Whether someone guarantees the rent, a yes or no: never who it is (spec 7.5, 10). */
+	guarantor: async ({ request, locals }) => {
+		const has_guarantor = (await request.formData()).get('has_guarantor') === 'on';
+		const { error: saveError } = await locals.supabase
+			.from('household')
+			.update({ has_guarantor })
+			.eq('id', (await householdId(locals)) ?? '');
+		if (saveError) {
+			console.error('Saving the guarantor failed', saveError.code, saveError.message);
+			return fail(500, { guarantorFailed: true });
+		}
+		return { guarantorSaved: true };
+	},
+
 	/** Adults and children who will live in the home, for the landlord summary (spec 7.5). */
 	size: async ({ request, locals }) => {
 		const form = await request.formData();
-		const [{ data: profile }, { count }] = await Promise.all([
-			locals.supabase.from('profile').select('household_id').eq('id', locals.user!.id).single(),
+		const [household, { count }] = await Promise.all([
+			householdId(locals),
 			locals.supabase.from('profile').select('id', { count: 'exact', head: true })
 		]);
 		if (!count) return fail(500, { sizeError: m.error_generic() });
@@ -106,7 +129,7 @@ export const actions: Actions = {
 		const { error: saveError } = await locals.supabase
 			.from('household')
 			.update(parsed.value)
-			.eq('id', profile?.household_id ?? '');
+			.eq('id', household ?? '');
 		if (saveError) {
 			console.error('Saving the household size failed', saveError.code, saveError.message);
 			return fail(500, { sizeError: m.error_generic() });

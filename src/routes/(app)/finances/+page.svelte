@@ -89,6 +89,7 @@
 		return save;
 	}
 	const sizeSave = saveFor('size');
+	const guarantorSave = saveFor('guarantor');
 
 	/** A change on this member's sheet was refused or did not reach the server. */
 	function notSaved(memberId: string): boolean {
@@ -549,6 +550,38 @@
 					<SaveState save={sizeSave} />
 					<noscript>
 						<button type="submit" class="secondary">{m.household_size_save()}</button>
+					</noscript>
+				</div>
+			</form>
+			<!-- A yes or no. Who it is, is another person's data: there is no field for it (spec 10). -->
+			<form
+				class="part"
+				method="POST"
+				action="?/guarantor"
+				use:enhance={guarantorSave.submit}
+				{@attach guarantorSave.form}
+			>
+				<h3>{m.guarantor_title()}</h3>
+				<label class="checkbox">
+					<input
+						type="checkbox"
+						name="has_guarantor"
+						defaultChecked={data.household.has_guarantor}
+						aria-describedby="guarantor-hint"
+					/>
+					{m.guarantor_have()}
+				</label>
+				<p class="muted small" id="guarantor-hint">{m.guarantor_hint()}</p>
+				{#if data.household.has_guarantor}
+					<p class="small">
+						{m.guarantor_shown()}
+						<a href="{resolve('/(app)/finances/summary')}#choices">{m.guarantor_choose()}</a>
+					</p>
+				{/if}
+				<div class="save-row">
+					<SaveState save={guarantorSave} idle="" />
+					<noscript>
+						<button type="submit" class="secondary">{m.finances_save()}</button>
 					</noscript>
 				</div>
 			</form>

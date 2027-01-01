@@ -14,7 +14,8 @@
 		type SummaryGap,
 		parseLinkDays,
 		shownParts,
-		summaryQuery
+		summaryQuery,
+		withGuarantor
 	} from '#lib/finance/finance.ts';
 	import SummaryDocument from '#lib/finance/SummaryDocument.svelte';
 	import { formatSekMonth, summaryFieldLabel } from '#lib/finance/summary.ts';
@@ -153,10 +154,11 @@
 	let linkMore = $derived(shareProblem === 'label' || shareProblem === 'days');
 	let days = $derived(shareValues?.days ?? String(data.linkDays.default));
 
-	/** The introduction, folded beside the choices; a link to it opens it. */
+	/** The introduction, folded beside the choices; a link to either opens it. */
 	let introOpen = $state(false);
 	function toLinked() {
 		if (location.hash === '#intro') introOpen = true;
+		if (location.hash === '#choices') choosing = true;
 	}
 	afterNavigate(toLinked);
 
@@ -260,7 +262,7 @@
 
 <h2 class="section-title">{m.summary_preview()}</h2>
 
-<details class="card choices options" bind:open={choosing}>
+<details class="card choices options" id="choices" bind:open={choosing}>
 	<summary>{m.summary_change()}</summary>
 	<!-- A plain GET form: the choices live in the address, so the preview, the PDF and a reload agree. -->
 	<form
@@ -277,7 +279,7 @@
 			<fieldset class="plain">
 				<legend>{legend}</legend>
 				<div class="choice-grid">
-					{#each SUMMARY_FIELD_PARTS[part] as field (field)}
+					{#each withGuarantor(SUMMARY_FIELD_PARTS[part], data.household.has_guarantor) as field (field)}
 						<label class="checkbox">
 							<input type="checkbox" name="f" value={field} checked={chosen.has(field)} />
 							{summaryFieldLabel(field)}
@@ -340,7 +342,7 @@
 		<span role="status" id="choices-count" tabindex="-1">
 			{m.summary_shows_count({
 				count: shownParts(options),
-				total: SUMMARY_FIELDS.length + 1
+				total: withGuarantor(SUMMARY_FIELDS, data.household.has_guarantor).length + 1
 			})}
 		</span>
 		<a href="#preview">{m.summary_to_preview()}</a>

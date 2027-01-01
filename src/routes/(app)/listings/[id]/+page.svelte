@@ -141,6 +141,7 @@
 		signingSteps,
 		signsLooked
 	} from '#lib/listings/signing.ts';
+	import BeforeApplying from './BeforeApplying.svelte';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
 	import Warnings from './Warnings.svelte';
@@ -202,7 +203,8 @@
 		warnings: false,
 		letting: true,
 		rules: false,
-		notes: false
+		notes: false,
+		before: false
 	};
 	let folds = $state({ ...FOLDED });
 	// The map is fetched when it is first unfolded.
@@ -1017,6 +1019,8 @@
 		listing.removed_at !== null ||
 			(listing.closes_at !== null && daysUntil(listing.closes_at, timeZone) < 0)
 	);
+	/** What to get before applying, while that can still be done (spec 7.2). */
+	let papersShown = $derived(applying && !registerClosed ? data.papers : null);
 	/** The tag's main step: the letter (for a queue home, registering while it can be done),
 	    then the landlord's reply (or, without AI to read it, that there is one), then nothing. */
 	let mainStep = $derived(
@@ -1853,6 +1857,11 @@
 						? m.row_application_not_registered()
 						: m.row_application_new()
 					: m.row_application_letter(),
+			papersShown &&
+				papersShown.length > 0 &&
+				(papersShown.length === 1
+					? m.row_application_papers_one()
+					: m.row_application_papers({ count: papersShown.length })),
 			spokenNote && `${memberName(spokenNote.author_id)}: ${openingText(spokenNote.body)}`
 		]
 			.filter(Boolean)
@@ -2940,6 +2949,16 @@
 		{@render noted()}
 		{@render letter()}
 	{:else}
+		{#if papersShown}
+			<BeforeApplying
+				papers={papersShown}
+				members={data.members}
+				{byQueue}
+				note={data.landlordNote}
+				onlandlord={toFold(landlordFold)}
+				bind:open={folds.before}
+			/>
+		{/if}
 		{@render letter()}
 		{@render reply()}
 		{@render noted()}
