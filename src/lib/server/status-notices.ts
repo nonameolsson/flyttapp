@@ -1,6 +1,7 @@
 import { waitUntil } from '@vercel/functions';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Notice } from '#lib/alerts.ts';
+import { opinionNotices, opinionPushes, type OpinionItem } from '#lib/opinion-notices.ts';
 import { noteNotices, notePushes, type NoteNoticeHome } from '#lib/note-notices.ts';
 import {
 	statusNotices,
@@ -13,6 +14,7 @@ import {
 import type {
 	Database,
 	PendingNoteRecipient,
+	PendingOpinionRecipient,
 	PendingStatusRecipient
 } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
@@ -22,8 +24,8 @@ import { createAdminClient } from './supabase.ts';
 
 /**
  * Tells a member when the other member changes a listing's status, books a
- * viewing or writes a note (spec 7.4). The database queues each change
- * (`status_notice`, `note_notice`);
+ * viewing, writes a note, or asks or answers what they think of a home (spec
+ * 7.4). The database queues each (`status_notice`, `note_notice`, `opinion_notice`);
  * `tellOtherMember()` sends it shortly after the change, once it can no longer
  * be undone, and the hourly run sends what was left: held by quiet hours, or
  * not delivered. A change is taken off the queue before it is sent, so two
@@ -57,7 +59,7 @@ type Recipient = Pick<PendingStatusRecipient, 'user_id' | 'subscriptions'> & {
 	preferences: Parameters<typeof statusNoticesHeld>[0];
 };
 
-/** What differs between the two queues: status changes and notes. */
+/** What differs between the queues: status changes, notes, and questions with their answers. */
 type Queue<R extends Recipient, C> = {
 	/** Members with something settled to be told. */
 	load(): PromiseLike<{ data: R[] | null; error: { message: string } | null }>;
@@ -202,7 +204,51 @@ function noteQueue(
 	};
 }
 
-/** Status changes first, then notes; the counts are of both together. */
+const opinionKey = (item: Pick<OpinionItem, 'kind' | 'stage'>, listingId: string) =>
+	`${listingId}/${item.stage}/${item.kind}`;
+
+function opinionQueue(
+	admin: SupabaseClient<Database>,
+	listingId: string | undefined
+): Queue<PendingOpinionRecipient, OpinionItem> {
+	return {
+		load: () => admin.rpc('pending_opinion_notices', { p_listing: listingId ?? null }),
+		items: (recipient) => recipient.items,
+		take: async (userId, items) => {
+			const taken = new Set<string>();
+			for (const item of items) {
+				const { data, error } = await admin
+					.from('opinion_notice')
+					.delete()
+					.eq('user_id', userId)
+					.eq('listing_id', item.listing.id)
+					.eq('stage', item.stage)
+					.eq('kind', item.kind)
+					.select('listing_id');
+				// What was taken before it is still told.
+				if (error && taken.size === 0) return { error: error.message };
+				if (error) console.error('Taking a question off the queue failed', error.message);
+				else if (data.length > 0) taken.add(opinionKey(item, item.listing.id));
+			}
+			return taken;
+		},
+		wanted: (item, ours) => ours.has(opinionKey(item, item.listing.id)),
+		notices: (items, recipient) => opinionNotices(items, recipient.language),
+		pushes: (items, recipient) => opinionPushes(items, recipient.language),
+		putBack: (userId, items) =>
+			admin.from('opinion_notice').insert(
+				items.map(({ kind, stage, created_at, listing }) => ({
+					listing_id: listing.id,
+					stage,
+					kind,
+					created_at,
+					user_id: userId
+				}))
+			)
+	};
+}
+
+/** Questions and answers first, then status changes and notes; the counts are of them all together. */
 export async function sendStatusNotices(
 	admin: SupabaseClient<Database>,
 	send: PushSender | null,
@@ -220,6 +266,7 @@ export async function sendStatusNotices(
 		failed: 0,
 		removedSubscriptions: 0
 	};
+	await sendQueue(admin, send, opinionQueue(admin, listingId), now, result);
 	await sendQueue(admin, send, statusQueue(admin, listingId, now), now, result);
 	await sendQueue(admin, send, noteQueue(admin, listingId, done), now, result);
 	return result;
@@ -233,7 +280,7 @@ export async function runStatusNotices(
 	const vapid = vapidDetails(origin);
 	const result = await sendStatusNotices(admin, vapid ? webPushSender(vapid) : null);
 	const before = new Date(Date.now() - KEEP_MS).toISOString();
-	for (const table of ['status_notice', 'note_notice'] as const) {
+	for (const table of ['status_notice', 'note_notice', 'opinion_notice'] as const) {
 		const { error } = await admin.from(table).delete().lt('created_at', before);
 		if (error) console.error(`Pruning ${table} failed`, error.message);
 	}
@@ -241,7 +288,7 @@ export async function runStatusNotices(
 }
 
 /**
- * Tells the other member about a status change or note just saved on a listing, after
+ * Tells the other member about a status change, note, question or answer just saved on a listing, after
  * the answer has gone out and the change has settled. Call it wherever a
  * status or a member's note is saved. A failure is logged; the hourly run then sends it.
  */

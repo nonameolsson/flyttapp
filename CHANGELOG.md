@@ -13,6 +13,13 @@ Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan
 Överst står vilket rum du är i, och namn med en pil visar åt vilket håll nästa rum ligger. Väggar stoppar dig, men möbler gör det inte.
 
 Spec: 7.21.
+## 2027-01-01 — Added — Fråga varandra om en bostad
+
+Du kan fråga den andra i hushållet vad den tycker om en bostad, och svaret ges med ett tryck.
+
+Tryck på Mer och sedan Fråga på bostadens sida. Frågan följer var ni är: om ni vill se bostaden, gå vidare efter visningen eller tacka ja till ett erbjudande. Den som får frågan får en notis och ser den i På gång, och bostadens sida visar vad ni båda tycker. Ett svar ändrar inget annat, och en fråga går att ta tillbaka.
+
+Spec: 7.3, 7.4, 7.15. Page: /ongoing.
 
 ## 2027-01-01 — Improved — Färre saker att fälla ut på en bostads sida
 
