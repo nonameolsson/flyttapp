@@ -12,6 +12,16 @@ Köerna gäller nu er båda, och står med namn när de är den andras. Har du e
 
 Spec: 7.14, 9. Page: /us.
 
+## 2027-01-01 — Improved — Enklare att packa, bocka av och packa upp
+
+Flyttlådorna visar nu det ni behöver just då, från första lådan till den sista.
+
+När ni packar väljer ni rummet en gång, och nästa låda får samma rum. På flyttdagen leder Flytten till lådorna med ett tryck. Listan visar bara det som är kvar, och ni kan skriva lådans nummer längst ner för att bocka av den.
+
+När ni packar upp visas en låda i taget, med nästa låda så fort ni är klara. Skärmen hålls tänd under tiden, och skannern har en knapp för lampan om telefonen tillåter det.
+
+Spec: 7.19.
+
 ## 2027-01-01 — Added — Fliken Flytten när kontraktet är skrivet
 
 När en bostad har status Kontrakt skrivet får appen en egen flik för flytten, först i raden.

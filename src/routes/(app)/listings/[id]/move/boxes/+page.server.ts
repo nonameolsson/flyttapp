@@ -18,7 +18,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		locals.supabase
 			.from('listing')
 			.select(
-				'id, title, address, type, rooms, listing_source (floor_plans:raw_payload->floorPlans)'
+				'id, title, address, type, rooms, size_m2, listing_source (floor_plans:raw_payload->floorPlans)'
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -49,7 +49,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	// Only suggestions: the page works without them.
 	const unread = corrected.error ?? readings.error;
 	if (unread) console.error('Loading the rooms on a floor plan failed', unread.message);
-	const { listing_source, rooms: roomCount, ...home } = listing.data;
+	const { listing_source, rooms: roomCount, size_m2: size, ...home } = listing.data;
 	const plans = floorPlansOf(home.id, listing_source).map(({ url }) => {
 		const own = parseRooms(corrected.data?.find((row) => row.plan_url === url)?.rooms);
 		const read = savedReading(readings.data?.find((row) => row.plan_url === url)?.reading);
@@ -61,6 +61,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		// Only decides when a box offers to be ticked off: the page works without it.
 		moveOn: moving.data?.move_in_on ?? null,
 		roomChoices: roomChoices(plans, roomCount),
+		size,
 		timeZone: preferences.data?.time_zone ?? 'Europe/Stockholm',
 		members: Object.fromEntries((members.data ?? []).map((p) => [p.id, p.display_name || p.email])),
 		userId: locals.user!.id
