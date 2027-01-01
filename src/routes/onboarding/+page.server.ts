@@ -147,8 +147,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
 		step,
 		founder: state.founder,
 		place: hasFound(state) ? ('found' as const) : ('looking' as const),
-		// Once the new home is saved it is corrected on its own step.
-		askPlace: !replay && !state.signed,
+		askPlace: !replay,
 		start: startPage(state),
 		underWay: state.underWay,
 		// Opened again from Settings > Account: offer a way back to the app.
@@ -282,6 +281,22 @@ async function saveName(event: RequestEvent, name: string): Promise<boolean> {
 	return !nameError;
 }
 
+/**
+ * They are looking after all: the home this wizard saved goes. One with a plan, or
+ * that a source has given, is not the wizard's and stays.
+ */
+async function dropNewHome({ locals }: RequestEvent): Promise<boolean> {
+	const move = (await loadCurrentMove(locals.supabase, locals.user!.id))?.move;
+	if (!move || move.plan) return true;
+	const { error: removeError } = await locals.supabase
+		.from('listing')
+		.delete()
+		.eq('id', move.id)
+		.eq('created_by', locals.user!.id);
+	if (removeError) console.error('Removing the new home failed', removeError.message);
+	return !removeError;
+}
+
 export const actions: Actions = {
 	/**
 	 * Step 1 for the founder: their name and where they are in the move. It makes the
@@ -292,11 +307,14 @@ export const actions: Actions = {
 		const displayName = formText(form, 'display_name');
 		const place: Place = form.get('place') === 'found' ? 'found' : 'looking';
 		const values = { display_name: displayName, place };
-		if (displayName.length > SETTINGS_LIMITS.display_name.max) {
+		const profile = await loadProfile(event.locals);
+		// The name signs messages to landlords, so one is needed.
+		if (
+			(displayName === '' && !profile.display_name) ||
+			displayName.length > SETTINGS_LIMITS.display_name.max
+		) {
 			return fail(400, { values, error: m.onboarding_error_name() });
 		}
-
-		const profile = await loadProfile(event.locals);
 		if (!profile.household_id) {
 			const { error: rpcError } = await event.locals.supabase.rpc('create_household', {
 				p_name: m.onboarding_name_placeholder()
@@ -307,9 +325,10 @@ export const actions: Actions = {
 		if (form.has('place')) {
 			event.cookies.set(PLACE_COOKIE, place, { path: '/', sameSite: 'lax', httpOnly: true });
 		}
-		// An emptied field keeps the name already saved: it is shown to the other
-		// member and signs messages to landlords.
-		if ((displayName !== '' || !profile.display_name) && !(await saveName(event, displayName)))
+		if (place === 'looking' && form.has('place') && !(await dropNewHome(event)))
+			return fail(500, { values, error: m.error_generic() });
+		// An emptied field keeps the name already saved.
+		if (displayName !== '' && !(await saveName(event, displayName)))
 			return fail(500, { values, error: m.error_generic() });
 
 		onward(await wizardState(event, await loadProfile(event.locals)), 'household');

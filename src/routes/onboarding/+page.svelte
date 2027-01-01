@@ -12,13 +12,15 @@
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { formatAmount, formatDate } from '#lib/listings/labels.ts';
+	import { todayIn } from '#lib/queues.ts';
 	import {
 		EXTRA_HOME_FIELDS,
 		localLandlords,
 		MAX_ADDRESS_CHARS,
 		nextStep,
 		previousStep,
-		type NewHomeErrors
+		type NewHomeErrors,
+		type WizardStep
 	} from '#lib/onboarding.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -55,9 +57,15 @@
 	/** What to do if the member goes on without saving; null while not asking. */
 	let pendingLeave = $state<(() => void) | null>(null);
 	let unsavedSlip: HTMLElement | undefined = $state();
-	afterNavigate(() => {
+	let heading: HTMLElement | undefined = $state();
+	afterNavigate(({ from, to }) => {
 		dirty = false;
 		pendingLeave = null;
+		// Where one unlisted town is says nothing about the next.
+		notListed = false;
+		typedCenter = '';
+		// The button that led here went with its step: the new question is where to go on.
+		if (from?.url.pathname === to?.url.pathname) heading?.focus({ preventScroll: true });
 	});
 	async function ask(leave: () => void) {
 		pendingLeave = leave;
@@ -74,6 +82,10 @@
 			void goto(to);
 		});
 	});
+	function stay() {
+		pendingLeave = null;
+		heading?.focus({ preventScroll: true });
+	}
 	/** The replay's exits post a form; with changes on the step, ask first. */
 	function guardExit(event: MouseEvent) {
 		if (!dirty) return;
@@ -113,17 +125,22 @@
 
 	const townNote = $derived.by(() => {
 		if (data.areas.length === 0) return null;
+		// The hourly run fetches them instead.
+		if (areaRefresh.failed) return m.onboarding_tag_soon();
 		if (areaRefresh.running || (data.household && areasNeedFetch(data.household))) {
 			return m.onboarding_tag_fetching();
 		}
 		return m.onboarding_tag_found({ count: String(data.listings) });
 	});
 
+	/** A step the member has been through, or that a replay shows the saved answer of. */
+	const reached = (step: WizardStep) => data.restarted || data.steps.indexOf(step) < index;
+
 	const tags = $derived<RingTag[]>(
 		data.steps.map((step) => {
 			switch (step) {
 				case 'household':
-					return { step, value: data.household?.name ?? null };
+					return { step, value: data.displayName || null };
 				case 'name':
 					return { step, value: data.displayName || null };
 				case 'town':
@@ -136,7 +153,11 @@
 						note: townNote
 					};
 				case 'home':
-					return { step, value: data.rentMax === null ? null : formatAmount(data.rentMax) };
+					// The rent there is from the start is no answer yet.
+					return {
+						step,
+						value: data.rentMax === null || !reached(step) ? null : formatAmount(data.rentMax)
+					};
 				case 'new_home':
 					return {
 						step,
@@ -146,7 +167,7 @@
 				case 'invite':
 					return { step, value: other?.name ?? data.pendingInvite?.email ?? null };
 				case 'device':
-					return { step, value: deviceOn ? m.onboarding_tag_device_on() : null };
+					return { step, value: deviceOn && reached(step) ? m.onboarding_tag_device_on() : null };
 			}
 		})
 	);
@@ -207,7 +228,21 @@
 		untrack(() => (values.name || data.areas.length > 0 ? null : (data.wishes?.picked ?? null)))
 	);
 	let typedCenter = $state(untrack(() => values.center ?? ''));
-	let notListed = $state(untrack(() => Boolean(townErrors.center)));
+	let notListed = $state(false);
+	/** Where an unlisted town is has to be typed: asked for, or refused without it. */
+	const askCenter = $derived(!picked && (notListed || Boolean(townErrors.center)));
+	async function showCenter() {
+		notListed = true;
+		await tick();
+		document.getElementById('town-center')?.focus();
+	}
+
+	const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
+	let typedMoveIn = $state<string>();
+	const moveInPast = $derived.by(() => {
+		const day = typedMoveIn ?? values.move_in_on ?? data.newHome?.move_in_on ?? '';
+		return day !== '' && day < today;
+	});
 	const pickedLandlords = $derived(
 		picked ? localLandlords(data.catalog, picked.municipality).map((l) => l.name) : []
 	);
@@ -254,6 +289,11 @@
 			busy = false;
 			stepping = false;
 			// The step may have changed under the pressed button.
+			if (!inviting && answer.result.type === 'failure') {
+				await tick();
+				const wrong = document.querySelector<HTMLElement>('.step-tag [aria-invalid="true"]');
+				(wrong ?? heading)?.focus();
+			}
 			if (inviting && answer.result.type !== 'error') {
 				await refocus(() => document.getElementById(INVITE_OUTCOME));
 			}
@@ -303,14 +343,14 @@
 	{/if}
 </header>
 
-<KeyRing {tags} current={data.step} replay={data.restarted} saved={data.saved} />
+<KeyRing {tags} current={data.step} saved={data.saved} />
 
 <main class="setup">
 	<section class="step-tag" aria-labelledby="step-title" oninput={() => (dirty = true)}>
 		<p class="step-count">
 			{m.onboarding_step_count({ current: String(index + 1), total: String(data.steps.length) })}
 		</p>
-		<h1 id="step-title">{title}</h1>
+		<h1 id="step-title" tabindex="-1" bind:this={heading}>{title}</h1>
 		{#if data.restarted && index === 0}
 			<p class="replay-note">{m.onboarding_replay_note()}</p>
 		{/if}
@@ -318,11 +358,11 @@
 			<div class="unsaved-slip" bind:this={unsavedSlip}>
 				<p role="alert">{m.onboarding_unsaved_title()}</p>
 				<div class="unsaved-actions">
-					<button type="button" class="secondary" onclick={() => pendingLeave?.()}>
-						{m.onboarding_unsaved_leave()}
-					</button>
-					<button type="button" class="link" onclick={() => (pendingLeave = null)}>
+					<button type="button" class="secondary" onclick={stay}>
 						{m.onboarding_unsaved_stay()}
+					</button>
+					<button type="button" class="link" onclick={() => pendingLeave?.()}>
+						{m.onboarding_unsaved_leave()}
 					</button>
 				</div>
 			</div>
@@ -344,7 +384,7 @@
 			<p class="why">
 				{data.members.length >= 2 ? m.onboarding_intro_full() : m.onboarding_intro()}
 			</p>
-			<form method="POST" action="?/household" use:enhance={submitting}>
+			<form method="POST" action="?step=household&/household" use:enhance={submitting}>
 				<div class="field">
 					<label for="display-name">{m.onboarding_display_name_label()}</label>
 					<input
@@ -369,7 +409,11 @@
 							/>
 							<span>
 								<strong>{m.onboarding_place_looking()}</strong>
-								<span class="muted small">{m.onboarding_place_looking_hint()}</span>
+								<span class="muted small">
+									{data.newHome
+										? m.onboarding_place_looking_undo({ address: data.newHome.address })
+										: m.onboarding_place_looking_hint()}
+								</span>
 							</span>
 						</label>
 						<label class="checkbox pick">
@@ -394,7 +438,7 @@
 			{/if}
 		{:else if data.step === 'name'}
 			<p class="why">{m.onboarding_name_why()}</p>
-			<form method="POST" action="?/name" use:enhance={submitting}>
+			<form method="POST" action="?step=name&/name" use:enhance={submitting}>
 				<div class="field">
 					<label for="display-name">{m.onboarding_display_name_label()}</label>
 					<input
@@ -419,14 +463,17 @@
 					<a href={resolve('/(app)/search/areas')}>{m.onboarding_town_areas_link()}</a>.
 				</p>
 			{/if}
-			<form method="POST" action="?/town" use:enhance={submitting}>
+			<form method="POST" action="?step=town&/town" use:enhance={submitting}>
 				<input type="hidden" name="town_id" value={picked?.id ?? ''} />
 				<div class="field">
 					<label for="town-name">{m.onboarding_town_label()}</label>
 					<TownPicker
 						id="town-name"
 						bind:value={townName}
-						invalid={townErrors.name}
+						invalid={townErrors.name || (townErrors.center && values.center === '')}
+						nonetext={m.onboarding_town_none()}
+						pickonleave
+						onunknown={() => (notListed = true)}
 						describedby="town-hint"
 						onpick={(town: Town) => {
 							picked = town;
@@ -457,8 +504,11 @@
 						{/if}
 					</p>
 					{#if townErrors.name}<p class="error" role="alert">{m.area_error_name()}</p>{/if}
+					{#if townErrors.center && !picked && values.center === ''}<p class="error" role="alert">
+							{m.onboarding_town_pick()}
+						</p>{/if}
 				</div>
-				{#if notListed && !picked}
+				{#if askCenter}
 					<div class="field">
 						<label for="town-center">{m.area_center_label()}</label>
 						<input
@@ -471,10 +521,12 @@
 							aria-describedby="center-hint"
 						/>
 						<p class="hint muted small" id="center-hint">{m.area_center_hint()}</p>
-						{#if townErrors.center}<p class="error" role="alert">{m.area_error_center()}</p>{/if}
+						{#if townErrors.center && values.center !== ''}<p class="error" role="alert">
+								{m.area_error_center()}
+							</p>{/if}
 					</div>
 				{:else if !picked}
-					<button type="button" class="link not-listed" onclick={() => (notListed = true)}>
+					<button type="button" class="link not-listed" onclick={showCenter}>
 						{m.onboarding_town_not_listed()}
 					</button>
 				{/if}
@@ -486,7 +538,7 @@
 			{#if data.describe}
 				<DescribeWishes mode="fill" folded class="describe-row" onapply={applyDescribed} />
 			{/if}
-			<form method="POST" action="?/home" use:enhance={submitting} bind:this={homeForm}>
+			<form method="POST" action="?step=home&/home" use:enhance={submitting} bind:this={homeForm}>
 				{#each [...visitorWeights, ...describedHidden] as [name, value] (name)}
 					<input type="hidden" {name} {value} />
 				{/each}
@@ -567,7 +619,7 @@
 			</form>
 		{:else if data.step === 'new_home'}
 			<p class="why">{m.onboarding_new_home_why()}</p>
-			<form method="POST" action="?/new_home" use:enhance={submitting}>
+			<form method="POST" action="?step=new_home&/new_home" use:enhance={submitting}>
 				<div class="field">
 					<label for="new-address">{m.onboarding_new_home_address()}</label>
 					<input
@@ -596,8 +648,12 @@
 						value={values.move_in_on ?? data.newHome?.move_in_on ?? ''}
 						aria-invalid={Boolean(newHomeErrors.move_in_on)}
 						aria-describedby="new-move-in-hint"
+						oninput={(event) => (typedMoveIn = event.currentTarget.value)}
 					/>
 					<p class="hint muted small" id="new-move-in-hint">{m.onboarding_new_home_date_hint()}</p>
+					<div role="status">
+						{#if moveInPast}<p>{m.onboarding_new_home_date_past()}</p>{/if}
+					</div>
 					{#if newHomeErrors.move_in_on}<p class="error" role="alert">
 							{m.onboarding_error_move_in()}
 						</p>{/if}
@@ -663,14 +719,23 @@
 					{#if formError}
 						<p class="error" role="alert" tabindex="-1" id={INVITE_OUTCOME}>{formError}</p>
 					{/if}
-					{@render actions(busy ? m.household_sending() : m.household_invite_send())}
+					<div class="step-actions">
+						<button type="submit" disabled={busy}>
+							{busy ? m.household_sending() : m.household_invite_send()}
+						</button>
+						<!-- Also for who moves alone, so it is a button and not a small "Skip". -->
+						<a class="button secondary" href="{resolve('/onboarding')}?step=device">
+							{m.onboarding_invite_skip()}
+						</a>
+						{@render secondary(false)}
+					</div>
 				</form>
 			{/if}
 		{:else if data.step === 'device'}
 			{#if invited}<p class="success" role="status">{invited}</p>{/if}
 			<p class="why">{finish.why}</p>
 			<DeviceStep why={finish.push} />
-			<form method="POST" action="?/finish" use:enhance={submitting}>
+			<form method="POST" action="?step=device&/finish" use:enhance={submitting}>
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 				{@render actions(data.restarted ? m.onboarding_back_to_app() : finish.button)}
 			</form>
@@ -726,7 +791,8 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 1rem;
+		flex-wrap: wrap;
+		gap: 0 1rem;
 		padding: 0.85rem max(0.75rem, env(safe-area-inset-right)) 0.6rem
 			max(0.75rem, env(safe-area-inset-left));
 		background: var(--color-shell);
@@ -742,6 +808,12 @@
 	   colour in light schemes, so a focused link would show no ring. */
 	.setup-band :focus-visible {
 		outline-color: var(--color-shell-text);
+	}
+
+	/* What was lost is said at the top: at the bottom it would cover the button to press again. */
+	main.setup ~ :global(.failure-slip) {
+		top: calc(env(safe-area-inset-top) + 0.75rem);
+		bottom: auto;
 	}
 
 	.replay-note,
@@ -826,6 +898,7 @@
 		position: relative;
 		isolation: isolate;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.75rem;
 		padding: 2.1rem 1.25rem 1.5rem;
 	}
@@ -883,6 +956,8 @@
 	}
 
 	h1 {
+		outline: none;
+		overflow-wrap: anywhere;
 		margin: 0.25rem 0 0;
 		font-size: 2rem;
 		line-height: 1.15;
@@ -906,7 +981,8 @@
 
 	.home-fields {
 		display: grid;
-		grid-template-columns: 1fr 1fr;
+		/* One column when the text is large. */
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
 		gap: 0.75rem;
 	}
 
@@ -967,6 +1043,7 @@
 	}
 
 	.not-listed {
+		min-height: 2.75rem;
 		justify-self: start;
 		font-size: 0.875rem;
 	}
@@ -978,12 +1055,14 @@
 	}
 
 	.step-actions button,
+	.step-actions a.button,
 	.step-tag > a.button {
 		width: 100%;
 		min-height: 3rem;
 	}
 
 	/* A link has no centred label of its own, as a button has. */
+	.step-actions a.button,
 	.step-tag > a.button {
 		display: grid;
 		place-content: center;

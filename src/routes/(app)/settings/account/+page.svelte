@@ -88,7 +88,7 @@
 	});
 
 	const stepLabels: Record<WizardStep, () => string> = {
-		household: m.onboarding_tag_household,
+		household: m.onboarding_tag_name,
 		name: m.onboarding_tag_name,
 		town: m.onboarding_tag_town,
 		home: m.onboarding_tag_home,

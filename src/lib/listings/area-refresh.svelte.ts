@@ -7,10 +7,15 @@ import { resolve } from '$app/paths';
  * app: the layout starts it, the feed shows it.
  */
 let running = $state(false);
+let failed = $state(false);
 /** The change already asked for, so a failed fetch is not retried in a loop. */
 let tried: string | null = null;
 
 export const areaRefresh = {
+	/** The latest fetch got no answer, or a bad one: the hourly run does it instead. */
+	get failed() {
+		return failed;
+	},
 	get running() {
 		return running;
 	},
@@ -22,10 +27,15 @@ export const areaRefresh = {
 		if (running || tried === changedAt) return;
 		tried = changedAt;
 		running = true;
+		failed = false;
 		try {
 			const response = await fetch(resolve('/api/refresh-areas'), { method: 'POST' });
-			if (!response.ok) console.error('Fetching for the new areas failed', response.status);
+			if (!response.ok) {
+				failed = true;
+				console.error('Fetching for the new areas failed', response.status);
+			}
 		} catch (err) {
+			failed = true;
 			console.error('Fetching for the new areas failed', err);
 		} finally {
 			running = false;
