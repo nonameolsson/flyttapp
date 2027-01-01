@@ -11,6 +11,7 @@ Under brevet till hyresvärden står nu knapparna som kopierar och skickar det f
 Raden Er ansökan visar hur många anteckningar ni har, i stället för början av den senaste. Historik säger vad som hände senast, utan att du öppnar den.
 
 Spec: 7.2, 7.6.
+
 ## 2027-01-01 — Improved — Gå genom hemmet i 3D
 
 När du byter rum i 3D går du genom dörren i stället för att hoppa dit.
