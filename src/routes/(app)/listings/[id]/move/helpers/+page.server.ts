@@ -51,7 +51,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 	const { id: planId, move_in_on: moveOn } = plan.data;
 
-	const [links, parts, invite, people] = await Promise.all([
+	const [links, parts, invite, people, heavy, furniture] = await Promise.all([
 		locals.supabase
 			.from('helper_link')
 			.select('id, token, label, language, created_at, expires_at, revoked_at')
@@ -70,12 +70,18 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		locals.supabase
 			.from('move_helper')
 			.select(
-				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, move_helper_part (part_id, day, starts_at, time_known)'
+				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, move_helper_part (part_id, day, starts_at, time_known, stays_from, stays_until)'
 			)
 			.eq('plan_id', planId)
-			.order('created_at')
+			.order('created_at'),
+		locals.supabase
+			.from('move_heavy')
+			.select('id, furniture_id, name, furniture (name, coming)')
+			.eq('plan_id', planId)
+			.order('created_at'),
+		locals.supabase.from('furniture').select('id, name').eq('coming', true).order('name')
 	]);
-	if (links.error || parts.error || invite.error || people.error)
+	if (links.error || parts.error || invite.error || people.error || heavy.error || furniture.error)
 		error(500, 'The helpers could not be loaded');
 	// Counted by the database, one link at a time: rows fetched to be counted
 	// here would stop at the API's row limit.
@@ -107,9 +113,22 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		today: from,
 		lastDay,
 		parts: withRoute(parts.data),
+		/** As friends see it: not what stays behind. */
+		heavy: heavy.data.flatMap(({ id, furniture_id, name, furniture: piece }) =>
+			piece && !piece.coming ? [] : [{ id, furniture_id, name: piece?.name ?? name ?? '' }]
+		),
+		furniture: furniture.data,
 		people: people.data.map(({ move_helper_part, ...person }) => ({
 			...person,
 			parts: move_helper_part.map(({ part_id }) => part_id),
+			stays: Object.fromEntries(
+				move_helper_part
+					.filter(({ stays_from, stays_until }) => stays_from || stays_until)
+					.map(({ part_id, stays_from, stays_until }) => [
+						part_id,
+						{ from: stays_from?.slice(0, 5) ?? null, until: stays_until?.slice(0, 5) ?? null }
+					])
+			),
 			moved: move_helper_part
 				.filter((said) => {
 					const part = parts.data.find(({ id }) => id === said.part_id);

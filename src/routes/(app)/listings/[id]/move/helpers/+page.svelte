@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { linkState } from '#lib/finance/finance.ts';
 	import { hasBoxes, helperPage, LABEL_MAX } from '#lib/helper-link.ts';
+	import HeavyThings from '#lib/helpers/HeavyThings.svelte';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
 	import InviteParts from '#lib/helpers/InviteParts.svelte';
 	import InvitePeople from '#lib/helpers/InvitePeople.svelte';
@@ -217,11 +218,21 @@
 		addressRule={rule}
 		form={answers}
 		onsaid={(text: string) => (said = text)}
-	/>
+	>
+		{#if data.parts.length > 0}
+			<HeavyThings
+				heavy={data.heavy}
+				furniture={data.furniture}
+				form={answers}
+				onsaid={(text: string) => (said = text)}
+			/>
+		{/if}
+	</InviteParts>
 	{@render invite()}
 	<InvitePeople
 		people={data.people}
 		parts={data.parts}
+		today={data.today}
 		form={answers}
 		onsaid={(text: string) => (said = text)}
 	/>
@@ -417,6 +428,7 @@
 				<p class="preview-name">{m.invite_page_title({}, { locale: draft.language })}</p>
 				<InviteAnswer
 					parts={data.asSeen?.parts ?? []}
+					heavy={data.asSeen?.heavy}
 					names={data.settings.show_names}
 					keepDays={data.settings.keep_days}
 					locale={draft.language}

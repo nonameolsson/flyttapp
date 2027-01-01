@@ -76,7 +76,7 @@
 					declined: false,
 					named: data.later.names,
 					keep_days: data.later.keep_days,
-					parts: data.later.parts.map((part) => ({ ...part, was: null }))
+					parts: data.later.parts.map((part) => ({ ...part, was: null, stay: null }))
 				}
 			: null
 	);
@@ -246,6 +246,7 @@
 				<InviteAnswer
 					mine={coming}
 					parts={seen.parts}
+					heavy={seen.heavy}
 					names={seen.names}
 					keepDays={seen.keep_days}
 					{locale}

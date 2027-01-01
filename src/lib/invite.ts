@@ -15,6 +15,7 @@ import type {
 	MovePartAddress,
 	MovePartKind,
 	MovePartPlace,
+	MoveStay,
 	PendingAddressNotice,
 	PendingHelperAnswers
 } from '#lib/supabase/database.types.ts';
@@ -30,6 +31,8 @@ export const INVITE_LIMITS = {
 	partName: 60,
 	street: 100,
 	parking: 120,
+	heavy: 12,
+	heavyName: 40,
 	needed: 20,
 	floor: { min: -5, max: 60 }
 } as const;
@@ -121,20 +124,133 @@ export function partWhere(
 		.join(', ');
 }
 
-/** "3 kommer, 1 till behövs": how it stands for a part. */
+// ---------------------------------------------------------------------------
+// Part of the time
+// ---------------------------------------------------------------------------
+
+type Times = Pick<MovePartFields, 'starts_at' | 'ends_at'>;
+const clock = (time: string | null) => time?.slice(0, 5) ?? null;
+
+/** The stay as it is worth saying: nothing when it is the whole part. */
+export function partStay(part: Times, stay: MoveStay | null | undefined): MoveStay | null {
+	const [start, end] = [clock(part.starts_at), clock(part.ends_at)];
+	const from = clock(stay?.from ?? null);
+	const until = clock(stay?.until ?? null);
+	const said = {
+		from: from && !(start && from <= start) ? from : null,
+		until: until && !(end && until >= end) ? until : null
+	};
+	return said.from || said.until ? said : null;
+}
+
+/** "till 15:00", "från 12:00" or "12:00–15:00". */
+export function staySays({ from, until }: MoveStay, locale: Language): string {
+	const options = { locale };
+	if (from && until) return `${clock(from)}–${clock(until)}`;
+	if (from) return m.invite_stay_from({ time: clock(from)! }, options);
+	return until ? m.invite_stay_until({ time: clock(until)! }, options) : '';
+}
+
+/** What is wrong with a stay: it ends before it starts, or the part is not on then. */
+export function stayProblem(part: Times, { from, until }: MoveStay): 'order' | 'outside' | null {
+	if (from && until && until <= from) return 'order';
+	const [start, end] = [clock(part.starts_at), clock(part.ends_at)];
+	return (until && start && until <= start) || (from && end && from >= end) ? 'outside' : null;
+}
+
+/** The end to correct: both are wrong together when they are the wrong way round. */
+export const wrongEnd = (part: Times, stay: MoveStay): 'from' | 'until' =>
+	stayProblem(part, stay) === 'outside' &&
+	!(stay.until && part.starts_at && stay.until <= clock(part.starts_at)!)
+		? 'from'
+		: 'until';
+
+/** They can come only when the part is not on, as when it has been moved since. */
+export const notThen = (part: Times, stay: MoveStay | null | undefined): boolean =>
+	!!stay && stayProblem(part, stay) === 'outside';
+
+export type Hands = { from: string; until: string; hands: number };
+/**
+ * How many are there through a part, from one change to the next. `stays` is one for each who
+ * comes only part of the time; the rest are there throughout. None without a start and an end.
+ */
+export function handsOver(
+	{ starts_at, ends_at, coming }: Times & { coming: number },
+	stays: readonly MoveStay[]
+): Hands[] {
+	const [start, end] = [clock(starts_at), clock(ends_at)];
+	if (!start || !end) return [];
+	// Time outside the part is no help with it.
+	const there = stays
+		.map(({ from, until }) => ({
+			from: [clock(from) ?? start, start].sort()[1],
+			until: [clock(until) ?? end, end].sort()[0]
+		}))
+		.filter(({ from, until }) => from < until);
+	const cuts = [...new Set([start, end, ...there.flatMap(({ from, until }) => [from, until])])];
+	cuts.sort();
+	const spans: Hands[] = [];
+	for (const [i, from] of cuts.slice(0, -1).entries()) {
+		const hands =
+			coming - stays.length + there.filter((one) => one.from <= from && one.until > from).length;
+		const before = spans.at(-1);
+		if (before?.hands === hands) before.until = cuts[i + 1];
+		else spans.push({ from, until: cuts[i + 1], hands });
+	}
+	return spans;
+}
+
+/** "09:00–12:00: 4 på plats" and, when they are too few, "2 till behövs": a line each, none when everyone stays throughout. */
+export function handsSay(
+	part: Times & Pick<InvitePart, 'coming' | 'needed'>,
+	stays: readonly MoveStay[],
+	locale: Language
+): { text: string; missing: string | null }[] {
+	const spans = stays.length > 0 ? handsOver(part, stays) : [];
+	return spans.map(({ from, until, hands }) => {
+		const missing = (part.needed ?? 0) - hands;
+		const text = m.invite_hands({ from, until, count: hands }, { locale });
+		return {
+			text,
+			missing: missing > 0 ? m.invite_missing({ count: missing }, { locale }) : null
+		};
+	});
+}
+
+/**
+ * "3 kommer, 1 till behövs": how it stands for a part. When somebody stays only part of the
+ * time it says when more are needed. Who can't come when the part is on is not counted.
+ */
 export function partStands(
-	{ coming, needed }: Pick<InvitePart, 'coming' | 'needed'>,
+	{
+		coming: all,
+		needed,
+		starts_at,
+		ends_at,
+		stays: said = []
+	}: Pick<InvitePart, 'coming' | 'needed'> & Times & { stays?: readonly MoveStay[] },
 	locale: Language
 ): string {
 	const options = { locale };
-	const count =
-		coming === 0 ? m.invite_coming_none({}, options) : m.invite_coming({ count: coming }, options);
-	const missing = (needed ?? 0) - coming;
-	if (missing > 0)
-		return coming === 0
-			? m.invite_needed({ count: missing }, options)
-			: `${count}, ${m.invite_missing({ count: missing }, options)}`;
-	return needed ? `${count}, ${m.invite_enough({}, options)}` : count;
+	const part = { starts_at, ends_at };
+	const stays = said.filter((stay) => !notThen(part, stay));
+	const coming = all - (said.length - stays.length);
+	if (coming === 0)
+		return needed ? m.invite_needed({ count: needed }, options) : m.invite_coming_none({}, options);
+	const count = m.invite_coming({ count: coming }, options);
+	if (!needed) return count;
+	const spans = stays.length > 0 ? handsOver({ ...part, coming }, stays) : [];
+	if (spans.length > 1) {
+		const short = spans.filter(({ hands }) => hands < needed);
+		if (short.length > 0)
+			return `${count}, ${short
+				.map(({ from, until, hands }) =>
+					m.invite_missing_then({ count: needed - hands, from, until }, options)
+				)
+				.join(', ')}`;
+	}
+	const missing = needed - (spans[0]?.hands ?? coming);
+	return `${count}, ${missing > 0 ? m.invite_missing({ count: missing }, options) : m.invite_enough({}, options)}`;
 }
 
 /** What a part shows later, or only to some: the first day of each. */
@@ -200,6 +316,27 @@ export function byTime(
 	b: Pick<MovePartFields, 'day' | 'starts_at'>
 ): number {
 	return a.day.localeCompare(b.day) || (a.starts_at ?? '99').localeCompare(b.starts_at ?? '99');
+}
+
+/** "våning 3 i Exempelby": the homes with stairs and no lift, each once. */
+export function stairs(
+	parts: readonly Pick<MovePartFields, 'kind' | 'town' | 'floor' | 'lift'>[],
+	locale: Language
+): string[] {
+	const options = { locale };
+	return [
+		...new Set(
+			parts.flatMap(({ floor, lift, town }) =>
+				floor && lift === false
+					? [
+							town
+								? m.invite_first_floor_in({ floor, town }, options)
+								: m.invite_first_floor({ floor }, options)
+						]
+					: []
+			)
+		)
+	];
 }
 
 /** A trip goes between the towns of moving out and moving in, as `private.move_part_payload()` has it. */
@@ -284,6 +421,8 @@ export type InvitePerson = {
 	corrected: boolean;
 	told_apart: boolean;
 	parts: string[];
+	/** When they can, for those of the parts they come to only part of the time. */
+	stays: Record<string, MoveStay>;
 	/** Those of them that have been moved since this person said yes. */
 	moved: string[];
 };
@@ -440,8 +579,15 @@ export function parsePartForm(
 	};
 }
 
-export type AnswerValues = { name: string; note: string; parts: string[]; declined: boolean };
-export type AnswerError = 'name' | 'note' | 'parts';
+export type AnswerValues = {
+	name: string;
+	note: string;
+	parts: string[];
+	/** When they can, for the parts they come to only part of the time. */
+	stays: Record<string, MoveStay>;
+	declined: boolean;
+};
+export type AnswerError = 'name' | 'note' | 'parts' | 'stay';
 
 /**
  * An answer, as a friend sends it or a member writes it down. A member may save
@@ -461,8 +607,21 @@ export function parseAnswerForm(form: FormData): {
 			declined || answer === 'unknown'
 				? []
 				: form.getAll('part').filter((id) => typeof id === 'string'),
+		stays: {} as Record<string, MoveStay>,
 		declined
 	};
+	let wrongStay = false;
+	for (const id of values.parts) {
+		const [from, until] = ['from', 'until'].map((end) => {
+			const typed = formText(form, `${end}-${id}`);
+			if (typed && !TIME.test(typed)) wrongStay = true;
+			return typed.slice(0, 5) || null;
+		});
+		if (!from && !until) continue;
+		values.stays[id] = { from, until };
+		// Whether the part is on then, the database knows.
+		if (from && until && until <= from) wrongStay = true;
+	}
 	const { name, note, parts } = values;
 	const error =
 		!name || name.length > INVITE_LIMITS.name || hasPersonnummer(name)
@@ -471,7 +630,9 @@ export function parseAnswerForm(form: FormData): {
 				? 'note'
 				: !declined && answer !== 'unknown' && parts.length === 0
 					? 'parts'
-					: null;
+					: wrongStay
+						? 'stay'
+						: null;
 	return { values, error };
 }
 
@@ -518,7 +679,14 @@ export function answersNotice({
 					.filter(Boolean)
 					.join(' ')
 			: can.length === 1
-				? list.format(first.parts.map((part) => partName(part, language)))
+				? list.format(
+						first.parts.map((part) => {
+							const stay = partStay(part, part.stay);
+							return stay
+								? `${partName(part, language)} (${staySays(stay, language)})`
+								: partName(part, language);
+						})
+					)
 				: m.invite_notice_see({}, options),
 		url: invitePath(listing_id),
 		tag: `helpers-${listing_id}`,
@@ -544,6 +712,36 @@ export function addressNotice({
 		tag: `helper-addresses-${listing_id}`,
 		kind: 'helper_answer',
 		listingId: null
+	};
+}
+
+/**
+ * What was changed in the form about what is heavy: things are `f:` and a piece of furniture,
+ * or `w:` and something they wrote. Null when what is written is too long or too private.
+ */
+export function parseHeavyForm(
+	form: FormData
+): { added: ({ furniture_id: string } | { name: string })[]; removed: string[] } | null {
+	const all = (field: string) => form.getAll(field).filter((one) => typeof one === 'string');
+	const [had, things] = [all('had'), all('thing')];
+	const written = [
+		...new Set(
+			formText(form, 'written')
+				.split(',')
+				.map((one) => one.trim().replace(/\s+/g, ' '))
+				.filter(Boolean)
+		)
+	];
+	if (written.some((one) => one.length > INVITE_LIMITS.heavyName || hasPersonnummer(one)))
+		return null;
+	return {
+		added: [
+			...things
+				.filter((one) => one.startsWith('f:') && !had.includes(one))
+				.map((one) => ({ furniture_id: one.slice(2) })),
+			...written.map((name) => ({ name }))
+		],
+		removed: had.filter((one) => !things.includes(one))
 	};
 }
 
