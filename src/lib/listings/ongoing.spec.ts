@@ -37,6 +37,8 @@ const home = (id: string, fields: Partial<OngoingHome> = {}): OngoingHome => ({
 	score: null,
 	mean: null,
 	only: null,
+	someoneAway: false,
+	awaitsOther: false,
 	...fields
 });
 

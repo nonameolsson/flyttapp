@@ -296,6 +296,10 @@
 	/** What they thought once both have said, or the only one who was there. */
 	const ratingText = (home: OngoingHome) => {
 		if (home.mean !== null) return m.rating_mark_mean({ mean: formatNumber(home.mean) });
+		if (home.awaitsOther)
+			return m.ongoing_other_to_rate({
+				name: data.other?.name ?? m.status_notice_other_member()
+			});
 		if (!home.only) return '';
 		return home.only.own
 			? m.rating_mark_from_you({ value: home.only.overall })
@@ -306,13 +310,12 @@
 	};
 
 	/** When they saw it, and what they thought. */
-	const seenText = (home: OngoingHome) =>
-		[
-			m.ongoing_seen({ date: unbroken(formatPastDay(home.viewingAt!, timeZone, now)) }),
-			ratingText(home)
-		]
-			.filter(Boolean)
-			.join(' · ');
+	const seenText = (home: OngoingHome) => {
+		const date = unbroken(formatPastDay(home.viewingAt!, timeZone, now));
+		// "You saw it" is not true of both when one of them was not there.
+		const seen = home.someoneAway ? m.ongoing_viewing_was({ date }) : m.ongoing_seen({ date });
+		return [seen, ratingText(home)].filter(Boolean).join(' · ');
+	};
 
 	/** What the other member has asked about the home. */
 	const askedText = (home: OngoingHome) =>

@@ -1821,7 +1821,8 @@
 				: m.rating_mine({ overall: mine.overall });
 		if (iWasAway && other?.revealed && other.overall !== null)
 			return m.rating_theirs({ name, overall: other.overall });
-		if (iWasAway && !other) return otherWasAway ? m.rating_nobody_there() : m.rating_you_away();
+		if (iWasAway && !other) return otherWasAway ? m.rating_answer_nobody() : m.rating_you_away();
+		if (otherWasAway) return m.rating_other_away({ name });
 		return other ? m.rating_other_rated({ name }) : m.rating_answer_before();
 	});
 	/** From the notes to the field in the rating card, which may be further up. */

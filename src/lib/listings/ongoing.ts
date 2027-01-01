@@ -50,6 +50,10 @@ export type OngoingHome = {
 	mean: number | null;
 	/** The overall rating of the only one who was there, and whether that is the reader. */
 	only: { overall: number; own: boolean } | null;
+	/** One of them has said that they were not at the viewing. */
+	someoneAway: boolean;
+	/** The reader was not there, and the other one has not rated yet. */
+	awaitsOther: boolean;
 };
 
 /**

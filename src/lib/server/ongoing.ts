@@ -166,7 +166,9 @@ export async function loadOngoing(supabase: Client, me: string): Promise<Ongoing
 			letterAt: letterAt.get(row.id) ?? null,
 			keptWaitingAt: row.kept_waiting_at,
 			mean: mine !== null && theirs !== null ? (mine + theirs) / 2 : null,
-			only: only && only.overall !== null ? { overall: only.overall, own: only.own } : null
+			only: only && only.overall !== null ? { overall: only.overall, own: only.own } : null,
+			someoneAway: ratings.iWasAway || ratings.otherWasAway,
+			awaitsOther: ratings.iWasAway && !ratings.otherWasAway && ratings.other === null
 		};
 	});
 }
@@ -279,7 +281,9 @@ export async function countDueToday(
 				letterAt: null,
 				keptWaitingAt: null,
 				mean: null,
-				only: null
+				only: null,
+				someoneAway: false,
+				awaitsOther: false
 			}
 		];
 	});

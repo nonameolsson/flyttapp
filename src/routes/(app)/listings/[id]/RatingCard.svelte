@@ -319,7 +319,7 @@
 			onfailed: () => {
 				if (picked) putBack(picked);
 				removed = null;
-				void focusOn('.not-there button');
+				void focusOn('.presence button');
 			},
 			failed: () => failedText
 		})(input);
@@ -463,11 +463,16 @@
 
 	{#if showForm && !mine}
 		<p class="muted small intro">
-			{ratings.otherWasAway ? m.rating_intro_other_away({ name: otherLabel }) : m.rating_intro()}
+			{#if ratings.otherWasAway}
+				{m.rating_intro_other_away({ name: otherLabel })}
+			{:else if other && otherName}
+				<!-- The box below says when they see each other's. -->
+				{m.rating_intro_short()}
+			{:else}
+				{m.rating_intro()}
+			{/if}
 		</p>
 	{/if}
-
-	{#if showForm}{@render impression()}{/if}
 
 	{#if showForm}
 		{#if other && !other.revealed && otherName}
@@ -477,15 +482,18 @@
 			</p>
 		{/if}
 		{#if otherName && !mine && !isAway}
-			<form method="POST" action="?/notThere" class="not-there" use:enhance={notThere}>
+			<form method="POST" action="?/notThere" class="presence" use:enhance={notThere}>
 				<button type="submit" class="link" aria-describedby="rating-not-there">
 					{m.rating_not_there()}
 				</button>
 				<p class="muted small" id="rating-not-there">
-					{m.rating_not_there_hint({ name: otherName })}
+					{ratings.otherWasAway
+						? m.rating_not_there_either({ name: otherName })
+						: m.rating_not_there_hint({ name: otherName })}
 				</p>
 			</form>
 		{/if}
+		{@render impression()}
 		<form
 			method="POST"
 			action="?/rate"
@@ -675,8 +683,19 @@
 			{/if}
 		</div>
 		<div class="actions">
-			<form method="POST" action="?/deleteRating" use:enhance={wasThere}>
-				<button type="submit" class="link">{m.rating_was_there()}</button>
+			<form method="POST" action="?/deleteRating" class="presence" use:enhance={wasThere}>
+				<button
+					type="submit"
+					class="link"
+					aria-describedby={other?.revealed ? 'rating-was-there' : undefined}
+				>
+					{m.rating_was_there()}
+				</button>
+				{#if other?.revealed}
+					<p class="muted small" id="rating-was-there">
+						{m.rating_was_there_hint({ name: otherLabel })}
+					</p>
+				{/if}
 			</form>
 		</div>
 		{#if error}<p class="error" role="alert">{errorText[error]()}</p>{/if}
@@ -716,7 +735,7 @@
 		background: color-mix(in srgb, var(--color-accent) 8%, transparent);
 	}
 
-	.not-there {
+	.presence {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -724,11 +743,11 @@
 		margin: 0 0 0.75rem;
 	}
 
-	.not-there button {
+	.presence button {
 		min-height: 2.75rem;
 	}
 
-	.rating-card .not-there p {
+	.rating-card .presence p {
 		flex: 1 1 14rem;
 		margin: 0;
 	}
