@@ -55,7 +55,6 @@
 		thing = $bindable(null),
 		marks = [],
 		model,
-		still = false,
 		slim = false,
 		stays = false,
 		near = null,
@@ -117,8 +116,6 @@
 		marks?: Mark[];
 		/** Shown in the drawing's place: the home in 3D. Things are moved on the drawing only. */
 		model?: Snippet;
-		/** Nothing in the drawing's place takes keys. */
-		still?: boolean;
 		/** What is beside the picture is worked on, so on a phone it is lower and stays in view. */
 		slim?: boolean;
 		/** The home in 3D stays in view on a phone, at its usual height, while what is under it goes by. */
@@ -1368,14 +1365,11 @@
 		<!-- A piece's arrows are in its own card. -->
 		{@render turns?.(ratio && !settled && !way ? gapText : '', mover)}
 		{#if measuring || correcting || things}{@render mover()}{/if}
-		{#if ratio && !settled && !(model && still) && (measuring || correcting || things || pieces.length > 0)}
+		<!-- In 3D they stand with the keys to walk with. -->
+		{#if ratio && !settled && !model && (measuring || correcting || things || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" class:visually-hidden={way !== null} id="fit-keys">
-				{measuring || correcting || things
-					? m.fit_line_keys()
-					: model
-						? m.fit_3d_keys()
-						: m.fit_piece_keys()}
+				{measuring || correcting || things ? m.fit_line_keys() : m.fit_piece_keys()}
 			</p>
 		{/if}
 		{@render tools()}

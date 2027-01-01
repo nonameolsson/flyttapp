@@ -737,6 +737,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   The home in 3D is `PlanModel.svelte`; it, `RoomFurniture.svelte` and `src/lib/plan-scene.ts` (the
   furniture's shapes) are the only places three.js is imported (lazily, by `FurniturePlan.svelte` and `RoomPhoto.svelte`); where its walls, doors and
   furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other; space no room has goes to one as `extras`, and AI's `wardrobes` stand on floor of their own; `windows` and `lights` are where light comes in).
+  Walking in it is `src/lib/plan-walk.ts` (pure: where one can stand, a step that walls stop, the way through the doors, and what the
+  camera sees along it). In `PlanModel.svelte` every change of view goes through `go()`, `walkTo()`, `stepBy()` or `glideOn()`, never
+  straight to the camera; `inside` says whether the walls are built whole, and is the same in every room so that nothing is built on the way.
   The sun in it is `src/lib/plan-sun.ts` (north, which rooms are lit when; pure, on top of `src/lib/sun.ts`), `home-sun.svelte.ts`
   beside the page (what is picked, and where north comes from: `plan_scale.north`, else the reading's, else the balcony's way) and
   `SunTools.svelte`; north is turned in the picture's place (`NorthPicture.svelte`, `NorthTools.svelte`). A part added to the reading needs a migration that lets `claim_plan_reading()` ask for it again. The model answers in pixels of the size it
@@ -751,7 +754,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them (`LooksState.svelte` says what is known and starts it), and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
   Which outer walls stand whole from above is `splitWalls()` in `src/lib/plan-windows.ts` (pure, also a window's
-  parts); `PlanModel.svelte` builds those walls twice, low and whole, and shows one by the heading. The sky and trees
+  parts); `PlanModel.svelte` builds those walls twice, low and whole, and shows one by the heading. On the way into a room
+  `grow()` lets the low ones grow. The sky and trees
   outside are drawn by `src/lib/plan-outdoors.ts` (three.js too), never the home's real view, and the picture says so.
   The real surroundings (when the house, floor and north are known: `HomeOutside` in `home-outside.svelte.ts`, asked for in
   `ViewTools.svelte`) are `src/lib/outside.ts` (pure: the Overpass question, what is kept, `viewFrom()` one home), `src/lib/server/outside.ts`

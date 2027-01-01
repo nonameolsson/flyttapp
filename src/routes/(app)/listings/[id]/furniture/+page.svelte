@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { listingName } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { HomeView } from '#lib/plan-model.ts';
 	import FurniturePlan from './FurniturePlan.svelte';
 	import type { PageProps, Snapshot } from './$types';
 
@@ -14,6 +15,7 @@
 		plan: string;
 		shows: 'drawing' | '3d' | 'photo';
 		photo: string | null;
+		view: HomeView;
 		pieces: boolean;
 		known: string[];
 	};
