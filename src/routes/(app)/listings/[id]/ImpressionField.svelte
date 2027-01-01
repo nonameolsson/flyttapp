@@ -288,21 +288,13 @@
 					privacyId="impression-privacy"
 				/>
 				<p class="visually-hidden" role="status">{reading ? m.impression_reading() : ''}</p>
-				{#if aiAvailable || dictation.available}
-					<p class="muted small" id="impression-privacy">
-						{!aiAvailable
-							? m.speech_privacy_short()
-							: dictation.available
-								? m.impression_privacy_sound()
-								: m.impression_privacy_text()}
-					</p>
-				{/if}
 				{#if aiAvailable}
 					<button
 						type="submit"
 						class="secondary"
 						disabled={!ready}
 						aria-disabled={reading || undefined}
+						aria-describedby="impression-privacy"
 					>
 						<AiButtonLabel
 							working={reading}
@@ -316,6 +308,13 @@
 						{m.impression_save_raw()}
 					</button>
 				{/if}
+				{#if aiAvailable || dictation.available}
+					<!-- Once, under both buttons: where the sound goes, and where the words do. -->
+					<p class="muted small" id="impression-privacy">
+						{#if dictation.available}{m.impression_privacy_sound()}{/if}
+						{#if aiAvailable}{m.impression_privacy_text()}{/if}
+					</p>
+				{/if}
 				{#if problem}<p class="error" id="impression-problem" role="alert">{problem}</p>{/if}
 			</form>
 
@@ -324,9 +323,6 @@
 					<button type="submit" class="link">{m.impression_save_raw()}</button>
 				</form>
 			{/if}
-
-			{#if dictation.available}<p class="muted small">{m.speech_privacy()}</p>{/if}
-			{#if aiAvailable}<p class="muted small">{m.impression_privacy()}</p>{/if}
 		{/if}
 
 		{#if note !== null || ((noRatings || filledIn > 0) && !saved && leftOut === null)}

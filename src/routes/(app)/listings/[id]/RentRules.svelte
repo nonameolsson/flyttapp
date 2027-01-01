@@ -2,18 +2,30 @@
 	// The rules for a second-hand home: who has to agree to it (spec 7.3), and
 	// which rent rule applies (spec 7.2): the question to ask, the two cases in
 	// short lines, and who decides. No verdict about this home or its rent.
-	// Checked against the laws on CHECKED and CONSENT_CHECKED; read them again
-	// before changing the text, and move the date.
+	// Checked against the laws on CHECKED (who has to agree on 2026-12-24; the
+	// older date is the one shown). Read them again before changing the text, and
+	// move the date.
+	import type { Snippet } from 'svelte';
+
 	import { formatDateInWords } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ListingType } from '#lib/supabase/database.types.ts';
 
 	const CHECKED = '2026-12-22';
-	const CONSENT_CHECKED = '2026-12-24';
 
 	/** `unknown`: the ad says no contract type. `compared`: the page has a comparison. */
-	let { unknown, compared, type }: { unknown: boolean; compared: boolean; type: ListingType } =
-		$props();
+	let {
+		unknown,
+		compared,
+		type,
+		back
+	}: {
+		unknown: boolean;
+		compared: boolean;
+		type: ListingType;
+		/** The way back from a rule, for whoever was sent to it. */
+		back?: Snippet<['consent' | 'rent']>;
+	} = $props();
 
 	const RENTED = {
 		line: m.sublet_who_rented,
@@ -65,27 +77,26 @@
 		<p class="muted">{m.rent_rules_unknown()}</p>
 	{/if}
 
-	<h4>{m.sublet_who()}</h4>
+	<h4 data-rule="consent" tabindex="-1">{m.sublet_who()}</h4>
+	{@render back?.('consent')}
 	<ul class="lines">
 		{#each consents as consent (consent.href)}
-			<li>{consent.line()}</li>
-		{/each}
-	</ul>
-	<ul class="links small together">
-		{#each consents as consent (consent.href)}
 			<li>
-				<a href={consent.href} target="_blank" rel="noopener noreferrer external">
+				{consent.line()}
+				<a
+					class="inline small"
+					href={consent.href}
+					target="_blank"
+					rel="noopener noreferrer external"
+				>
 					{consent.label()} ↗
 				</a>
 			</li>
 		{/each}
 	</ul>
-	<p>{m.sublet_cover()}</p>
-	<p class="muted small">
-		{m.rent_rules_checked({ date: formatDateInWords(CONSENT_CHECKED) })}
-	</p>
 
-	<h4>{m.rent_rules_rent_title()}</h4>
+	<h4 data-rule="rent" tabindex="-1">{m.rent_rules_rent_title()}</h4>
+	{@render back?.('rent')}
 	<p>{m.rent_rules_ask()}</p>
 
 	{#each CASES as rule (rule.title)}
@@ -161,13 +172,6 @@
 		list-style: none;
 	}
 
-	/* Short names: one row where there is room. */
-	.together {
-		display: flex;
-		flex-wrap: wrap;
-		column-gap: 1.25rem;
-	}
-
 	/* Each link has a row of its own, tall enough for a thumb (`.tap` links
 	   stacked like this overlap). With large text a long law name may break. */
 	a {
@@ -175,6 +179,12 @@
 		padding-block: 0.75rem;
 		overflow-wrap: anywhere;
 		hyphens: auto;
+	}
+
+	/* The law a line rests on, in the line itself. */
+	a.inline {
+		display: inline;
+		padding: 0;
 	}
 
 	.links + p {

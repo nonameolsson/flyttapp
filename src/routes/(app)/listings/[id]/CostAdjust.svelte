@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 
 	import { enhance } from '$app/forms';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
@@ -14,10 +14,13 @@
 	 * left, and the figures above follow.
 	 */
 	let {
+		about,
 		fields,
 		note,
 		form
 	}: {
+		/** Which costs, for a screen reader: the page has two of these. */
+		about: string;
 		fields: { name: CostField; label: string; unit: string; value: number; hint?: string }[];
 		/** What these estimates are used for, under "they apply to every home". */
 		note?: string;
@@ -36,10 +39,20 @@
 	// A button and not a fold: this stands in a fold that is in a row already.
 	const uid = $props.id();
 	let adjusting = $state(untrack(() => wrong));
+	let opener = $state<HTMLButtonElement>();
+	let label = $derived(adjusting ? m.message_ai_fields_done() : m.cost_adjust());
 	// A field that was not saved is never out of sight.
 	$effect.pre(() => {
 		if (wrong) adjusting = true;
 	});
+
+	/** Back to the figures, which the fields have changed. */
+	async function done() {
+		adjusting = false;
+		await tick();
+		opener?.scrollIntoView({ block: 'center' });
+		opener?.focus({ preventScroll: true });
+	}
 
 	/** What a post without JavaScript sent back, otherwise the stored value. */
 	function value(name: CostField, stored: number): string {
@@ -57,9 +70,11 @@
 		class="secondary"
 		aria-expanded={adjusting}
 		aria-controls={uid}
+		aria-label={`${label}: ${about}`}
+		bind:this={opener}
 		onclick={() => (adjusting = !adjusting)}
 	>
-		{adjusting ? m.message_ai_fields_done() : m.cost_adjust()}
+		{label}
 	</button>
 	<form
 		method="POST"
@@ -103,6 +118,17 @@
 		</div>
 		<div class="save-row">
 			<SaveState {save} />
+			{#if fields.length > 1}
+				<!-- Again, where the last field is left: the one above is off the screen by then. -->
+				<button
+					type="button"
+					class="secondary last"
+					aria-label={`${label}: ${about}`}
+					onclick={done}
+				>
+					{label}
+				</button>
+			{/if}
 			<noscript><button type="submit" class="secondary">{m.costs_save()}</button></noscript>
 		</div>
 	</form>
@@ -132,7 +158,8 @@
 
 	/* Without JavaScript the button does nothing, so the fields are there from the start. */
 	@media (scripting: none) {
-		button[aria-expanded] {
+		button[aria-expanded],
+		.last {
 			display: none;
 		}
 

@@ -333,11 +333,6 @@
 		}
 	}
 
-	function opened() {
-		offered = true;
-		remember();
-	}
-
 	function shortcut(event: KeyboardEvent) {
 		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 			event.preventDefault();
@@ -962,24 +957,23 @@
 					<p class="muted small" id="draft-too-long">{m.message_ai_too_long()}</p>
 				{/if}
 				{#if draftProblem}<p class="error">{draftErrorText(draftProblem)}</p>{/if}
-				<p class="small privacy" id="draft-privacy">{m.message_ai_privacy()}</p>
-				<p class="small uses">
-					<span>
+				<div class="small uses">
+					<p id="draft-privacy">
 						{uses.length > 0
 							? m.message_ai_uses({ fields: uses.join(', ') })
 							: m.message_ai_uses_none()}
-					</span>
+					</p>
 					<button
 						type="button"
 						class="link"
 						aria-expanded={editingFields}
 						aria-controls="ai-fields"
-						aria-label={`${editingFields ? m.message_ai_fields_done() : m.message_ai_fields_change()}: ${m.message_ai_fields_object()}`}
+						aria-label={`${editingFields ? m.message_ai_fields_done() : m.message_ai_fields_pick()}: ${m.message_ai_fields_object()}`}
 						onclick={() => (editingFields = !editingFields)}
 					>
-						{editingFields ? m.message_ai_fields_done() : m.message_ai_fields_change()}
+						{editingFields ? m.message_ai_fields_done() : m.message_ai_fields_pick()}
 					</button>
-				</p>
+				</div>
 				<!-- Hidden, not removed: the ticked boxes are what the form sends. -->
 				<div class="field-groups" id="ai-fields" hidden={!editingFields}>
 					<fieldset class="fields">
@@ -1083,8 +1077,13 @@
 			</li>
 			{#each contactSources.slice(1) as s (s.source)}
 				<li>
-					<a href={s.url} target="_blank" rel="noopener noreferrer external" onclick={opened}>
-						{m.listing_open_at({ source: sourceText(s.source) })}
+					<a
+						href={s.url}
+						target="_blank"
+						rel="noopener noreferrer external"
+						onclick={(event) => copyAndOpen(event, s.url)}
+					>
+						{m.message_copy_open_at({ source: sourceText(s.source) })}
 					</a>
 				</li>
 			{/each}
@@ -1356,9 +1355,6 @@
 	}
 
 	/* What goes to the AI provider is said in body ink, right under the button and in its description. */
-	.ai-draft .privacy {
-		color: var(--color-text);
-	}
 
 	.ai-draft .uses {
 		display: flex;

@@ -13,7 +13,7 @@
 		listingLang,
 		onask,
 		inLetter,
-		onrules
+		onconsent
 	}: {
 		description: string | null;
 		/** The language the listing itself is written in, for its quote. */
@@ -23,7 +23,7 @@
 		/** Whether the letter already holds a question. */
 		inLetter: (question: Question) => boolean;
 		/** Goes to who has to agree, among the rules. */
-		onrules?: (event: MouseEvent) => void;
+		onconsent?: (event: MouseEvent) => void;
 	} = $props();
 
 	let quote = $derived(statedConsent(description));
@@ -41,6 +41,7 @@
 		<blockquote lang={textLanguage(quote, listingLang)}><q>{quote}</q></blockquote>
 		<p>{m.sublet_stated_ask()}</p>
 	{/if}
+	<p class="muted small">{m.sublet_cover()}</p>
 
 	<div class="ways">
 		{#if onask}
@@ -48,8 +49,8 @@
 				{m.sublet_ask()}
 			</button>
 		{/if}
-		{#if onrules}
-			<button type="button" class="link" onclick={onrules}>{m.sublet_who()}</button>
+		{#if onconsent}
+			<button type="button" class="link" onclick={onconsent}>{m.sublet_who()}</button>
 		{/if}
 	</div>
 	{#if onask}

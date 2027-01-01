@@ -46,6 +46,9 @@
 		rentLine: string | null;
 		/** Go to the rent comparison and the rent rules, when the page has them. */
 		oncompare?: (event: MouseEvent) => void;
+		/** Goes to who has to agree to a second-hand letting. */
+		onconsent?: (event: MouseEvent) => void;
+		/** Goes to what a second-hand rent may be. */
 		onrules?: (event: MouseEvent) => void;
 		userId: string;
 		members: Record<string, string>;
@@ -72,6 +75,7 @@
 		inLetter,
 		rentLine,
 		oncompare,
+		onconsent,
 		onrules,
 		userId,
 		members,
@@ -188,7 +192,7 @@
 					{/if}
 					{#if step === 'sublet'}
 						<div class="under">
-							<SubletProof {description} {listingLang} {onask} {inLetter} {onrules} />
+							<SubletProof {description} {listingLang} {onask} {inLetter} {onconsent} />
 						</div>
 					{/if}
 				{/if}
@@ -204,7 +208,7 @@
 					<a href="#money" onclick={oncompare}>{m.signing_rent_compare()}</a>
 				{/if}
 				{#if onrules}
-					<a href="#money" onclick={onrules}>{m.signing_rent_rules()}</a>
+					<a href="#money" onclick={onrules}>{m.rent_rules_rent_title()}</a>
 				{/if}
 			</p>
 		</div>
