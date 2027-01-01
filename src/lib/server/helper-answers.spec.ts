@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
 	Database,
 	PendingAddressNotice,
-	PendingHelperAnswers
+	PendingHelperAnswers,
+	PendingMoveEve
 } from '#lib/supabase/database.types.ts';
 import { sendHelperAnswers } from './helper-answers.ts';
 import type { PushOutcome, PushSender } from './push.ts';
@@ -41,7 +42,8 @@ const recipient = (values: Partial<PendingHelperAnswers> = {}): PendingHelperAns
 function fakeAdmin(
 	recipients: PendingHelperAnswers[],
 	pruneError: string | null = null,
-	addresses: PendingAddressNotice[] = []
+	addresses: PendingAddressNotice[] = [],
+	eves: PendingMoveEve[] = []
 ) {
 	const writes: { table: string; op: string; value?: unknown }[] = [];
 	const wrote = (table: string, op: string, value?: unknown) => {
@@ -53,7 +55,11 @@ function fakeAdmin(
 			Promise.resolve(
 				name === 'prune_move_helpers'
 					? { data: 2, error: pruneError && { message: pruneError } }
-					: { data: name === 'pending_address_notices' ? addresses : recipients, error: null }
+					: {
+							data:
+								{ pending_address_notices: addresses, pending_move_eves: eves }[name] ?? recipients,
+							error: null
+						}
 			),
 		from: (table: string) => ({
 			select: () => ({ eq: () => ({ is: () => Promise.resolve({ count: 0, error: null }) }) }),
@@ -153,5 +159,49 @@ describe('sendHelperAnswers', () => {
 		const lost = fakeAdmin([], null, [due]);
 		expect(await sendHelperAnswers(lost.admin, sender('failed'), DAY)).toMatchObject({ failed: 1 });
 		expect(told(lost.writes).at(-1)).toMatchObject({ op: 'delete' });
+	});
+
+	it('tells each member once, the evening before, to remind the friends', async () => {
+		const { user_id, language, preferences, subscriptions, plan_id, listing_id } = recipient();
+		const due: PendingMoveEve = {
+			user_id,
+			language,
+			preferences,
+			subscriptions,
+			plan_id,
+			listing_id,
+			told: '2027-01-07',
+			day: '2027-01-14',
+			coming: 3,
+			unsaid: 0
+		};
+		const told = (writes: { table: string }[]) =>
+			writes.filter(({ table }) => table === 'move_eve_notice');
+		const first = fakeAdmin([], null, [], [due]);
+		const send = sender('sent');
+		expect(await sendHelperAnswers(first.admin, send, DAY)).toMatchObject({
+			eves: 1,
+			addresses: 0
+		});
+		expect(send.mock.calls[0][1]).toMatchObject({
+			title: 'I morgon kommer vännerna och hjälper till',
+			url: '/listings/home-1/move/helpers?message=reminder#messages-title'
+		});
+		expect(told(first.writes)).toMatchObject([
+			{ op: 'upsert', value: { plan_id, user_id, day: '2027-01-14' } }
+		]);
+		const moved = sender('sent');
+		await sendHelperAnswers(
+			fakeAdmin([], null, [], [{ ...due, coming: 0, unsaid: 2 }]).admin,
+			moved,
+			DAY
+		);
+		expect(moved.mock.calls[0][1]).toMatchObject({
+			title: 'I morgon behöver ni hjälp',
+			url: '/listings/home-1/move/helpers?message=change#messages-title'
+		});
+		const lost = fakeAdmin([], null, [], [due]);
+		expect(await sendHelperAnswers(lost.admin, sender('failed'), DAY)).toMatchObject({ failed: 1 });
+		expect(told(lost.writes).at(-1)).toMatchObject({ op: 'update', value: { day: '2027-01-07' } });
 	});
 });

@@ -7,6 +7,7 @@
 		comesLater,
 		INVITE_LIMITS,
 		looksLikeCode,
+		newDay,
 		noAddress,
 		partName,
 		partStands,
@@ -24,6 +25,8 @@
 		type AnswerValues,
 		type InvitePart
 	} from '#lib/invite.ts';
+	import AddToCalendar from '#lib/helpers/AddToCalendar.svelte';
+	import { forCalendar } from '#lib/invite-calendar.ts';
 	import { focusStay } from '#lib/helpers/focus-stay.ts';
 	import StayFields from '#lib/helpers/StayFields.svelte';
 	import PartAddresses from '#lib/helpers/PartAddresses.svelte';
@@ -86,6 +89,10 @@
 	/** What this friend comes to, from today. */
 	const going = $derived(mine?.parts.filter(({ day }) => day >= today) ?? []);
 	const moved = $derived(going.some(({ was }) => was !== null));
+	/** Theirs to answer again, first on the page; once the invite is closed nobody can. */
+	const again = $derived(closed ? [] : going.filter(newDay));
+	const settled = $derived(going.filter((part) => !again.includes(part)));
+	const calendar = $derived(own ? [] : forCalendar(going, today));
 
 	const asking = $derived(!closed && (!mine || changing));
 	function staysOf(all: readonly AnsweredPart[]): Record<string, MoveStay> {
@@ -202,12 +209,13 @@
 	};
 	const focus = (id: string) => document.getElementById(id)?.focus();
 
-	async function change() {
+	/** `without`: what they can't come to after all. */
+	async function change(without: readonly string[] = []) {
 		name = mine?.name ?? name;
 		note = mine?.note ?? '';
 		// What was ticked before a no is still there to say yes to.
 		if (!mine?.declined) {
-			ticked = going.map(({ id }) => id);
+			ticked = going.map(({ id }) => id).filter((id) => !without.includes(id));
 			stays = staysOf(going);
 		}
 		changing = true;
@@ -303,61 +311,91 @@
 	{#if partWhere(part, locale)}<span>{partWhere(part, locale)}</span>{/if}
 {/snippet}
 
+{#snippet comingTo(some: readonly AnsweredPart[])}
+	<ul class="parts">
+		{#each some as part (part.id)}
+			<li class="part">
+				{@render about(part)}
+				{#if part.stay && late.includes(part)}
+					<strong>
+						{m.invite_stay_gone({ stay: staySays(part.stay, locale) }, options)}
+					</strong>
+				{:else if partStay(part, part.stay)}
+					<span>
+						{m.invite_stay_page({ stay: staySays(partStay(part, part.stay)!, locale) }, options)}
+					</span>
+				{/if}
+				<PartAddresses addresses={part.addresses} {locale} />
+				{#if part.was}
+					<strong>
+						{m.invite_page_was({ when: partWhen(part.was, today, locale) }, options)}
+					</strong>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+{/snippet}
+
+{#snippet ask()}
+	{#if mine && moved && late.length === 0 && !closed}
+		<form class="still" method="POST" action="?/answer" use:enhance={send}>
+			<p>
+				<strong>
+					{again.length > 1
+						? m.invite_page_still_days({}, options)
+						: again.length === 1
+							? m.invite_page_still_day({}, options)
+							: m.invite_page_still({}, options)}
+				</strong>
+			</p>
+			<input type="hidden" name="name" value={mine.name} />
+			<input type="hidden" name="note" value={mine.note ?? ''} />
+			{#each going as { id, stay } (id)}
+				<input type="hidden" name="part" value={id} />
+				{#if stay}
+					<input type="hidden" name="from-{id}" value={stay.from ?? ''} />
+					<input type="hidden" name="until-{id}" value={stay.until ?? ''} />
+				{/if}
+			{/each}
+			{#if mine.named}<input type="hidden" name="named" value="yes" />{/if}
+			<button type="submit" name="answer" value="yes" disabled={sending !== null}>
+				{sending ? m.invite_page_sending({}, options) : m.invite_page_still_yes({}, options)}
+			</button>
+			{#if again.length > 0}
+				<button
+					type="button"
+					class="secondary"
+					disabled={sending !== null}
+					onclick={() => change(again.map(({ id }) => id))}
+				>
+					{m.invite_page_still_no({}, options)}
+				</button>
+			{/if}
+		</form>
+	{/if}
+{/snippet}
+
 {#if !asking && mine}
 	<section class="card answered" aria-labelledby="answered">
 		{#if !headed}
-			<h2 id="answered" tabindex="-1">{thanks(mine, options)}</h2>
+			<h2 id="answered" tabindex="-1">{thanks(mine, options, today)}</h2>
 		{/if}
 		{#if going.length > 0}
-			<p>{m.invite_page_coming_to({}, options)}</p>
-			<ul class="parts">
-				{#each going as part (part.id)}
-					<li class="part">
-						{@render about(part)}
-						{#if part.stay && late.includes(part)}
-							<strong>
-								{m.invite_stay_gone({ stay: staySays(part.stay, locale) }, options)}
-							</strong>
-						{:else if partStay(part, part.stay)}
-							<span>
-								{m.invite_stay_page(
-									{ stay: staySays(partStay(part, part.stay)!, locale) },
-									options
-								)}
-							</span>
-						{/if}
-						<PartAddresses addresses={part.addresses} {locale} />
-						{#if part.was}
-							<strong>
-								{m.invite_page_was({ when: partWhen(part.was, today, locale) }, options)}
-							</strong>
-						{/if}
-					</li>
-				{/each}
-			</ul>
+			{#if again.length > 0}
+				{@render comingTo(again)}
+				{@render ask()}
+			{/if}
+			{#if settled.length > 0}
+				<p>{m.invite_page_coming_to({}, options)}</p>
+				{@render comingTo(settled)}
+			{/if}
 			{#if heavy.length > 0 && going.some(({ kind }) => kind === 'out' || kind === 'in')}
 				<p>{m.invite_first_heavy({ things: heavy.join(' · ') }, options)}</p>
 			{/if}
-			{#if moved && late.length === 0 && !closed}
-				<form class="still" method="POST" action="?/answer" use:enhance={send}>
-					<p><strong>{m.invite_page_still({}, options)}</strong></p>
-					<input type="hidden" name="name" value={mine.name} />
-					<input type="hidden" name="note" value={mine.note ?? ''} />
-					{#each going as { id, stay } (id)}
-						<input type="hidden" name="part" value={id} />
-						{#if stay}
-							<input type="hidden" name="from-{id}" value={stay.from ?? ''} />
-							<input type="hidden" name="until-{id}" value={stay.until ?? ''} />
-						{/if}
-					{/each}
-					{#if mine.named}<input type="hidden" name="named" value="yes" />{/if}
-					<button type="submit" name="answer" value="yes" disabled={sending !== null}>
-						{sending ? m.invite_page_sending({}, options) : m.invite_page_still_yes({}, options)}
-					</button>
-				</form>
-			{/if}
+			{#if again.length === 0}{@render ask()}{/if}
 			{#each comesLater(going, locale) as line (line)}<p>{line}</p>{/each}
 			{#if noAddress(going)}<p>{m.invite_page_address({}, options)}</p>{/if}
+			{#if calendar.length > 0}<AddToCalendar parts={calendar} waiting={again} {locale} />{/if}
 		{:else if ahead.length > 0}
 			<p>
 				{mine.declined
@@ -389,7 +427,7 @@
 		{#if closed}
 			<p class="muted small">{m.invite_page_closed_mine({}, options)}</p>
 		{:else if ahead.length > 0 && !own}
-			<button type="button" class:secondary={late.length === 0} onclick={change}>
+			<button type="button" class:secondary={late.length === 0} onclick={() => change()}>
 				{m.invite_page_change({}, options)}
 			</button>
 			<p class="muted small">{m.invite_page_change_hint({}, options)}</p>

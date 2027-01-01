@@ -526,6 +526,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `private.move_part_payload()` and never in the page: what does not show yet is not sent. It is set on
   `helpers/shows/`, whose previews come from `preview_move_invite()`. A friend's own times (`stays`, issue #454) are saved as said: what is left of them inside the part is always `partStay()`, and `handsOver()` counts the hands; `notThen()` says that none is left, and then they are not counted. `src/lib/server/helper-answers.ts` tells the members hourly and deletes the
   people 14 days after the last part (stage `helper_answers`).
+- `src/lib/invite-messages.ts`: messages to those friends, ready to change and send (issue #420, spec 7.19): which
+  are offered, their text, the addresses' tick and what a member has changed (kept in localStorage, `dropInviteMessages()` at
+  sign-out); pure, shown by `src/lib/helpers/InviteMessages.svelte`. `withPlan()` lays a changed text beside what the app would write
+  now: never show a kept text without it. A yes is for its day (`newDay()`, `standing()`, `hp.day = p.day` in `private.invite_payload()`):
+  count with them, never by whether there is a row. `src/lib/ics.ts` makes calendar files and Google's link (viewings too), and
+  `src/lib/invite-calendar.ts` what a friend's has. The notice the evening before is `pending_move_eves()`, in the stage `helper_answers`.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

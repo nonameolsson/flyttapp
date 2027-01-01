@@ -17,6 +17,7 @@
 		partWhen,
 		partWhere,
 		staySays,
+		type InvitePart,
 		type InvitePerson
 	} from '#lib/invite.ts';
 	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
@@ -30,6 +31,8 @@
 		MovePartPlace
 	} from '#lib/supabase/database.types.ts';
 
+	type Part = MovePartFields & MovePartPlace & Pick<InvitePart, 'from' | 'to'> & { id: string };
+
 	let {
 		parts,
 		people,
@@ -40,9 +43,10 @@
 		addressRule,
 		form,
 		onsaid,
+		oncancelled,
 		children
 	}: {
-		parts: readonly (MovePartFields & MovePartPlace & { id: string })[];
+		parts: readonly Part[];
 		people: readonly InvitePerson[];
 		moveOn: string;
 		today: string;
@@ -54,6 +58,8 @@
 		form: InviteForm | null;
 		/** What was done, said aloud by the page. */
 		onsaid: (text: string) => void;
+		/** Taken away though friends had said yes: they have to be told. True when the page can help. */
+		oncancelled: (part: Part) => boolean;
 		/** What else friends are to know, below the parts. */
 		children?: Snippet;
 	} = $props();
@@ -136,7 +142,9 @@
 		<ul class="list">
 			{#each sorted as part (part.id)}
 				{@const name = partName(part, locale)}
-				{@const all = going(part.id)}
+				{@const said = going(part.id)}
+				{@const all = said.filter((one) => !one.unconfirmed.includes(part.id))}
+				{@const unsure = said.filter((one) => one.unconfirmed.includes(part.id))}
 				{@const coming = all.filter((one) => !notThen(part, one.stays[part.id]))}
 				{@const off = all.filter((one) => !coming.includes(one))}
 				{@const stays = coming.flatMap((one) => partStay(part, one.stays[part.id]) ?? [])}
@@ -149,7 +157,7 @@
 							kind={part.kind}
 							day={part.day}
 							{addressRule}
-							answered={coming.map((one) => one.name)}
+							answered={said.map((one) => one.name)}
 							bind:dirty
 							{form}
 							onsaved={(to: string) => saved(to, `change-${part.id}`)}
@@ -159,18 +167,21 @@
 							method="POST"
 							action="?/removePart"
 							use:enhance={(input) => {
+								const gone = part;
+								const asked = said.length > 0 && part.day >= today;
 								const remove = kept({
 									navigate: false,
 									after: (type) => {
 										if (type !== 'success') return;
 										changing = null;
 										onsaid(m.invite_part_removed({ part: name }));
-										void refocus(() => document.getElementById('parts-title'));
+										if (!asked || !oncancelled(gone))
+											void refocus(() => document.getElementById('parts-title'));
 									}
 								});
-								return coming.length > 0
+								return said.length > 0
 									? confirmed(
-											() => m.invite_part_remove_confirm({ part: name, count: coming.length }),
+											() => m.invite_part_remove_confirm({ part: name, count: said.length }),
 											remove
 										)(input)
 									: remove(input);
@@ -219,6 +230,13 @@
 							</strong>
 							{#if coming.length > 0}<br />{list.format(coming.map((one) => named(part, one)))}{/if}
 						</p>
+						{#if unsure.length > 0}
+							<p>
+								<strong>
+									{m.invite_part_unconfirmed({ names: list.format(unsure.map((one) => one.name)) })}
+								</strong>
+							</p>
+						{/if}
 						{#if off.length > 0}
 							<p>
 								<strong>

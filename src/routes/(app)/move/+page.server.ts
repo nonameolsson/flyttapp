@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { progress } from '#lib/inspection.ts';
-import { inviteRow } from '#lib/invite.ts';
+import { inviteRow, sinceYes } from '#lib/invite.ts';
 import { listCounts } from '#lib/move-lists.ts';
 import { todayIn } from '#lib/queues.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
@@ -54,12 +54,14 @@ export const load: PageServerLoad = async ({ locals }) => {
 				? supabase.from('move_item').select('list, done_at').eq('plan_id', plan.id)
 				: { data: [], error: null },
 			plan
-				? supabase.from('move_part').select('day').eq('plan_id', plan.id)
+				? supabase.from('move_part').select('id, day, starts_at').eq('plan_id', plan.id)
 				: { data: [], error: null },
 			plan
 				? supabase
 						.from('move_helper')
-						.select('id, name, from_link, told_apart, declined, move_helper_part (part_id)')
+						.select(
+							'id, name, from_link, told_apart, declined, move_helper_part (part_id, day, starts_at, time_known)'
+						)
 						.eq('plan_id', plan.id)
 				: { data: [], error: null },
 			plan
@@ -115,7 +117,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 				parts: parts.data,
 				people: people.data.map(({ move_helper_part, ...person }) => ({
 					...person,
-					parts: move_helper_part.map(({ part_id }) => part_id)
+					parts: move_helper_part.map(({ part_id }) => part_id),
+					...sinceYes(move_helper_part, parts.data)
 				})),
 				open: invite.data?.open ?? false
 			}),
