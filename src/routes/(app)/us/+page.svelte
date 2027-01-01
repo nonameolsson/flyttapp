@@ -1,76 +1,113 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { browser } from '$app/env';
 	import { PUBLIC_VAPID_PUBLIC_KEY } from '$app/env/public';
 	import { resolve } from '$app/paths';
 	import type { AnswerRow } from '#lib/answer-rows.ts';
 	import AnswerRows from '#lib/AnswerRows.svelte';
+	import { newestSeen, unseen } from '#lib/changelog/entries.ts';
 	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
-	import { unbroken } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { formatQueueDate } from '#lib/queues.ts';
+	import { queuesAnswer } from '#lib/queues.ts';
 	import { pushStatus, type PushStatus } from '#lib/push/client.ts';
 	import { themeLabel } from '#lib/theme/labels.ts';
-	import { themeOrDefault, type Theme } from '#lib/theme/theme.ts';
+	import { themeOrDefault } from '#lib/theme/theme.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// What only this device knows: whether it gets notifications, and its colours.
+	// What only this device knows: whether it gets notifications, and its colours now.
 	let push = $state<PushStatus | null>(null);
-	let theme = $state<Theme | null>(null);
+	let theme = $derived(
+		browser ? themeOrDefault(document.documentElement.dataset.theme) : data.theme
+	);
 	onMount(async () => {
-		theme = themeOrDefault(document.documentElement.dataset.theme);
 		push = (await pushStatus(PUBLIC_VAPID_PUBLIC_KEY)).status;
 	});
-	/** On for the account, but this phone or computer stays silent. */
-	let silentHere = $derived(push !== null && !['on', 'unknown', 'not_configured'].includes(push));
-	let device = $derived(
-		theme && push !== null && push !== 'unknown' && push !== 'not_configured'
-			? [themeLabel[theme](), push === 'on' ? m.us_device_push_on() : m.us_device_push_off()].join(
-					' · '
-				)
-			: m.us_device()
+
+	/** Until the app has started, what the account knows, so that the rows do not move. */
+	let news = $derived(
+		whatsNew.ready
+			? whatsNew.count
+			: unseen(
+					data.changelogAnchors,
+					newestSeen(data.changelogAnchors, [data.profile.changelog_seen])
+				).length
 	);
 
-	let queues = $derived.by((): Pick<AnswerRow, 'answer' | 'late'> => {
-		if (data.renewal) {
-			const date = unbroken(formatQueueDate(data.renewal.on, getLocale()));
-			return data.renewal.state === 'overdue'
-				? { answer: m.queue_renew_overdue({ date }), late: true }
-				: { answer: m.queue_renew_soon({ date }) };
+	/** Red only when nothing reaches the member anywhere: one silent computer is a choice. */
+	let alerts = $derived.by((): Pick<AnswerRow, 'answer' | 'late'> => {
+		if (!data.alerts) return { answer: '' };
+		if (data.alerts.paused) return { answer: m.us_alerts_off() };
+		if (push !== 'on' && push !== 'not_configured') {
+			if (data.alerts.devices === 0) return { answer: m.us_alerts_nowhere(), late: true };
+			if (push !== null && push !== 'unknown') return { answer: m.us_alerts_not_here() };
 		}
-		if (data.queues === null) return { answer: '' };
-		return {
-			answer:
-				data.queues === 0
-					? m.us_queues_none()
-					: data.queues === 1
-						? m.us_queues_one()
-						: m.us_queues({ count: data.queues })
-		};
+		return { answer: data.alerts.digestOnly ? m.us_alerts_digest() : m.us_alerts_on() };
+	});
+
+	/** How many papers are ready and who has some left, or that one has become too old. */
+	let papers = $derived.by(() => {
+		if (!data.readiness) return '';
+		const { done, total, stale, left } = data.readiness;
+		if (left.length === 0) return m.us_papers_ready();
+		const who = left.map(({ userId, count }) =>
+			userId === data.profile.id
+				? m.us_papers_you({ count })
+				: `${data.members.find(({ id }) => id === userId)?.name} ${count}`
+		);
+		return [
+			stale === 0
+				? m.us_ready({ done, total })
+				: stale === 1
+					? m.us_papers_old_one()
+					: m.us_papers_old({ count: stale }),
+			m.us_papers_left({ who: who.join(', ') })
+		].join(' · ');
+	});
+
+	let whatsNewRow = $derived<AnswerRow>({
+		href: resolve('/(app)/settings/changelog'),
+		label: m.settings_nav_changelog(),
+		answer:
+			news > 0 ? unseenLabel(news) : data.latestNews && m.us_changelog({ name: data.latestNews }),
+		fresh: news > 0
 	});
 
 	let groups = $derived<{ title: string; rows: AnswerRow[] }[]>([
 		{
 			title: m.us_group_landlord(),
 			rows: [
-				{
-					href: resolve('/(app)/finances'),
-					label: m.finances_nav_about(),
-					answer: data.readiness ? m.us_ready(data.readiness) : ''
-				},
+				{ href: resolve('/(app)/finances'), label: m.finances_nav_about(), answer: papers },
 				{
 					href: resolve('/(app)/finances/summary'),
 					label: m.finances_nav_application(),
-					answer: m.us_application()
+					answer:
+						data.links === null
+							? ''
+							: data.links === 0
+								? m.us_links_none()
+								: data.links === 1
+									? m.us_links_one()
+									: m.us_links({ count: data.links })
 				}
 			]
 		},
 		{
-			title: m.us_group_counted(),
+			title: m.us_group_household(),
 			rows: [
+				{
+					href: resolve('/(app)/settings/household'),
+					label: m.settings_nav_household(),
+					answer: [
+						new Intl.ListFormat(getLocale()).format(data.members.map(({ name }) => name)),
+						data.waiting > 0 ? m.us_waiting() : ''
+					]
+						.filter(Boolean)
+						.join(' · ')
+				},
 				{
 					href: resolve('/(app)/us/furniture'),
 					label: m.furniture_title(),
@@ -95,55 +132,36 @@
 									? m.us_places_one()
 									: m.us_places({ count: data.places })
 				},
-				{ href: resolve('/(app)/search/queues'), label: m.search_nav_queues(), ...queues }
+				{
+					href: resolve('/(app)/search/queues'),
+					label: m.search_nav_queues(),
+					...(data.queues
+						? queuesAnswer(data.queues, {
+								me: data.profile.id,
+								members: data.members,
+								landlords: data.landlordNames,
+								today: data.today,
+								language: getLocale()
+							})
+						: { answer: '' })
+				}
 			]
 		},
 		{
 			title: m.us_group_app(),
 			rows: [
-				{
-					href: resolve('/(app)/settings/household'),
-					label: m.settings_nav_household(),
-					answer: [
-						new Intl.ListFormat(getLocale()).format(data.members),
-						data.waiting > 0 ? m.us_waiting() : ''
-					]
-						.filter(Boolean)
-						.join(' · ')
-				},
-				{
-					href: resolve('/(app)/settings'),
-					label: m.settings_nav_alerts(),
-					answer: !data.alerts
-						? ''
-						: data.alerts.paused
-							? m.us_alerts_off()
-							: silentHere
-								? m.us_alerts_not_here()
-								: data.alerts.digestOnly
-									? m.us_alerts_digest()
-									: m.us_alerts_on(),
-					late: data.alerts !== null && !data.alerts.paused && silentHere
-				},
+				{ href: resolve('/(app)/settings'), label: m.settings_nav_alerts(), ...alerts },
 				{
 					href: resolve('/(app)/settings/device'),
 					label: m.device_title(),
-					answer: device
+					answer: m.us_device({ colours: themeLabel[theme]() })
 				},
 				{
 					href: resolve('/(app)/settings/account'),
 					label: m.settings_nav_account(),
-					answer: m.us_account()
+					answer: data.profile.email
 				},
-				{
-					href: resolve('/(app)/settings/changelog'),
-					label: m.settings_nav_changelog(),
-					answer:
-						whatsNew.count > 0
-							? unseenLabel(whatsNew.count)
-							: data.latestNews && m.us_changelog({ name: data.latestNews }),
-					fresh: whatsNew.count > 0
-				},
+				...(news > 0 ? [] : [whatsNewRow]),
 				// Only admins see it; the page itself checks again.
 				...(data.isAdmin
 					? [{ href: resolve('/(app)/admin'), label: m.nav_admin(), answer: m.us_admin() }]
@@ -158,6 +176,11 @@
 </svelte:head>
 
 <div class="feed-header"><h1>{m.nav_us()}</h1></div>
+
+<!-- What the tab's dot is about: in view without scrolling for as long as it is unread. -->
+{#if news > 0}
+	<section><AnswerRows rows={[whatsNewRow]} /></section>
+{/if}
 
 {#each groups as { title, rows } (title)}
 	<section>
