@@ -1,12 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { parseContactForm } from '#lib/contact.ts';
 import { checkNewEmail, EMAIL_CHANGE_DONE, emailChangeError } from '#lib/email.ts';
-import { isFounder, RESTART_COOKIE, wizardSteps } from '#lib/onboarding.ts';
+import { RESTART_COOKIE, wizardSteps } from '#lib/onboarding.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { checkNewPassword } from '#lib/password.ts';
 import { parseProfileForm } from '#lib/preferences.ts';
 import { deleteAccount } from '#lib/server/account.ts';
 import { setLocaleCookie } from '#lib/server/locale.ts';
+import { loadWizardState } from '#lib/server/onboarding.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -16,10 +17,10 @@ import type { Actions, PageServerLoad } from './$types';
  * the "show the introduction again" card lists.
  */
 export const load: PageServerLoad = async ({ locals }) => {
-	const [{ data }, { count }, founder, contact] = await Promise.all([
+	const [{ data }, { count }, setup, contact] = await Promise.all([
 		locals.supabase.auth.getUser(),
 		locals.supabase.from('profile').select('id', { count: 'exact', head: true }),
-		takesFounderSteps(locals),
+		setupSteps(locals),
 		locals.supabase.from('profile').select('phone, share_email').eq('id', locals.user!.id).single()
 	]);
 	if (contact.error) console.error('Loading contact details failed', contact.error.message);
@@ -28,22 +29,19 @@ export const load: PageServerLoad = async ({ locals }) => {
 		contact: contact.data,
 		pendingEmail: data.user?.new_email ?? null,
 		memberCount: count ?? 1,
-		founder,
-		steps: wizardSteps({ founder })
+		...setup
 	};
 };
 
-/** Whether the member takes the wizard's founder steps (household, town, invite). */
-async function takesFounderSteps(locals: App.Locals): Promise<boolean> {
-	const [{ data: household }, { data: members }] = await Promise.all([
-		locals.supabase.from('household').select('created_by').maybeSingle(),
-		locals.supabase.from('profile').select('id')
-	]);
-	return isFounder(
-		household?.created_by ?? null,
-		locals.user!.id,
-		(members ?? []).map((p) => p.id)
-	);
+/** The wizard's steps for this member, as a replay shows them. */
+async function setupSteps(locals: App.Locals) {
+	const { data } = await locals.supabase
+		.from('profile')
+		.select('household_id, display_name')
+		.eq('id', locals.user!.id)
+		.single();
+	const state = await loadWizardState(locals, data ?? { household_id: null, display_name: null });
+	return { founder: state.founder, steps: wizardSteps(state) };
 }
 
 /** The typed values, so a rejected form keeps what the user wrote. */
@@ -163,7 +161,7 @@ export const actions: Actions = {
 	 * a replay left open is not cut off midway.
 	 */
 	restartOnboarding: async ({ request, locals, cookies }) => {
-		const steps = wizardSteps({ founder: await takesFounderSteps(locals) });
+		const { steps } = await setupSteps(locals);
 		const asked = (await request.formData()).get('step');
 		const step = steps.find((s) => s === asked) ?? steps[0];
 		cookies.set(RESTART_COOKIE, '1', { path: '/', sameSite: 'lax', httpOnly: true });

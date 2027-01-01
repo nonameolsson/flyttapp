@@ -11,8 +11,15 @@
 	import DeleteAccount from '#lib/account/DeleteAccount.svelte';
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
-	import { formatAmount } from '#lib/listings/labels.ts';
-	import { EXTRA_HOME_FIELDS, localLandlords, nextStep, previousStep } from '#lib/onboarding.ts';
+	import { formatAmount, formatDate } from '#lib/listings/labels.ts';
+	import {
+		EXTRA_HOME_FIELDS,
+		localLandlords,
+		MAX_ADDRESS_CHARS,
+		nextStep,
+		previousStep,
+		type NewHomeErrors
+	} from '#lib/onboarding.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import HouseKey from '#lib/theme/HouseKey.svelte';
@@ -130,6 +137,12 @@
 					};
 				case 'home':
 					return { step, value: data.rentMax === null ? null : formatAmount(data.rentMax) };
+				case 'new_home':
+					return {
+						step,
+						value: data.newHome?.address || null,
+						note: data.newHome?.move_in_on ? formatDate(data.newHome.move_in_on) : null
+					};
 				case 'invite':
 					return { step, value: other?.name ?? data.pendingInvite?.email ?? null };
 				case 'device':
@@ -150,6 +163,41 @@
 		form && 'homeErrors' in form && form.homeErrors
 			? (form.homeErrors as Record<string, string>)
 			: {}
+	);
+	const newHomeErrors = $derived<NewHomeErrors>(
+		form && 'newHomeErrors' in form && form.newHomeErrors ? form.newHomeErrors : {}
+	);
+
+	const secondHand = $derived(values.second_hand ?? data.preferences?.second_hand ?? 'yes');
+	const minMonths = $derived(data.preferences?.second_hand_min_months ?? 12);
+	const secondHandLabel = {
+		yes: () => m.settings_second_hand_yes(),
+		min_months: () => m.onboarding_second_hand_months({ months: minMonths }),
+		no: () => m.settings_second_hand_no()
+	};
+
+	/** What the last step says and its button opens, by where the household is. */
+	const finish = $derived(
+		{
+			move: {
+				why: m.onboarding_device_why_move({ address: data.newHome?.address ?? '' }),
+				push: m.onboarding_push_move(),
+				button: m.onboarding_finish_move()
+			},
+			ongoing: {
+				why:
+					data.underWay === 1
+						? m.onboarding_device_why_ongoing_one()
+						: m.onboarding_device_why_ongoing({ count: data.underWay }),
+				push: m.onboarding_push_ongoing(),
+				button: m.onboarding_finish_ongoing()
+			},
+			feed: {
+				why: m.onboarding_device_why(),
+				push: m.nudge_push_body(),
+				button: m.onboarding_finish()
+			}
+		}[data.start]
 	);
 
 	// The town step: what was picked, and the landlords that come with it.
@@ -215,7 +263,7 @@
 	const title = $derived.by(() => {
 		switch (data.step) {
 			case 'household':
-				return m.onboarding_household_title();
+				return data.restarted ? m.onboarding_name_title_replay() : m.onboarding_welcome_title();
 			case 'name':
 				return data.restarted
 					? m.onboarding_name_title_replay()
@@ -224,6 +272,8 @@
 				return m.onboarding_town_title();
 			case 'home':
 				return m.onboarding_home_title();
+			case 'new_home':
+				return m.onboarding_new_home_title();
 			case 'invite':
 				return m.onboarding_invite_title();
 			case 'device':
@@ -277,7 +327,7 @@
 				</div>
 			</div>
 		{/if}
-		{#if data.restarted && other && (data.step === 'household' || data.step === 'town')}
+		{#if data.restarted && other && data.step === 'town'}
 			<p class="shared-note">{m.onboarding_shared_change({ name: other.name })}</p>
 		{/if}
 
@@ -307,18 +357,37 @@
 					/>
 					<p class="hint muted small" id="display-name-hint">{m.onboarding_display_name_hint()}</p>
 				</div>
-				<div class="field">
-					<label for="household-name">{m.onboarding_name_label()}</label>
-					<input
-						id="household-name"
-						name="name"
-						value={values.name ?? data.household?.name ?? m.onboarding_name_placeholder()}
-						maxlength="100"
-						required
-					/>
-				</div>
+				{#if data.askPlace}
+					<fieldset class="picks">
+						<legend>{m.onboarding_place_title()}</legend>
+						<label class="checkbox pick">
+							<input
+								type="radio"
+								name="place"
+								value="looking"
+								defaultChecked={(values.place ?? data.place) === 'looking'}
+							/>
+							<span>
+								<strong>{m.onboarding_place_looking()}</strong>
+								<span class="muted small">{m.onboarding_place_looking_hint()}</span>
+							</span>
+						</label>
+						<label class="checkbox pick">
+							<input
+								type="radio"
+								name="place"
+								value="found"
+								defaultChecked={(values.place ?? data.place) === 'found'}
+							/>
+							<span>
+								<strong>{m.onboarding_place_found()}</strong>
+								<span class="muted small">{m.onboarding_place_found_hint()}</span>
+							</span>
+						</label>
+					</fieldset>
+				{/if}
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
-				{@render actions(data.household ? m.onboarding_continue() : m.onboarding_create())}
+				{@render actions(m.onboarding_continue())}
 			</form>
 			{#if !data.household}
 				<p class="muted small join">{m.onboarding_join_hint()}</p>
@@ -415,7 +484,7 @@
 		{:else if data.step === 'home'}
 			<p class="why">{m.onboarding_home_why()}</p>
 			{#if data.describe}
-				<DescribeWishes mode="fill" onapply={applyDescribed} />
+				<DescribeWishes mode="fill" folded class="describe-row" onapply={applyDescribed} />
 			{/if}
 			<form method="POST" action="?/home" use:enhance={submitting} bind:this={homeForm}>
 				{#each [...visitorWeights, ...describedHidden] as [name, value] (name)}
@@ -474,10 +543,65 @@
 							{m.onboarding_error_move_in()}
 						</p>{/if}
 				</div>
+				<fieldset class="picks">
+					<legend>{m.settings_second_hand()}</legend>
+					<input type="hidden" name="second_hand_min_months" value={minMonths} />
+					{#each ['yes', 'min_months', 'no'] as const as option (option)}
+						<label class="checkbox pick">
+							<input
+								type="radio"
+								name="second_hand"
+								value={option}
+								defaultChecked={secondHand === option}
+							/>
+							<strong>{secondHandLabel[option]()}</strong>
+						</label>
+					{/each}
+				</fieldset>
 				{#if visitorWeights.length > 0}
 					<p class="hint muted small">{m.onboarding_weights_kept()}</p>
 				{/if}
 				{#if homeErrorElsewhere}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
+				{@render actions(m.onboarding_continue())}
+			</form>
+		{:else if data.step === 'new_home'}
+			<p class="why">{m.onboarding_new_home_why()}</p>
+			<form method="POST" action="?/new_home" use:enhance={submitting}>
+				<div class="field">
+					<label for="new-address">{m.onboarding_new_home_address()}</label>
+					<input
+						id="new-address"
+						name="address"
+						value={values.address ?? data.newHome?.address ?? ''}
+						maxlength={MAX_ADDRESS_CHARS}
+						autocomplete="off"
+						required
+						aria-invalid={Boolean(newHomeErrors.address)}
+						aria-describedby="new-address-hint"
+					/>
+					<p class="hint muted small" id="new-address-hint">
+						{m.onboarding_new_home_address_hint()}
+					</p>
+					{#if newHomeErrors.address}<p class="error" role="alert">
+							{m.onboarding_error_address()}
+						</p>{/if}
+				</div>
+				<div class="field">
+					<label for="new-move-in">{m.onboarding_new_home_move_in()}</label>
+					<input
+						id="new-move-in"
+						name="move_in_on"
+						type="date"
+						value={values.move_in_on ?? data.newHome?.move_in_on ?? ''}
+						aria-invalid={Boolean(newHomeErrors.move_in_on)}
+						aria-describedby="new-move-in-hint"
+					/>
+					<p class="hint muted small" id="new-move-in-hint">{m.onboarding_new_home_date_hint()}</p>
+					{#if newHomeErrors.move_in_on}<p class="error" role="alert">
+							{m.onboarding_error_move_in()}
+						</p>{/if}
+				</div>
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 				{@render actions(m.onboarding_continue())}
 			</form>
@@ -544,11 +668,11 @@
 			{/if}
 		{:else if data.step === 'device'}
 			{#if invited}<p class="success" role="status">{invited}</p>{/if}
-			<p class="why">{m.onboarding_device_why()}</p>
-			<DeviceStep />
+			<p class="why">{finish.why}</p>
+			<DeviceStep why={finish.push} />
 			<form method="POST" action="?/finish" use:enhance={submitting}>
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
-				{@render actions(data.restarted ? m.onboarding_back_to_app() : m.onboarding_finish())}
+				{@render actions(data.restarted ? m.onboarding_back_to_app() : finish.button)}
 			</form>
 		{/if}
 	</section>
@@ -788,6 +912,58 @@
 
 	.hint {
 		margin: 0;
+	}
+
+	/* Answers to pick one of: each a row to tap, not a box within the card. */
+	.picks {
+		gap: 0.5rem;
+		padding: 0;
+		border: 0;
+		background: none;
+	}
+
+	.picks legend {
+		margin-bottom: 0.5rem;
+		padding: 0;
+	}
+
+	.pick {
+		align-items: center;
+		gap: 0.75rem;
+		min-height: 2.75rem;
+		padding: 0.6rem 0.75rem;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		cursor: pointer;
+	}
+
+	.pick:has(:checked) {
+		border-color: var(--color-keyline);
+	}
+
+	.pick input {
+		flex: none;
+		margin: 0;
+	}
+
+	.pick > span {
+		display: grid;
+		gap: 0.1rem;
+	}
+
+	.step-tag :global(.describe-row) {
+		padding: 0 0.75rem;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+	}
+
+	.step-tag :global(.describe-row[open]) {
+		padding-bottom: 0.75rem;
+	}
+
+	.step-tag :global(.describe-row summary) {
+		padding-block: 0.6rem;
+		cursor: pointer;
 	}
 
 	.not-listed {

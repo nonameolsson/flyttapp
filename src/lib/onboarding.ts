@@ -1,3 +1,5 @@
+import { formText } from '#lib/form.ts';
+import { isDay } from '#lib/listings/status.ts';
 import { formatCoordinates, suggestQasaArea, type AreaCenter } from '#lib/area.ts';
 import { inMunicipality, viaBoio, type Landlord } from '#lib/landlords.ts';
 import type { UserPreferences } from '#lib/supabase/database.types.ts';
@@ -6,20 +8,30 @@ import type { UserPreferences } from '#lib/supabase/database.types.ts';
  * The first-run setup wizard (spec 7.1): a few short steps that take a new
  * member from sign-up to a feed of scored listings from their own town.
  *
- * The person who creates the household answers five steps; someone invited
- * into a household answers three, since the household and its towns are
- * already there. Only the household and the town are required: without them
- * nothing is fetched. Everything else is skippable and has a default.
+ * The person who creates the household says first whether they are looking for
+ * a home or have found one. Looking, they answer five steps, and the town is
+ * required: without it nothing is fetched. Having found one, they give its
+ * address in place of the town and the wishes. Someone invited into a household
+ * answers two or three: their wishes are asked for only while the household has
+ * no home under way. Everything else is skippable and has a default.
  */
-export type WizardStep = 'household' | 'name' | 'town' | 'home' | 'invite' | 'device';
+export type WizardStep = 'household' | 'name' | 'town' | 'home' | 'new_home' | 'invite' | 'device';
 
-export const FOUNDER_STEPS: readonly WizardStep[] = [
+export const LOOKING_STEPS: readonly WizardStep[] = [
 	'household',
 	'town',
 	'home',
 	'invite',
 	'device'
 ];
+export const FOUND_STEPS: readonly WizardStep[] = ['household', 'new_home', 'invite', 'device'];
+
+/**
+ * What the founder answered about where they are in the move, until the new
+ * home or the town is saved and says so itself: 'found' or 'looking'.
+ */
+export const PLACE_COOKIE = 'onboarding_place';
+export type Place = 'looking' | 'found';
 /**
  * Set on this device when a member who finished the wizard opens it again
  * from Settings > Account (a replay). Their `profile.onboarded_at` stays
@@ -30,10 +42,8 @@ export const FOUNDER_STEPS: readonly WizardStep[] = [
  */
 export const RESTART_COOKIE = 'onboarding_restart';
 
-export const INVITED_STEPS: readonly WizardStep[] = ['name', 'home', 'device'];
-
 /** Steps that must be answered before the member may go past them. */
-const REQUIRED: ReadonlySet<WizardStep> = new Set(['household', 'town']);
+const REQUIRED: ReadonlySet<WizardStep> = new Set(['household', 'town', 'new_home']);
 
 export type WizardState = {
 	/** Whether the member has a household yet. */
@@ -44,7 +54,21 @@ export type WizardState = {
 	areas: number;
 	/** The member's own name, when set. */
 	displayName: string | null;
+	/** The household has signed for a home it has not finished moving to. */
+	signed: boolean;
+	/** How many homes the household has saved, applied for or further on. */
+	underWay: number;
+	/** What the founder has answered; null when they have not, or not lately. */
+	place: Place | null;
 };
+
+/**
+ * Whether the founder's way is that of a home already found. Their answer wins
+ * while it is kept; after that, a signed home and no town says the same.
+ */
+export function hasFound(state: Pick<WizardState, 'signed' | 'areas' | 'place'>): boolean {
+	return state.place ? state.place === 'found' : state.signed && state.areas === 0;
+}
 
 /**
  * Whether the member takes the founder's steps (household, town, invite):
@@ -59,8 +83,19 @@ export function isFounder(
 	return createdBy === me || createdBy === null || !memberIds.includes(createdBy);
 }
 
-export function wizardSteps(state: Pick<WizardState, 'founder'>): readonly WizardStep[] {
-	return state.founder ? FOUNDER_STEPS : INVITED_STEPS;
+export function wizardSteps(
+	state: Pick<WizardState, 'founder' | 'signed' | 'areas' | 'place' | 'underWay'>
+): readonly WizardStep[] {
+	if (state.founder) return hasFound(state) ? FOUND_STEPS : LOOKING_STEPS;
+	return state.signed || state.underWay > 0 ? ['name', 'device'] : ['name', 'home', 'device'];
+}
+
+/** Where the finished wizard leads: to what the household is in the middle of. */
+export function startPage(
+	state: Pick<WizardState, 'signed' | 'underWay'>
+): 'move' | 'ongoing' | 'feed' {
+	if (state.signed) return 'move';
+	return state.underWay > 0 ? 'ongoing' : 'feed';
 }
 
 /** Whether a step has been answered, as far as the data can tell. */
@@ -70,6 +105,8 @@ function answered(step: WizardStep, state: WizardState): boolean {
 			return state.hasHousehold;
 		case 'town':
 			return state.areas > 0;
+		case 'new_home':
+			return state.signed;
 		case 'name':
 			return (state.displayName ?? '').trim() !== '';
 		default:
@@ -130,6 +167,27 @@ export function isOptional(step: WizardStep): boolean {
  */
 export function canSkip(step: WizardStep, state: WizardState): boolean {
 	return isOptional(step) || answered(step, state);
+}
+
+/** What `parseNewHome()` refuses: no address, one too long, or a date that is none. */
+export type NewHomeErrors = { address?: 'required' | 'too_long'; move_in_on?: 'date' };
+
+export const MAX_ADDRESS_CHARS = 300;
+
+/** The home they have found: its address, and the move-in day once it is known. */
+export function parseNewHome(
+	form: FormData
+):
+	| { ok: true; value: { address: string; available_from: string | null } }
+	| { ok: false; errors: NewHomeErrors } {
+	const address = formText(form, 'address');
+	const day = formText(form, 'move_in_on');
+	const errors: NewHomeErrors = {};
+	if (address === '') errors.address = 'required';
+	else if (address.length > MAX_ADDRESS_CHARS) errors.address = 'too_long';
+	if (day !== '' && !isDay(day)) errors.move_in_on = 'date';
+	if (Object.keys(errors).length > 0) return { ok: false, errors };
+	return { ok: true, value: { address, available_from: day || null } };
 }
 
 /**
@@ -212,14 +270,15 @@ export function extraHomeFields(form: FormData): Partial<Record<ExtraHomeField, 
 
 /**
  * The full search-wishes form for `parseSearchForm()`, from the member's
- * saved wishes with the wizard's three answers on top, and any extra fields a
+ * saved wishes with the wizard's answers on top, and any extra fields a
  * used description set. The lowest rent and the most rooms move with them
  * where needed, so the pair stays in order.
  */
 export function homeSearchForm(
 	saved: SearchPreferences,
 	wishes: HomeWishes,
-	extra: Partial<Record<ExtraHomeField, string>> = {}
+	extra: Partial<Record<ExtraHomeField, string>> = {},
+	secondHand: { second_hand: string; second_hand_min_months: string } | null = null
 ): FormData {
 	const rentMax = Number(wishes.rent_max);
 	const roomsMin = Number(wishes.rooms_min);
@@ -248,5 +307,6 @@ export function homeSearchForm(
 			: (extra.rooms_max ?? String(saved.rooms_max))
 	);
 	form.set('target_move_in', wishes.target_move_in);
+	for (const [field, answer] of Object.entries(secondHand ?? {})) form.set(field, answer);
 	return form;
 }

@@ -14,6 +14,9 @@
 	 * again for a while.
 	 */
 
+	/** What notifications are good for, where the household is now. */
+	let { why = m.nudge_push_body() }: { why?: string } = $props();
+
 	let support = $state<PushSupport | null>(null);
 	let permission = $state<NotificationPermission>('default');
 	let busy = $state(false);
@@ -63,7 +66,7 @@
 	<section class="part" aria-labelledby="device-push">
 		<h2 id="device-push">{m.onboarding_device_push()}</h2>
 		{#if support === null}
-			<p class="muted">{m.nudge_push_body()}</p>
+			<p class="muted">{why}</p>
 		{:else if support === 'install'}
 			<p>{m.push_needs_install()}</p>
 		{:else if support === 'unsupported'}
@@ -75,7 +78,7 @@
 		{:else if result === 'failed'}
 			<p role="status" class="error">{m.error_generic()}</p>
 		{:else}
-			<p>{m.nudge_push_body()}</p>
+			<p>{why}</p>
 			<button type="button" class="secondary" onclick={turnOn} disabled={busy}>
 				{m.onboarding_device_push_on()}
 			</button>
