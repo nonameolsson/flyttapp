@@ -8,7 +8,7 @@
 	import { parseSigningForm, type CheckStep, type SigningTick } from '#lib/listings/signing.ts';
 	import type { Question } from '#lib/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ContractType, ListingType, SigningStep } from '#lib/supabase/database.types.ts';
+	import type { ContractType, SigningStep } from '#lib/supabase/database.types.ts';
 	import SubletProof from './SubletProof.svelte';
 
 	type Props = {
@@ -33,7 +33,6 @@
 		dismissed: boolean;
 		/** Goes to where the signs are said, and where a home is flagged. */
 		onsigns: (event: MouseEvent) => void;
-		type: ListingType;
 		/** The viewing checklist has been used. */
 		viewingUsed: boolean;
 		/** The listing's own text and its language, for what it says about consent. */
@@ -47,6 +46,9 @@
 		rentLine: string | null;
 		/** Go to the rent comparison and the rent rules, when the page has them. */
 		oncompare?: (event: MouseEvent) => void;
+		/** Goes to who has to agree to a second-hand letting. */
+		onconsent?: (event: MouseEvent) => void;
+		/** Goes to what a second-hand rent may be. */
 		onrules?: (event: MouseEvent) => void;
 		userId: string;
 		members: Record<string, string>;
@@ -66,7 +68,6 @@
 		looked,
 		dismissed,
 		onsigns,
-		type,
 		viewingUsed,
 		description,
 		listingLang,
@@ -74,6 +75,7 @@
 		inLetter,
 		rentLine,
 		oncompare,
+		onconsent,
 		onrules,
 		userId,
 		members,
@@ -190,7 +192,7 @@
 					{/if}
 					{#if step === 'sublet'}
 						<div class="under">
-							<SubletProof {description} {listingLang} {type} {onask} {inLetter} />
+							<SubletProof {description} {listingLang} {onask} {inLetter} {onconsent} />
 						</div>
 					{/if}
 				{/if}
@@ -206,7 +208,7 @@
 					<a href="#money" onclick={oncompare}>{m.signing_rent_compare()}</a>
 				{/if}
 				{#if onrules}
-					<a href="#money" onclick={onrules}>{m.signing_rent_rules()}</a>
+					<a href="#money" onclick={onrules}>{m.rent_rules_rent_title()}</a>
 				{/if}
 			</p>
 		</div>

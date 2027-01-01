@@ -2,12 +2,15 @@
 	import { onMount } from 'svelte';
 	import { browser } from '$app/env';
 	import { PUBLIC_VAPID_PUBLIC_KEY } from '$app/env/public';
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import type { AnswerRow } from '#lib/answer-rows.ts';
 	import AnswerRows from '#lib/AnswerRows.svelte';
 	import { newestSeen, unseen } from '#lib/changelog/entries.ts';
 	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
+	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { queuesAnswer } from '#lib/queues.ts';
@@ -16,7 +19,11 @@
 	import { themeOrDefault } from '#lib/theme/theme.ts';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
+
+	/** Hitta and På gång have no tabs: the way to the homes is here (spec 9). */
+	let searchOver = $derived((browser ? unread.move : data.move)?.searchOver ?? false);
+	let dueToday = $derived(browser ? unread.dueToday : data.dueToday);
 
 	// What only this device knows: whether it gets notifications, and its colours now.
 	let push = $state<PushStatus | null>(null);
@@ -207,6 +214,34 @@
 	<section><AnswerRows rows={[whatsNewRow]} /></section>
 {/if}
 
+{#if searchOver}
+	<section aria-labelledby="homes-title">
+		<h2 class="group-title" id="homes-title">{m.us_group_homes()}</h2>
+		<AnswerRows
+			rows={[
+				{
+					href: resolve('/(app)'),
+					label: m.nav_find(),
+					icon: 'search',
+					answer: m.us_find()
+				},
+				{
+					href: resolve('/(app)/ongoing'),
+					label: m.nav_ongoing(),
+					icon: 'home',
+					answer: m.us_homes(),
+					alert: dueToday > 0 ? m.ongoing_due_today({ count: dueToday }) : ''
+				}
+			]}
+		/>
+		<form method="POST" action="?/resume" use:enhance={kept()} class="again">
+			<p>{m.us_search_over()}</p>
+			<button type="submit" class="secondary">{m.us_search_again()}</button>
+			{#if form?.resumeFailed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+		</form>
+	</section>
+{/if}
+
 {#each groups as { title, rows } (title)}
 	<section>
 		<h2 class="group-title">{title}</h2>
@@ -217,5 +252,17 @@
 <style>
 	section {
 		margin-bottom: 1.5rem;
+	}
+
+	.again {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
+		margin: 0.75rem 0 0;
+	}
+
+	.again p {
+		margin: 0;
 	}
 </style>

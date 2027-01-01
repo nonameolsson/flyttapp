@@ -326,7 +326,6 @@ describe('planState', () => {
 			total: 3,
 			late: 1,
 			next: { id: 'b', due_on: '2026-12-20' },
-			over: false,
 			active: true
 		});
 	});
@@ -337,6 +336,23 @@ describe('planState', () => {
 		expect(planState([theirs, both], '2027-02-01', TODAY, A).next?.id).toBe('both');
 		expect(planState([theirs, both], '2027-02-01', TODAY).next?.id).toBe('theirs');
 		expect(planState([theirs], '2027-02-01', TODAY, A).next?.id).toBe('theirs');
+	});
+
+	it('has all open tasks in order, with what is next first', () => {
+		const theirs = { ...task('theirs', '2026-12-24'), assignee_id: B };
+		const tasks = [
+			task('undated', null),
+			task('later', '2027-01-10'),
+			theirs,
+			task('sooner', '2027-01-02'),
+			task('done', '2026-12-23', { done: true })
+		];
+		expect(planState(tasks, '2027-02-01', TODAY, A).order).toEqual([
+			'sooner',
+			'theirs',
+			'later',
+			'undated'
+		]);
 	});
 
 	it('takes one without a date when no dated one is left', () => {
@@ -355,22 +371,20 @@ describe('planState', () => {
 		expect(state(ahead, task('deposit', '2027-01-20', { kind: 'contract' }))).toBe('ahead');
 	});
 
-	it('is over when all is done, or two weeks after the move', () => {
+	it('has nothing ahead when all is done, or half ticked two weeks after the move', () => {
 		expect(planState([task('a', null, { done: true })], '2027-02-01', TODAY)).toMatchObject({
-			over: true,
 			active: false
 		});
 		const open = [task('a', '2026-12-08')];
-		expect(planState(open, '2026-12-09', TODAY).over).toBe(false);
-		expect(planState(open, '2026-12-08', TODAY)).toMatchObject({ over: true, active: false });
+		expect(planState(open, '2026-12-09', TODAY).active).toBe(true);
+		expect(planState(open, '2026-12-08', TODAY)).toMatchObject({ active: false });
 	});
 
 	it('stays while the old lease runs on, and an emptied plan is not finished', () => {
 		expect(planState([task('keys', '2027-02-01')], '2026-12-01', TODAY)).toMatchObject({
-			over: true,
 			active: true
 		});
-		expect(planState([], '2027-02-01', TODAY).over).toBe(false);
+		expect(planState([], '2027-02-01', TODAY).order).toEqual([]);
 	});
 });
 
@@ -542,16 +556,5 @@ describe('the task about the last boxes', () => {
 		expect(many.url).toBe('/listings/home/move/boxes?unpack');
 		const [one] = moveReminderNotices([{ ...boxes, boxes_left: 1 }], 'en', 'me');
 		expect(one.body).toContain('1 box is left');
-	});
-
-	it('does not hold back the question whether the search is over', () => {
-		const task = { id: 'b', kind: 'boxes' as const, due_on: '2027-03-31', due_changed: false };
-		const state = planState(
-			[{ ...task, done_at: null, assignee_id: null }],
-			'2027-03-01',
-			'2027-03-02'
-		);
-		expect(state.over).toBe(true);
-		expect(state.next?.id).toBe('b');
 	});
 });

@@ -12,6 +12,52 @@ Tryck på Mer och sedan Fråga på bostadens sida. Frågan följer var ni är: o
 
 Spec: 7.3, 7.4, 7.15. Page: /ongoing.
 
+## 2027-01-01 — Improved — Färre saker att fälla ut på en bostads sida
+
+På en bostads sida ligger inget längre gömt tre steg ner.
+
+Skriv med AI, Öppna i e-post och vad bokstäverna på planlösningen betyder syns direkt när du öppnar raden de hör till. Justera är en knapp under kostnaderna. Vem som måste säga ja till en andrahandsuthyrning står nu först under Regler för andrahand.
+
+Spec: 7.2, 7.3.
+
+## 2027-01-01 — Added — Förslag på bostadsköer att gå med i
+
+Under Vi > Köer ser ni nu vilka hyresvärdar i era områden som har en kö som någon av er inte står i.
+
+Varje förslag har en länk till sidan där man går med. Tryck på Jag har gått med för att notera kön med dagens datum, eller på Inte intresserad för att slippa se den. Appen föreslår bara köer där vi har läst hyresvärdens egna regler.
+
+Vet appen inte hur ofta en kö måste förnyas står det nu vid kön, så att ni kan fylla i det och få en påminnelse. Råkar ni trycka på Jag har förnyat kan ni ångra det.
+
+Spec: 7.14. Page: /search/queues.
+
+## 2027-01-01 — Added — Se den verkliga utsikten i 3D
+
+Inne i ett rum i 3D kan ni nu se husen, gatorna, träden och vattnet som finns utanför fönstren på riktigt.
+
+Öppna Utsikten under 3D-vyn och välj hur många trappor upp bostaden ligger. Saknas något annat, som var norr är på ritningen, säger appen det. Tills allt är känt visas den påhittade utsikten som förut.
+
+Utsikten är ungefärlig: grå hus har gissad höjd och träd kan saknas. Titta själva på plats innan ni bestämmer er.
+
+Spec: 7.21.
+
+## 2027-01-01 — Improved — Hela fönster i 3D
+
+I 3D-vyn syns nu hela fönstren, med karm, fönsterbräda och himmel och träd utanför.
+
+Ovanifrån står väggarna längst bort i full höjd, så att ni ser var fönstren sitter. De byter plats när ni vrider på hemmet, så att inget rum skyms. Inne i rummen finns det också ett tak.
+
+Utsikten är påhittad och likadan för alla bostäder, och det står på bilden. Ytterdörren är stängd, eftersom appen inte vet vad som finns utanför.
+
+Spec: 7.21.
+
+## 2027-01-01 — Improved — Flyttplanen ligger på Flytten, och du kan avsluta sökandet när kontraktet är skrivet
+
+På Flytten ser ni nu de närmaste uppgifterna och bockar av dem där, och Visa alla visar resten på samma sida.
+
+Den egna sidan Flyttplan är borta, men gamla notiser och länkar leder rätt. När ett kontrakt är skrivet frågar Flytten om du har slutat leta bostad. Svarar du ja får du inga fler notiser om nya bostäder, och bara Flytten och Vi är kvar som flikar. Hitta och På gång ligger då överst under Vi, och Leta igen tar tillbaka allt. Ni svarar var för sig.
+
+Spec: 7.19, 9.
+
 ## 2027-01-01 — Added — Se vad som saknas innan ni söker
 
 På en bostad ni inte har sökt än står nu vilka papper som saknas eller är för gamla, och vems de är.

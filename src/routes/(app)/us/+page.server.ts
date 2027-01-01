@@ -1,8 +1,11 @@
+import { fail, redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
 import { SHIPPED } from '#lib/changelog/shipped.ts';
 import { applicationReadiness, papersLeft } from '#lib/finance/readiness.ts';
 import { todayIn } from '#lib/queues.ts';
 import { THEME_COOKIE, themeOrDefault } from '#lib/theme/theme.ts';
-import type { PageServerLoad } from './$types';
+import { resumeSearch } from '#lib/server/search-over.ts';
+import type { Actions, PageServerLoad } from './$types';
 
 /**
  * Vi (spec 7.13): one list of what the household has written about itself,
@@ -93,4 +96,12 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 			devices: devices.error ? null : (devices.count ?? 0)
 		}
 	};
+};
+
+export const actions: Actions = {
+	/** "Leta igen", once the search was over (spec 7.19): Hitta is back, and opens. */
+	resume: async (event) => {
+		if (!(await resumeSearch(event))) return fail(500, { resumeFailed: true });
+		redirect(303, resolve('/(app)'));
+	}
 };

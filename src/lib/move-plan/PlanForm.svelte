@@ -13,11 +13,13 @@
 	 * answer once.
 	 */
 	let {
+		listingId,
 		members,
 		suggested,
 		values = null,
 		errors = {}
 	}: {
+		listingId: string;
 		/** The signed-in member first. */
 		members: { id: string; name: string }[];
 		/** The listing's own move-in date, when it is still ahead. */
@@ -52,6 +54,7 @@
 </script>
 
 <form method="POST" action="?/create" use:enhance={create} class="plan-form">
+	<input type="hidden" name="listing" value={listingId} />
 	<label>
 		{m.move_form_date()}
 		<input

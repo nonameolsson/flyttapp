@@ -6,6 +6,7 @@ import type { AiSign } from '#lib/listings/ai-signs.ts';
 import type { JobRunRow } from '#lib/job-runs.ts';
 import type { Tape } from '#lib/moving-day.ts';
 import type { Facing } from '#lib/sun.ts';
+import type { Outside } from '#lib/outside.ts';
 import type { MapFeature } from '#lib/surroundings.ts';
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
@@ -45,6 +46,9 @@ export type DigestMode = 'off' | 'only' | 'with_alerts';
 /** What a member is told of the other member's status changes (spec 7.4). */
 export type StatusChangesMode = 'all' | 'important' | 'off';
 export type LandlordSuggestionStatus = 'pending' | 'added' | 'declined';
+
+/** An admin's answer to whether a landlord has a queue of its own (spec 7.14). */
+export type LandlordQueue = 'yes' | 'no' | 'unknown';
 
 /** One pending entry of public.admin_landlord_suggestions(). */
 export type AdminLandlordSuggestion = {
@@ -597,12 +601,16 @@ export type Database = {
 					instant_alerts_from: string | null;
 					/** The member said the search is over (spec 7.19): no alerts or digests until turned on again. */
 					alerts_paused: boolean;
-					/** The latest moving plan after which the member was asked about it. */
+					/** The signed home for which the member was asked about it. */
+					search_asked_listing_id: string | null;
+					/** No longer used; dropped in a later release. */
 					search_asked_plan_id: string | null;
 					/** Told when the other member changes a listing's status or books a viewing (spec 7.4). */
 					notify_status_changes: StatusChangesMode;
 					/** Told when the other member writes a note (spec 7.4). */
 					notify_notes: boolean;
+					/** Landlords whose queue the member does not want suggested (spec 7.14). */
+					hidden_queue_suggestions: string[];
 					/** The member's last message template and language (spec 7.6); null: the defaults. */
 					message_template_id: string | null;
 					message_language: Language | null;
@@ -662,6 +670,8 @@ export type Database = {
 					closes_at_confirmed_at: string | null;
 					/** The way the balcony or windows face, picked by a member (spec 7.18). */
 					facing: Facing | null;
+					/** How many stairs up the home is, as a member said (spec 7.21). */
+					floor: number | null;
 					/** When a member last said that they keep waiting for an answer (spec 7.7). */
 					kept_waiting_at: string | null;
 					/** Who said it; null after an undo, or once that account is gone. */
@@ -823,7 +833,15 @@ export type Database = {
 					/** Server only (secret key). */
 					places_fetched_at?: string | null;
 				};
-				Relationships: [];
+				Relationships: [
+					{
+						foreignKeyName: 'search_area_town_id_fkey';
+						columns: ['town_id'];
+						isOneToOne: false;
+						referencedRelation: 'town';
+						referencedColumns: ['id'];
+					}
+				];
 			};
 			place: {
 				Row: {
@@ -893,6 +911,25 @@ export type Database = {
 					changes?: number | null;
 					departures?: number | null;
 					computed_at?: string;
+				};
+				Update: never;
+				Relationships: [];
+			};
+			/** Server only (secret key); members read it through listing_outside(). */
+			outside_view: {
+				Row: {
+					cell_lat: number;
+					cell_lng: number;
+					outside: Outside | null;
+					fetched_at: string | null;
+					attempted_at: string;
+				};
+				Insert: {
+					cell_lat: number;
+					cell_lng: number;
+					outside?: Outside | null;
+					fetched_at?: string | null;
+					attempted_at?: string;
 				};
 				Update: never;
 				Relationships: [];
@@ -2322,6 +2359,12 @@ export type Database = {
 					municipalities: string[];
 					/** The landlord's page on Boio, when its homes come through Boio. */
 					boio_slug: string | null;
+					/** Whether it has a queue of its own (spec 7.14); null when nobody has checked. */
+					has_queue: boolean | null;
+					/** The page where a member joins the queue. */
+					queue_url: string | null;
+					queue_renew_months: number | null;
+					queue_costs: boolean;
 					created_at: string;
 				};
 				Insert: never;
@@ -2391,6 +2434,11 @@ export type Database = {
 			/** Sets or clears the way a home's balcony or windows face (spec 7.18). */
 			set_listing_facing: {
 				Args: { p_listing: string; p_facing: Facing | null };
+				Returns: undefined;
+			};
+			/** Sets or clears how many stairs up a home is (spec 7.21). */
+			set_listing_floor: {
+				Args: { p_listing: string; p_floor: number | null };
 				Returns: undefined;
 			};
 			/** Removes a home's looked-up position, or takes it back (spec 7.8). */
@@ -2882,6 +2930,17 @@ export type Database = {
 					attempted_at: string | null;
 				}[];
 			};
+			/** What is saved outside one of the household's homes (spec 7.21); nulls before the first lookup. */
+			listing_outside: {
+				Args: { p_listing: string };
+				Returns: {
+					cell_lat: number;
+					cell_lng: number;
+					outside: Outside | null;
+					fetched_at: string | null;
+					attempted_at: string | null;
+				}[];
+			};
 			/** Server only (secret key): places to look up next (spec 7.18). */
 			pending_surroundings: {
 				Args: { p_limit?: number };
@@ -2921,7 +2980,17 @@ export type Database = {
 					p_website: string | null;
 					p_new: boolean;
 					p_vacancy_url?: string | null;
+					/** Left out, the queue stays as it is. */
+					p_queue?: LandlordQueue;
+					p_queue_url?: string | null;
+					p_queue_renew_months?: number | null;
+					p_queue_costs?: boolean;
 				};
+				Returns: undefined;
+			};
+			/** What the signed-in member does not want suggested (spec 7.14). */
+			set_queue_suggestion_hidden: {
+				Args: { p_landlord: string; p_hidden: boolean };
 				Returns: undefined;
 			};
 			admin_remove_landlord: {
@@ -3212,6 +3281,8 @@ export type HousingQueueFields = {
 	url?: string | null;
 	/** Null when the queue never needs renewing. */
 	renew_every_months?: number | null;
+	/** Known to need no renewal; false without an interval means nobody knows. */
+	never_renew?: boolean;
 	/** Null means joined_on. */
 	last_renewed_on?: string | null;
 	note?: string | null;

@@ -126,8 +126,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   household's own alike homes from `similar_listings()`, which repeats the
   rule: change both together. `listing.municipality` is filled by a trigger
   from the town table. The listing page's two rows are `RentComparison.svelte`
-  and `RentRules.svelte` (which rent rule applies to a second-hand home; read
-  the laws before changing it).
+  and `RentRules.svelte` (who has to agree to a second-hand letting and which rent rule
+  applies; read the laws before changing it).
   With too few alike homes the row shows SCB's median rent per m² in the
   municipality (`src/lib/rent-scb.ts`, built by `scripts/rents/build-scb.mjs`
   and renewed each October), with no verdict.
@@ -136,7 +136,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   floor plans, left as `floorPlans` in the raw record for `src/lib/listings/floor-plans.ts`); `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the
   `ingest_listings()` database function.
-- The tabs are Flytten (`/move`, first and only while there is a move, see `src/lib/move-plan.ts` below), Hitta (`/`: the feed of homes nobody has acted on), På gång
+- The tabs are Flytten (`/move`, first and only while there is a move, see `src/lib/move-plan.ts` below; once a member's search is over only it and Vi show, `tabsShown()`, and Hitta's and På gång's pages count under Vi), Hitta (`/`: the feed of homes nobody has acted on), På gång
   (`/ongoing`: those the household has, `src/lib/listings/ongoing.ts` sorts them by what
   they ask for, `src/lib/server/ongoing.ts` loads them, scores the saved ones and counts what is due today for
   the tab's dot; `status-actions.ts` beside it has the form actions it shares with the feed; also `compare/`, `shortlists/`) and Vi (`/us`: a list of the pages about
@@ -425,20 +425,25 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   next renewal date and its state, the form and the reminder text. The
   database decides which reminders are due (`pending_queue_reminders()`);
   `src/lib/server/queue-reminders.ts` sends them after the listing
-  reminders, logged in `queue_reminder`. The app never computes queue points.
+  reminders, logged in `queue_reminder`. The app never computes queue points. No interval means not known
+  unless `never_renew` is set. `src/lib/queue-visits.ts` keeps which pages were opened today (cleared at sign-out).
+  `src/lib/queue-suggestions.ts` suggests queues to join from `landlord.has_queue` and `queue_url`, set
+  by an admin who has read the landlord's own page (null: not known, never suggested).
 - `src/lib/move-plan.ts`: the moving plan of a signed home (spec 7.19): the
   starting tasks and their dates (`suggestedDate()`, `noticeAdvice()`), what
-  moves with the move-in date, the forms and the reminder text. The page is
-  `src/routes/(app)/listings/[id]/move/`; `src/lib/server/move-plan.ts` picks
+  moves with the move-in date, the forms and the reminder text. It stands on Flytten,
+  `MovePlan.svelte` in `src/lib/move-plan/` (the next four, or all); `src/routes/(app)/listings/[id]/move/` shows
+  it only for another signed home and otherwise redirects there; `src/lib/server/move-plan.ts` picks
   the home the tab Flytten is about (`currentMove()`; `loadMoveTab()` for the tabs, in the browser `unread.move`)
-  and `src/lib/move-next.ts` what is next (`planSlip()`, pure, so a tick on Flytten shows at once; its form actions are `src/lib/server/move-actions.ts`, shared with the plan). `src/routes/(app)/move/` is the tab: the next thing, then `AnswerRows`
+  and `src/lib/move-next.ts` what is next (`planSlip()`, pure, so a tick on Flytten shows at once; the plan's form actions are `src/lib/server/plan-actions.ts`, for both pages). `src/routes/(app)/move/` is the tab: the plan, then `AnswerRows`
   (shared with Vi), at most six. A new part of the move is a row there that comes when it is needed;
   `src/lib/server/move-reminders.ts` sends what `pending_move_reminders()`
   says is due, after the queue reminders, logged in `move_reminder`.
   A task's `home_of` says whose old home it is about, `assignee_id` who does it;
   titles (`taskTitle()`) need the reader and the members' names.
   `user_preferences.alerts_paused` (search over) stops alerts, digests and
-  vacancy page notices for that member, never reminders.
+  vacancy page notices for that member, never reminders, and takes away the tabs for searching;
+  asked once per signed home (`search_asked_listing_id`), changed only through `src/lib/server/search-over.ts`.
 - `src/lib/inspection.ts`: the move-in inspection (issue #224, spec 7.19),
   `src/routes/(app)/listings/[id]/move/inspection/`: rooms, meters, keys, faults
   found later and what the browser keeps until it is saved;
@@ -740,6 +745,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   photos, `photosHash()`); a member's corrections are `plan_materials`: only the changed rooms, laid over the reading (`mergeMaterials()`). `RoomLooks`
   (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them (`LooksState.svelte` says what is known and starts it), and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
+  Which outer walls stand whole from above is `splitWalls()` in `src/lib/plan-windows.ts` (pure, also a window's
+  parts); `PlanModel.svelte` builds those walls twice, low and whole, and shows one by the heading. The sky and trees
+  outside are drawn by `src/lib/plan-outdoors.ts` (three.js too), never the home's real view, and the picture says so.
+  The real surroundings (when the house, floor and north are known: `HomeOutside` in `home-outside.svelte.ts`, asked for in
+  `ViewTools.svelte`) are `src/lib/outside.ts` (pure: the Overpass question, what is kept, `viewFrom()` one home), `src/lib/server/outside.ts`
+  (looked up once per place through `furniture/outside/+server.ts`, table `outside_view`) and `src/lib/plan-surroundings.ts` (three.js too;
+  a scene of its own, drawn before the home by `draw()` in `PlanModel.svelte`). The shared link never gets them: they show where the home is.
   A photo of the household's own is never sent.
   Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
   `ViewingSync`, table `plan_measure`, `src/lib/server/plan-measures.ts`) and correct the plan in
@@ -785,7 +797,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   room, where a number goes on the drawing (`placeLabels()`), which part of the picture to print
   (`partToPrint()`) and what there is to print (`furnishingOf()`, for all of the home's drawings). `src/lib/server/plan-print.ts` loads it and makes the picture black and white with
   `sharp` (imported only there), `src/lib/server/plan-pdf.ts` draws both PDFs, `furniture/print.pdf`
-  streams them, and `PrintFurnishing.svelte` has the buttons on the furniture page and the moving plan
+  streams them, and `src/lib/move-plan/PrintFurnishing.svelte` has the buttons on the furniture page and the moving plan
   (task `furnishing`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
@@ -793,7 +805,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   The listing page is built by stage (spec 7.2): the tag, the "Now" card with the one next step
   (`now()` on the page; an answer there goes through `answerWith()`, which asks, saves and says a failure on the card), and at most six rows, ordered by `pageRows()` (`page-rows.ts`). A row is a
   `Fold.svelte` with `row`, an answer and, when something needs a look, an `alert` in red; its subjects
-  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block.
+  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block,
+  and never put a fold in a subject: two levels are the most, in the whole app.
   `Questions.svelte` lists what to ask the landlord; its button puts them in the
   letter (`addQuestions()` in `src/lib/messages.ts`, `ask()` on the composer). What the ad
   leaves out is asked by `ownQuestions()` (`src/lib/listings/questions.ts`).

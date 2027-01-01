@@ -310,7 +310,10 @@
 	// it, as do a failed save and coming back to text written before the app
 	// reloaded.
 	let messageOpen = $state(false);
-	type FoldHandle = { unfold: () => Promise<void>; show: (field?: string) => Promise<void> };
+	type FoldHandle = {
+		unfold: () => Promise<void>;
+		show: (field?: string, at?: 'fold' | 'field') => Promise<void>;
+	};
 	let messageFold = $state<FoldHandle>();
 	let composer = $state<{
 		ask: (questions: Question[]) => void;
@@ -362,6 +365,19 @@
 			void fold.show();
 		};
 	}
+	/** What a second-hand letting has rules for: who has to agree, and what the rent may be. */
+	type Rule = 'consent' | 'rent';
+	/** To one of the second-hand rules, past the other. */
+	function toRule(rule: Rule, check = false) {
+		return (event: MouseEvent) => {
+			if (!rulesFold) return;
+			event.preventDefault();
+			if (check) {
+				cameFrom = { button: event.currentTarget as Element, to: 'rules', check, rule };
+			}
+			void rulesFold.show(`[data-rule='${rule}']`, 'field');
+		};
+	}
 	type Destination = 'letter' | 'reply' | 'warnings' | 'compare' | 'rules';
 	/** The button that took the member down the page, and to where, for the way back. */
 	let cameFrom = $state.raw<{
@@ -369,6 +385,8 @@
 		to: Destination;
 		/** It was a button in the check before signing, which the way back names. */
 		check?: boolean;
+		/** Which of the second-hand rules it went to. */
+		rule?: Rule;
 	} | null>(null);
 	function goBack() {
 		// The check's button may have gone with what it pointed out.
@@ -848,6 +866,10 @@
 	});
 	// What moving in costs once (spec 7.5).
 	let moveIn = $derived(moveInCost(listing, data.costs));
+	/** The ad says the deposit, or that there is none: the household's estimate is not used. */
+	let depositStated = $derived(
+		moveIn?.lines.some((line) => line.item === 'deposit' && ['stated', 'none'].includes(line.basis))
+	);
 
 	const moveInLabel: Record<MoveInLine['item'], () => string> = {
 		first_rent: () => m.move_in_item_first_rent(),
@@ -2423,7 +2445,6 @@
 						{looked}
 						dismissed={signsDismissed}
 						onsigns={fromCheck('warnings', warningsFold)}
-						type={listing.type}
 						viewingUsed={data.viewingUsed}
 						description={listing.description}
 						{listingLang}
@@ -2433,9 +2454,8 @@
 						inLetter={(question: Question) => composer?.holds(question) ?? false}
 						{rentLine}
 						oncompare={compared ? fromCheck('compare', compareFold) : undefined}
-						onrules={listing.contract_type === 'first_hand'
-							? undefined
-							: fromCheck('rules', rulesFold)}
+						onconsent={listing.contract_type === 'first_hand' ? undefined : toRule('consent', true)}
+						onrules={listing.contract_type === 'first_hand' ? undefined : toRule('rent', true)}
 						userId={data.userId}
 						members={data.members}
 						{timeZone}
@@ -2692,8 +2712,8 @@
 				</a>
 			</p>
 			<p class="muted small">{m.floor_plan_note()}</p>
-			<details class="plan-letters">
-				<summary>{m.floor_plan_letters_title()}</summary>
+			<div class="plan-letters">
+				<h4>{m.floor_plan_letters_title()}</h4>
 				<dl>
 					{#each PLAN_LETTERS as { letters, meaning } (letters)}
 						<div>
@@ -2703,7 +2723,7 @@
 					{/each}
 				</dl>
 				<p class="muted small">{m.floor_plan_letters_note()}</p>
-			</details>
+			</div>
 		</Fold>
 	{/if}
 	<Fold
@@ -2951,6 +2971,7 @@
 			<p class="muted small">{m.cost_explained()}</p>
 			<CostAdjust
 				{form}
+				about={m.cost_title()}
 				note={m.costs_estimates_note()}
 				fields={[
 					{
@@ -3043,6 +3064,8 @@
 			{/if}
 			<CostAdjust
 				{form}
+				about={m.move_in_title()}
+				note={depositStated ? m.costs_deposit_stated() : undefined}
 				fields={[
 					{
 						name: 'move_in_deposit_months',
@@ -3068,7 +3091,7 @@
 				answer={compared}
 				similar={data.similarHomes}
 				type={listing.type}
-				onrules={toFold(rulesFold)}
+				onrules={toRule('rent')}
 			/>
 		</Fold>
 	{/if}
@@ -3110,8 +3133,11 @@
 			bind:open={folds.rules}
 			bind:this={rulesFold}
 		>
-			{@render wayBack('rules')}
-			<RentRules {unknown} compared={compared?.state === 'compared'} />
+			<RentRules {unknown} compared={compared?.state === 'compared'} type={listing.type}>
+				{#snippet back(rule)}
+					{#if cameFrom?.rule === rule}{@render wayBack('rules')}{/if}
+				{/snippet}
+			</RentRules>
 		</Fold>
 	{/if}
 
@@ -5144,9 +5170,14 @@
 
 	.plan-letters dl {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
 		gap: 0.25rem 1rem;
-		margin: 0.5rem 0;
+		margin: 0.25rem 0 0.5rem;
+	}
+
+	.plan-letters h4 {
+		margin: 1rem 0 0;
+		font-size: 1rem;
 	}
 
 	.plan-letters dl div {
@@ -5155,14 +5186,18 @@
 	}
 
 	.plan-letters dt {
-		min-width: 2.75rem;
+		flex: none;
+		width: 2rem;
 		font-family: var(--font-label);
 		font-weight: 600;
 		letter-spacing: 0.06em;
 	}
 
 	.plan-letters dd {
+		min-width: 0;
 		margin: 0;
+		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	.plan-box {
