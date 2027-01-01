@@ -44,7 +44,7 @@ export type FactorScore = {
 	 * is then a neutral 0.5 that says nothing about the listing.
 	 */
 	unused: boolean;
-	/** Left out of the sum altogether: freshness for a home let by queue time. */
+	/** Left out of the sum: freshness for a home let by queue time, a commute with no time known yet. */
 	leftOut?: boolean;
 };
 
@@ -339,10 +339,7 @@ export function scoreListing(
 	// Without travel times the commute is neutral; it only counts as missing
 	// data once the member gives it a weight.
 	const commute = commuteScore(listing.commute, prefs);
-	const waiting =
-		commute === null
-			? 0
-			: (listing.commute ?? []).filter((minutes) => minutes === undefined).length;
+	const waiting = (listing.commute ?? []).filter((minutes) => minutes === undefined).length;
 	const raw: Record<Factor, { value: number | null; missing?: boolean; noWish?: boolean }> = {
 		price: { value: priceScore(effectiveRent, prefs) },
 		size: { value: sizeScore(listing.rooms, prefs) },
@@ -377,7 +374,11 @@ export function scoreListing(
 
 	const factors: FactorScore[] = FACTORS.map((factor) => {
 		const { value, missing, noWish } = raw[factor];
-		const leftOut = factor === 'freshness' && byQueue;
+		// With no travel time known yet, a neutral value would lower a good home until the next
+		// run has looked them up: the score stays what it was, marked as incomplete.
+		const pending = factor === 'commute' && waiting > 0 && value === null;
+		const idle = factor === 'freshness' && byQueue;
+		const leftOut = idle || pending;
 		return {
 			factor,
 			value: value ?? NEUTRAL,
@@ -385,7 +386,7 @@ export function scoreListing(
 			missing: missing ?? value === null,
 			...(factor === 'commute' && waiting > 0 ? { waiting } : {}),
 			...(leftOut ? { leftOut } : {}),
-			unused: weights[factor] === 0 || Boolean(noWish) || leftOut
+			unused: weights[factor] === 0 || Boolean(noWish) || idle
 		};
 	});
 

@@ -1,6 +1,7 @@
 import { fail } from '@sveltejs/kit';
 import { databaseErrorCode } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
+import { listingName } from '#lib/listings/labels.ts';
 import {
 	MAX_OWN_PLACES,
 	parseCommuteForm,
@@ -21,8 +22,9 @@ import type { Actions, PageServerLoad } from './$types';
  * address or coordinates, and each search area's default places, which a
  * member can hide. The areas themselves come from the app layout.
  */
-export const load: PageServerLoad = async ({ locals }) => {
-	const [{ data, error }, { data: commute }] = await Promise.all([
+export const load: PageServerLoad = async ({ locals, url }) => {
+	const from = url.searchParams.get('home');
+	const [{ data, error }, { data: commute }, home] = await Promise.all([
 		locals.supabase
 			.from('place')
 			.select(
@@ -36,12 +38,21 @@ export const load: PageServerLoad = async ({ locals }) => {
 				'weight_commute, commute_mode, commute_target_min, commute_max_min, commute_place_ids'
 			)
 			.eq('user_id', locals.user!.id)
-			.single()
+			.single(),
+		// The home whose page offered the travel time, to go back to.
+		from
+			? locals.supabase
+					.from('listing')
+					.select('id, title, address, type')
+					.eq('id', from)
+					.maybeSingle()
+			: null
 	]);
 	if (error) console.error('Loading places failed', error.message);
 	const places = sortPlaces(data ?? []);
 	return {
 		commute,
+		home: home?.data ? { id: home.data.id, name: listingName(home.data) } : null,
 		ownPlaces: places.filter((place) => !place.is_default),
 		defaultPlaces: places.filter((place) => place.is_default),
 		travelTimes: travelTimesEnabled(),
@@ -101,8 +112,7 @@ export const actions: Actions = {
 		const values = {
 			name: formText(form, 'name'),
 			category: formText(form, 'category'),
-			location: formText(form, 'location'),
-			arrive_by: formText(form, 'arrive_by')
+			location: formText(form, 'location')
 		};
 		if (!parsed.ok) return fail(400, { addErrors: parsed.errors, values });
 

@@ -837,6 +837,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   leaves out is asked by `ownQuestions()` (`src/lib/listings/questions.ts`).
   Radio buttons that save at once take `keyboardPick()` (`keyboard-pick.ts`), so
   arrow keys do not save every step they pass.
+  A row whose subject needs something the household has not added offers it in its answer
+  (`rowOffers()`, `offers.ts`), never a tip or a pop-up: nothing is remembered about it.
   Go to a fold from elsewhere with its `show()` (it opens the row around it), never
   `scrollIntoView()` right after opening it. `applicationFirst` (applied for when the page
   opened) decides the layout.
