@@ -9,19 +9,29 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
 	// Row-level security limits every query to this household. No await parent():
 	// it would wait for the layout's queries before these could start.
-	const [members, finances, checks] = await Promise.all([
+	const [members, finances, checks, links] = await Promise.all([
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase.from('finance_profile').select('*'),
-		locals.supabase.from('application_check').select('*')
+		locals.supabase.from('application_check').select('*'),
+		// The links in use, for who sees the guarantor.
+		locals.supabase
+			.from('share_link')
+			.select('fields')
+			.is('revoked_at', null)
+			.gt('expires_at', new Date().toISOString())
 	]);
 	if (members.error || finances.error) error(500, 'Finances could not be loaded');
 	// The checklist is a help: without it the card shows every item as missing.
 	if (checks.error) console.error('Loading the checklist failed', checks.error.message);
 
+	if (links.error) console.error('Loading the links failed', links.error.message);
+	const showing = links.data?.filter(({ fields }) => fields.includes('guarantor')).length ?? 0;
+
 	return {
 		members: members.data,
 		finances: finances.data,
-		checks: checks.data ?? []
+		checks: checks.data ?? [],
+		guarantorLinks: { showing, without: (links.data?.length ?? 0) - showing }
 	};
 };
 

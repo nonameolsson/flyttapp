@@ -6,8 +6,8 @@
 --
 -- Safe to apply while the current app runs: a new column with a default, wider
 -- checks that every current row passes, and replaced functions with the same
--- signatures. Stored field lists are not changed, so a saved default and an
--- existing share link show exactly what they did before. export_my_data()
+-- signatures. Stored field lists are not changed by it, so a saved default and
+-- an existing share link show exactly what they did before. export_my_data()
 -- exports the household's whole row, so the answer is in it already.
 
 alter table public.household
@@ -19,7 +19,9 @@ comment on column public.household.has_guarantor is
 grant update (has_guarantor) on public.household to authenticated;
 
 -- A guarantor is often one member's parent. When a member leaves, the answer
--- starts over: landlords are never told of one who may have left with them.
+-- starts over, and so does the choice to show it, in the saved default and in the
+-- links: a guarantor they get later is shown only when they choose so again. A
+-- link about nothing else is revoked, as a link must show something.
 create or replace function private.reset_household_adults()
 returns trigger
 language plpgsql
@@ -27,7 +29,18 @@ security definer
 set search_path = ''
 as $$
 begin
-	update public.household set adults = null, has_guarantor = false where id = old.household_id;
+	update public.household
+	set adults = null,
+		has_guarantor = false,
+		summary_fields = nullif(array_remove(summary_fields, 'guarantor'), '{}')
+	where id = old.household_id;
+	update public.share_link
+	set revoked_at = coalesce(revoked_at, now())
+	where household_id = old.household_id and fields = array['guarantor'];
+	update public.share_link
+	set fields = array_remove(fields, 'guarantor')
+	where household_id = old.household_id
+		and 'guarantor' = any(fields) and fields <> array['guarantor'];
 	return null;
 end;
 $$;

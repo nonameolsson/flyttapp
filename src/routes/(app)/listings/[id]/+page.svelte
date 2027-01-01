@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AiWorking from '#lib/ai-work/AiWorking.svelte';
+	import { papersText } from '#lib/finance/papers-text.ts';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -228,13 +229,32 @@
 		if (first && !rowOrder.some((row) => folds[row])) folds[first] = true;
 	});
 
+	/**
+	 * The page is put back where it was before its rows have unfolded, when it is
+	 * shorter than it was: go there again once they have, all at once.
+	 */
+	async function backTo(y: number) {
+		const root = document.documentElement;
+		root.dataset.unfolding = '';
+		await tick();
+		scrollTo({ top: y, behavior: 'instant' });
+		requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.unfolding));
+	}
+
 	export const snapshot = {
-		capture: () => ({ fromNotifications, folds: $state.snapshot(folds), signingOpen, openedWide }),
+		capture: () => ({
+			fromNotifications,
+			folds: $state.snapshot(folds),
+			signingOpen,
+			openedWide,
+			y: scrollY
+		}),
 		restore: (kept: {
 			fromNotifications: boolean;
 			folds: typeof folds;
 			signingOpen?: boolean;
 			openedWide?: boolean;
+			y?: number;
 		}) => {
 			// One kept by an earlier version of the app has another shape.
 			if (!kept?.folds) return;
@@ -245,6 +265,7 @@
 					folds[name as keyof typeof folds] = open;
 			if (kept.signingOpen) signingOpen = true;
 			if (kept.openedWide) openedWide = true;
+			if (kept.y) void backTo(kept.y);
 		}
 	};
 
@@ -1017,13 +1038,22 @@
 	);
 	/** What to get before applying, while that can still be done (spec 7.2). */
 	let beforeShown = $derived(applying && !registerClosed);
-	let papersText = $derived(
+	let papersCount = $derived(
 		!beforeShown || !data.papers?.length
 			? null
 			: data.papers.length === 1
 				? m.row_application_papers_one()
 				: m.row_application_papers({ count: data.papers.length })
 	);
+	/** The same above the letter, where there is room to name one or two. */
+	let beforeLine = $derived.by(() => {
+		if (!beforeShown) return null;
+		if (!data.papers) return { title: m.before_title(), text: m.before_unread() };
+		if (!papersCount) return null;
+		return data.papers.length > 2
+			? { title: m.before_title(), text: papersCount }
+			: { title: m.before_to_fix(), text: papersText(data.papers, data.members, getLocale()) };
+	});
 	/** The tag's main step: the letter (for a queue home, registering while it can be done),
 	    then the landlord's reply (or, without AI to read it, that there is one), then nothing. */
 	let mainStep = $derived(
@@ -1907,7 +1937,7 @@
 						? m.row_application_not_registered()
 						: m.row_application_new()
 					: m.row_application_letter(),
-			papersText,
+			papersCount,
 			spokenNote && `${memberName(spokenNote.author_id)}: ${openingText(spokenNote.body)}`
 		]
 			.filter(Boolean)
@@ -2164,11 +2194,11 @@
 				<a href={resolve('/(app)/finances/autofill')}>{m.finances_forms_link()}</a>
 			</p>
 		{/if}
-		{#if papersText && !byQueue}
+		{#if beforeLine && !byQueue}
 			<!-- The main button goes straight here, past the list above (spec 7.2). -->
 			<p class="small papers-left">
-				{m.before_title()}:
-				<a class="tap" href="#application" onclick={toFold(beforeFold)}>{papersText}</a>
+				{beforeLine.title}:
+				<a class="tap" href="#application" onclick={toFold(beforeFold)}>{beforeLine.text}</a>
 			</p>
 		{/if}
 		{#key listing.id}

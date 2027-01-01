@@ -163,7 +163,20 @@
 	);
 	/** Whether the household's saved standard lets landlords see the guarantor. */
 	let guarantorIncluded = $derived(data.household.summary_fields?.includes('guarantor') ?? false);
-	let guarantorText = $derived(guarantorIncluded ? m.guarantor_shown() : m.guarantor_hidden());
+	/** Links already made keep their own choice, so the standard alone does not say who sees it. */
+	let guarantorText = $derived.by(() => {
+		const { showing, without } = data.guarantorLinks;
+		const links = guarantorIncluded
+			? without === 1
+				? m.guarantor_links_without_one()
+				: without > 1 && m.guarantor_links_without({ count: without })
+			: showing === 1
+				? m.guarantor_links_showing_one()
+				: showing > 1 && m.guarantor_links_showing({ count: showing });
+		return [guarantorIncluded ? m.guarantor_shown() : m.guarantor_hidden(), links]
+			.filter(Boolean)
+			.join(' ');
+	});
 	let sizeWrong = $derived<string[]>(
 		sizeAnswer && 'sizeWrong' in sizeAnswer ? (sizeAnswer.sizeWrong as string[]) : []
 	);
@@ -588,8 +601,8 @@
 							{/if}
 						{/snippet}
 					</SaveState>
+					<p class="muted small" id="guarantor-hint">{m.guarantor_hint()}</p>
 				</div>
-				<p class="muted small" id="guarantor-hint">{m.guarantor_hint()}</p>
 				{#if form && 'guarantorFailed' in form && guarantorSave.answer === undefined}
 					<!-- A post without JavaScript; otherwise the line beside the box says it. -->
 					<p class="field-error" role="alert">{m.error_generic()}</p>
@@ -647,6 +660,17 @@
 		width: 1.25rem;
 		height: 1.25rem;
 		margin: 0;
+	}
+
+	.guarantor-row #guarantor-hint {
+		flex-basis: 100%;
+		order: 1;
+	}
+
+	/* Longer than "Saved": under the text, so that it does not push it down. */
+	.guarantor-row :global(.save-status.failed) {
+		flex-basis: 100%;
+		order: 2;
 	}
 
 	.guarantor-shown {

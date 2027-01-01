@@ -356,6 +356,8 @@
 				count: shownParts(options),
 				total: withGuarantor(SUMMARY_FIELDS, data.household.has_guarantor).length + 1
 			})}
+			<!-- Beside the boxes, since these do not save as the ones on Om er do. -->
+			{#if !data.inUse && !data.doc.empty}{m.summary_not_standard()}{/if}
 		</span>
 		<a href="#preview">{m.summary_to_preview()}</a>
 		{#if !data.inUse && !data.doc.empty}

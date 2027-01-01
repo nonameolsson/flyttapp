@@ -2,7 +2,9 @@
 	// What is left on "Redo att söka" before the household applies for this home
 	// (spec 7.2, 7.5), with the way to each. Information only: it stops nobody.
 	import { resolve } from '$app/paths';
+	import { isMonthOld, papersText } from '#lib/finance/papers-text.ts';
 	import type { PaperToFix } from '#lib/finance/readiness.ts';
+	import { reloadPage } from '#lib/instant/instant.ts';
 	import { applicationItemLabel } from '#lib/finance/summary.ts';
 	import type { LandlordNote } from '#lib/landlord-notes.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -25,31 +27,23 @@
 	let { papers, members, byQueue, note, onlandlord, open = $bindable() }: Props = $props();
 
 	const locale = getLocale();
-	const list = new Intl.ListFormat(locale === 'sv' ? 'sv-SE' : 'en-GB', { type: 'conjunction' });
 
 	let fold = $state<{ show: () => Promise<void> }>();
 	/** Opens the list and goes there, from elsewhere on the page. */
 	export const show = () => fold?.show() ?? Promise.resolve();
 
+	let asking = $state(false);
+	/** Asks for the list again; the keyboard follows when the button goes with the answer. */
+	async function askAgain() {
+		asking = true;
+		await reloadPage();
+		asking = false;
+		if (papers) await show();
+	}
+
 	let named = $derived(Object.keys(members).length > 1);
 
 	const nameOf = ({ userId }: PaperToFix) => members[userId] ?? m.member_unknown();
-
-	/** "anställningsintyg (Alex och Sam), boendereferens (Sam)" */
-	function itemsText(some: PaperToFix[]): string {
-		return [...new Set(some.map(({ item }) => item))]
-			.map((item) => {
-				const label = applicationItemLabel(item, locale).toLocaleLowerCase(locale);
-				if (!named) return label;
-				const names = some.filter((one) => one.item === item).map(nameOf);
-				return `${label} (${list.format(names)})`;
-			})
-			.join(', ');
-	}
-
-	/** Only the employment certificate is too old after a month; the others after three. */
-	const isMonthOld = ({ item, state }: PaperToFix) =>
-		state === 'stale' && item === 'employment_certificate';
 
 	let answer = $derived.by(() => {
 		if (!papers) return m.before_unread();
@@ -61,7 +55,7 @@
 		] as const;
 		return groups
 			.filter(([, some]) => some.length > 0)
-			.map(([text, some]) => text({ items: itemsText(some) }))
+			.map(([text, some]) => text({ items: papersText(some, members, locale) }))
 			.join(' ');
 	});
 
@@ -101,10 +95,15 @@
 				{/each}
 			</ul>
 		{:else}
-			<p>
+			<p role="status">
 				{answer}
 				<a class="tap" href="{resolve('/(app)/finances')}#ready-title">{m.before_list()}</a>
 			</p>
+			{#if !papers}
+				<button type="button" class="secondary" disabled={asking} onclick={() => void askAgain()}>
+					{m.autosave_retry()}
+				</button>
+			{/if}
 		{/if}
 		{#if note}
 			<p>
@@ -137,11 +136,14 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: 0 0.6rem;
+		padding-bottom: 0.5rem;
 	}
 
-	/* Tall enough for a thumb, and never over the next one, as .tap's would be. */
+	/* Tall enough for a thumb, and never over the next one, as .tap's would be. What is wrong
+	   with the paper, on a line of its own when there is no room, stays close to its name. */
 	li a {
 		display: inline-block;
+		margin-bottom: -0.5rem;
 		padding-block: 0.7rem;
 		hyphens: auto;
 		overflow-wrap: anywhere;

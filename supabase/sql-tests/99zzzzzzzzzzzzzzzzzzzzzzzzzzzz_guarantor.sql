@@ -79,4 +79,13 @@ select test.assert(
 	not (select has_guarantor from public.household),
 	'the answer starts over when a member leaves'
 );
+select test.assert(
+	(select summary_fields from public.household) = array['names'],
+	'and so does the choice to show it'
+);
+update public.household set has_guarantor = true;
+select test.assert(
+	not (public.shared_summary(:'including') ? 'guarantor'),
+	'a later guarantor does not show in an older link'
+);
 reset role;
