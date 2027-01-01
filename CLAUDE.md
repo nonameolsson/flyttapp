@@ -153,7 +153,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Ansökan: the landlord summary, share links, introduction and message
   templates; `costs/` and `templates/` only redirect) and `settings/` (Notiser on `/settings`, `household/` members and
   invitations, `device/`, `account/`). All pages under Vi share one menu,
-  `src/lib/us/UsSections.svelte`, on a wide screen only. `household/[...rest]/+server.ts`
+  `src/lib/us/UsSections.svelte`, on a wide screen only; a row on `/us` says how things stand, for both
+  members (`queuesAnswer()`, `papersLeft()`), and is red only when the member must act. `household/[...rest]/+server.ts`
   redirects the old `/household/...` addresses (`src/lib/legacy-routes.ts`).
   A home saved in Hitta stays in the list until the member goes to another tab
   (`acted-on.svelte.ts`, `inFeedView()`). The app opens on På gång (or Flytten, for a moving task) once a day when something is due.
@@ -617,6 +618,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`docs/ios-shortcut.md`: sign them again on a Mac after a change); it calls
   `/api/autofill` with a member's key (`autofill_key`, `autofill_data()`). Set up on
   `src/routes/(app)/finances/autofill/`. `OPEN_FORMS` names landlords with an open form.
+- `src/lib/ai-work/`: how the app shows AI (spec 9, AI at work), the same for every AI feature:
+  `AiMark.svelte` on the button that asks (`working` while it does) and, still, beside what AI
+  made; `AiButtonLabel.svelte` is a button's two texts, which keep its width;
+  `AiWorking.svelte` where the answer will come, when no button was pressed (`long` when it takes
+  most of a minute); `AiSlow.svelte` under the button. Both say when the wait is long. Never a percentage. The light over a floor plan is
+  `reading` on `PlanBoard.svelte`.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`), and the
   changed letter kept in localStorage for a week (`dropKeptMessages()` at sign-out).

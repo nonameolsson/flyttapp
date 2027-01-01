@@ -4,7 +4,7 @@ import { parseRooms, roomAt, type Room } from '#lib/furniture.ts';
 import { addDays } from '#lib/move-plan.ts';
 import { mirrorBox, mirrorPoint, turnIf } from '#lib/plan-mirror.ts';
 import { roomNamed, tapeLabel } from '#lib/moving-day.ts';
-import { isDay } from '#lib/queues.ts';
+import { daysBetween, isDay } from '#lib/queues.ts';
 import type { HelperPayload, Language } from '#lib/supabase/database.types.ts';
 
 /** How long a link works: until so many days after the move, and never longer than `max`. */
@@ -31,6 +31,28 @@ export function endsTooEarly(
 	if (!moveOn || moveOn < today || lastDay >= moveOn) return undefined;
 	const until = suggestedUntil(moveOn, today);
 	return { extendTo: until >= moveOn ? until : null };
+}
+
+/** How long before the move Flytten suggests a link, when none works. */
+const SUGGEST_DAYS = 14;
+
+/**
+ * What Flytten says about the links: the last day of the one that works longest,
+ * and whether that is before the move. `suggest` while the move is near, there are
+ * boxes left to carry and no link works. Null when there is nothing to say.
+ */
+export function helperRow(
+	lastDays: readonly string[],
+	{ moveOn, toCarry, today }: { moveOn: string | null; toCarry: number; today: string }
+): { until: string; early: boolean } | 'suggest' | null {
+	const until = lastDays
+		.filter((day) => day >= today)
+		.sort()
+		.at(-1);
+	if (until) return { until, early: endsTooEarly(until, moveOn, today) !== undefined };
+	if (!moveOn || toCarry === 0) return null;
+	const left = daysBetween(today, moveOn);
+	return left <= SUGGEST_DAYS && left >= -HELPER_LINK_DAYS.afterMove ? 'suggest' : null;
 }
 
 /** How long a link's label may be, as the database has it. */

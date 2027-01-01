@@ -1,10 +1,13 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { browser } from '$app/env';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { lateQueuesLabel } from '#lib/queues.ts';
 	import SectionLayout, { type Section } from '#lib/sections/SectionLayout.svelte';
 
 	/**
@@ -12,6 +15,10 @@
 	 * address. On a phone the tab's own page lists them instead (/us).
 	 */
 	let { children }: { children: Snippet } = $props();
+
+	const lateQueues = $derived(
+		browser ? unread.lateQueues : (page.data as { lateQueues: number }).lateQueues
+	);
 
 	const sections: Section[] = $derived([
 		{
@@ -26,6 +33,11 @@
 			under: ['/(app)/finances/autofill']
 		},
 		{
+			route: '/(app)/settings/household',
+			href: resolve('/(app)/settings/household'),
+			label: m.settings_nav_household()
+		},
+		{
 			route: '/(app)/us/furniture',
 			href: resolve('/(app)/us/furniture'),
 			label: m.furniture_title()
@@ -38,12 +50,9 @@
 		{
 			route: '/(app)/search/queues',
 			href: resolve('/(app)/search/queues'),
-			label: m.search_nav_queues()
-		},
-		{
-			route: '/(app)/settings/household',
-			href: resolve('/(app)/settings/household'),
-			label: m.settings_nav_household()
+			label: m.search_nav_queues(),
+			attention: lateQueues,
+			attentionLabel: lateQueuesLabel(lateQueues)
 		},
 		{
 			route: '/(app)/settings',
@@ -66,7 +75,9 @@
 			href: resolve('/(app)/settings/changelog'),
 			label: m.settings_nav_changelog(),
 			attention: whatsNew.count,
-			attentionLabel: unseenLabel(whatsNew.count)
+			attentionLabel: unseenLabel(whatsNew.count),
+			// Red says that something needs the member.
+			calm: true
 		},
 		// Only admins see it; the page itself checks again.
 		...(page.data.isAdmin

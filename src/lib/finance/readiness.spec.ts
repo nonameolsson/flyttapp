@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApplicationCheckRow, ApplicationItem } from '#lib/supabase/database.types.ts';
-import { applicationReadiness, parseCheckForm } from './readiness.ts';
+import { applicationReadiness, papersLeft, parseCheckForm } from './readiness.ts';
 
 const A = 'member-a';
 const B = 'member-b';
@@ -170,6 +170,42 @@ describe('applicationReadiness', () => {
 		);
 		expect(states(result).income_proof).toBe('ready');
 		expect(result.members[0]).toMatchObject({ done: 1, total: 2 });
+	});
+});
+
+describe('papersLeft', () => {
+	const employed = (user_id: string) => ({
+		user_id,
+		employer: 'Exempelbolaget AB',
+		monthly_income: 30000
+	});
+
+	it('says who has papers left and how many have become too old', () => {
+		const old = check(A, 'employment_certificate', true, '2026-10-01');
+		const result = papersLeft(
+			applicationReadiness(
+				[A, B],
+				[employed(A), employed(B)],
+				[old, check(A, 'references', true)],
+				TODAY
+			)
+		);
+		expect(result).toEqual({
+			done: 1,
+			total: 6,
+			stale: 1,
+			left: [
+				{ userId: A, count: 2 },
+				{ userId: B, count: 3 }
+			]
+		});
+	});
+
+	it('leaves out a member who is done', () => {
+		const all = (['employment_certificate', 'income_proof', 'references'] as const).map((item) =>
+			check(A, item, true, TODAY)
+		);
+		expect(papersLeft(applicationReadiness([A], [employed(A)], all, TODAY)).left).toEqual([]);
 	});
 });
 

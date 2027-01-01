@@ -12,6 +12,30 @@ Under Rätta ritningen lägger ni till, flyttar och tar bort fönster och dörra
 
 Spec: 7.21.
 
+## 2027-01-01 — Improved — Du ser när AI arbetar
+
+När AI läser en planritning går ett ljus fram och tillbaka över ritningen, så att du ser att något händer.
+
+Överallt där AI hjälper till finns nu samma tecken, två små stjärnor. De blinkar medan AI arbetar och står stilla vid det som AI har gjort. Tar det längre tid än vanligt säger appen det. Du kan fortsätta med annat under tiden.
+
+Spec: 9.
+
+## 2027-01-01 — Improved — På gång säger mer om varje bostad
+
+Under Att göra ser ni nu hyra, rum och poäng för bostäder med en sista ansökningsdag, och markerar dem som sökta med ett tryck.
+
+Ett erbjudande har en egen stämpel från första dagen. Gå vidare eller tacka nej leder alltid till just den frågan, även om du inte har satt betyg. Under Väntar på svar står hur länge sedan ni sökte och om annonsen är borta, och efter två veckor utan svar kan ni skriva igen eller säga att det inte blev något. När inget har bråttom påminner sidan om sparade bostäder som ni inte har sökt. Har ni sett fler än tre bostäder väljer ni själva vilka ni jämför.
+
+Spec: 7.3.
+
+## 2027-01-01 — Improved — Vi säger mer om hur det står till
+
+Raderna under Vi säger vem som har papper kvar, vilken kö som ska förnyas och hur många länkar som är öppna.
+
+Köerna gäller nu er båda, och står med namn när de är den andras. Har du en kö som skulle ha förnyats får fliken Vi en prick. Nyheter ligger överst så länge det finns något oläst, och Hushåll har flyttat upp till era möbler, platser och köer. Att notiser är av på en enhet är inte längre rött, om de kommer fram på en annan.
+
+Spec: 7.14, 9. Page: /us.
+
 ## 2027-01-01 — Improved — Enklare att packa, bocka av och packa upp
 
 Flyttlådorna visar nu det ni behöver just då, från första lådan till den sista.
@@ -34,7 +58,7 @@ Spec: 7.19.
 
 De som bär skriver lådans nummer i sin telefon och ser vilket rum den ska till, utan konto.
 
-Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något.
+Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, eller under Flytten när flytten närmar sig, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något.
 
 Vad som ligger i lådorna, adressen, era namn och datum visas aldrig. Länken slutar gälla av sig själv, och ni kan stänga av den eller förlänga den om flytten skjuts upp.
 

@@ -3,6 +3,8 @@
 	// matters, what to do, "we have checked" for a sign, and the household's own
 	// flag. A sign is never called proof: it may be wrong, and it is about a real
 	// person. A sign checked stays where it was, so nothing moves under the thumb.
+	import AiWorking from '#lib/ai-work/AiWorking.svelte';
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { tick } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { hasPersonnummer } from '#lib/finance/finance.ts';
@@ -159,7 +161,7 @@
 			{#each listed as sign (sign.key)}
 				<li data-sign={sign.key} class={sign.state}>
 					<strong>{signLabel[sign.kind]()}</strong>
-					{#if sign.byAi}<span class="muted small by-ai">{m.warning_by_ai()}</span>{/if}
+					{#if sign.byAi}<span class="muted small by-ai"><AiMark />{m.warning_by_ai()}</span>{/if}
 					{#if sign.quote}
 						<q lang={textLanguage(sign.quote, listingLang)}>{sign.quote}</q>
 					{:else if sign.kind === 'low_rent'}
@@ -247,17 +249,19 @@
 			</a>
 		</p>
 	{:else if !found}
-		<p>
-			{#if !checked}
-				{m.warning_unread_source()}
-			{:else if !looked}
-				{m.warning_unread_text()}
-			{:else if reading}
-				{m.warning_reading()}
-			{:else}
-				{m.warning_none()}
-			{/if}
-		</p>
+		{#if checked && looked && reading}
+			<AiWorking text={m.warning_reading()} />
+		{:else}
+			<p>
+				{#if !checked}
+					{m.warning_unread_source()}
+				{:else if !looked}
+					{m.warning_unread_text()}
+				{:else}
+					{m.warning_none()}
+				{/if}
+			</p>
+		{/if}
 	{:else if !left}
 		<p>{m.warning_all_checked()}</p>
 	{/if}

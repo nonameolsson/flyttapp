@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	endsTooEarly,
 	helperPage,
+	helperRow,
 	parseHelperLinkForm,
 	suggestedUntil,
 	whereTo
@@ -145,6 +146,21 @@ describe('how long a link works', () => {
 		expect(endsTooEarly('2031-05-13', '2031-08-01', today)).toEqual({ extendTo: null });
 		expect(endsTooEarly('2031-05-13', '2031-05-13', today)).toBeUndefined();
 		expect(endsTooEarly('2031-05-13', null, today)).toBeUndefined();
+	});
+
+	it('has a row on Flytten when a link works, or is of use', () => {
+		const today = '2031-05-01';
+		const row = (lastDays: string[], moveOn: string | null, toCarry = 3) =>
+			helperRow(lastDays, { moveOn, toCarry, today });
+		expect(row(['2031-05-04', '2031-05-13', '2031-04-30'], '2031-05-10')).toEqual({
+			until: '2031-05-13',
+			early: false
+		});
+		expect(row(['2031-05-01'], '2031-05-10', 0)).toEqual({ until: today, early: true });
+		for (const near of ['2031-05-15', '2031-05-01', '2031-04-28'])
+			expect(row(['2031-04-30'], near)).toBe('suggest');
+		for (const far of ['2031-05-16', '2031-04-27', null]) expect(row([], far)).toBeNull();
+		expect(row([], '2031-05-10', 0)).toBeNull();
 	});
 
 	it('takes a day from today and 30 days on', () => {

@@ -4,6 +4,7 @@ import { SHIPPED_ANCHORS } from '#lib/changelog/shipped.ts';
 import { NOTIFICATIONS_DEPENDENCY } from '#lib/notifications.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { isAdmin } from '#lib/server/admin.ts';
+import { countLateQueues } from '#lib/server/late-queues.ts';
 import { loadMoveTab } from '#lib/server/move-plan.ts';
 import { countDueToday } from '#lib/server/ongoing.ts';
 import { countUnread } from '#lib/server/notifications.ts';
@@ -38,6 +39,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		{ data: landlordRows },
 		unreadNotifications,
 		dueToday,
+		lateQueues,
 		move
 	] = await Promise.all([
 		locals.supabase.from('household').select('*').eq('id', profile.household_id).single(),
@@ -54,6 +56,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		countUnread(locals.supabase, locals.user.id),
 		// The mark on På gång: homes with something to do today (spec 7.3).
 		countDueToday(locals.supabase, locals.user.id),
+		// The mark on Vi: the member's own queues that are overdue (spec 7.14).
+		countLateQueues(locals.supabase, locals.user.id),
 		// The move that Flytten is about, if there is one (spec 7.19).
 		loadMoveTab(locals.supabase, locals.user.id)
 	]);
@@ -68,6 +72,7 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		landlordNames: landlordRows ?? [],
 		unreadNotifications: unreadNotifications ?? 0,
 		dueToday,
+		lateQueues,
 		/** Undefined when it could not be read: the tabs then keep what they showed. */
 		move,
 		// The changelog's addresses, newest first, so the tabs can mark what the member has not seen.

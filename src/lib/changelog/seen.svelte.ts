@@ -38,6 +38,8 @@ function forget(): void {
 export class WhatsNew {
 	/** How many entries are newer than the newest the member has seen. */
 	count = $state(0);
+	/** The count is known: false on the server and until the app has started. */
+	ready = $state(false);
 	/** The newest entry seen, as far as this tab knows: page data may be older. */
 	#seen: string | null = null;
 	/** What was unread when the page was opened: stamped for as long as the app is open. */
@@ -55,6 +57,7 @@ export class WhatsNew {
 		const seen = newestSeen(anchors, [this.#seen, account, read()]) ?? anchors[0];
 		this.#seen = seen;
 		this.count = unseen(anchors, seen).length;
+		this.ready = true;
 		if (seen === account) forget();
 		else void this.#save(seen);
 	}

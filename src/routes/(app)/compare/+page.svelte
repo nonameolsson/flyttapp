@@ -1,4 +1,6 @@
 <script lang="ts">
+	import AiButtonLabel from '#lib/ai-work/AiButtonLabel.svelte';
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { tick } from 'svelte';
@@ -142,7 +144,7 @@
 		<!-- Above the button, which keeps its place in the page (and the focus) when an answer lands. -->
 		<div aria-live="polite" aria-busy={summarizing} bind:this={answerBox}>
 			{#if answer.claims}
-				<p class="box-label">{m.compare_summary_label()}</p>
+				<p class="box-label"><AiMark />{m.compare_summary_label()}</p>
 				<ul class="claims">
 					{#each answer.claims as claim, i (i)}
 						<li>
@@ -171,11 +173,11 @@
 		</div>
 		<form method="POST" action="?/summarize&ids={data.ids}" use:enhance={summarize}>
 			<button class="secondary" aria-disabled={summarizing} aria-describedby="differences-privacy">
-				<!-- Both labels hold the width, so the button keeps its size while busy. -->
-				<span class="label-idle" class:off={summarizing}>
-					{answer.claims ? m.compare_summary_again() : m.compare_summary_button()}
-				</span>
-				<span class="label-busy" class:off={!summarizing}>{m.compare_summary_working()}</span>
+				<AiButtonLabel
+					working={summarizing}
+					idle={answer.claims ? m.compare_summary_again() : m.compare_summary_button()}
+					busy={m.compare_summary_working()}
+				/>
 			</button>
 			<p class="muted small" role="status">{summarizing ? m.compare_summary_wait() : ''}</p>
 			<p class="muted small" id="differences-privacy">{m.compare_summary_privacy()}</p>
@@ -339,19 +341,6 @@
 	.differences form p,
 	.differences .box-label {
 		margin: 0;
-	}
-
-	.differences button {
-		display: inline-grid;
-	}
-
-	.label-idle,
-	.label-busy {
-		grid-area: 1 / 1;
-	}
-
-	.off {
-		visibility: hidden;
 	}
 
 	.differences button[aria-disabled='true'] {

@@ -8,7 +8,28 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the checks still running for the one
+# before it. A run on main has a group of its own, so it always finishes: a
+# migration or a deploy to staging is never stopped halfway.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # The slowest check by far, so it has a job of its own beside the others.
+  # ESLint runs on two threads: each needs about 5 GB, and with four a runner
+  # (16 GB) ran out of memory. Plain `npm run lint` stays on one thread.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint -- --concurrency 2
+
   app:
     runs-on: ubuntu-latest
     steps:
@@ -18,7 +39,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
       - run: npm run check
       - run: npm test
       - run: npm run build
@@ -55,9 +75,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    concurrency:
-      group: preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -117,7 +134,7 @@ jobs:
   # Release workflow (release.yml).
   staging:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [app, database]
+    needs: [lint, app, database]
     runs-on: ubuntu-latest
     environment:
       name: staging

@@ -95,11 +95,11 @@ const MENUS: Record<Menu, readonly string[]> = {
 	us: [
 		'/(app)/finances',
 		'/(app)/finances/summary',
+		'/(app)/settings/household',
 		'/(app)/us/furniture',
 		'/(app)/search/places',
 		'/(app)/search/queues',
 		'/(app)/settings',
-		'/(app)/settings/household',
 		'/(app)/settings/device',
 		'/(app)/settings/account',
 		'/(app)/settings/changelog'
