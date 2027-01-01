@@ -29,6 +29,7 @@ const payload: HelperPayload = {
 	plans: [
 		{
 			ratio: 2,
+			mirrored: false,
 			rooms: [
 				{ name: 'Kök', x1: 0.2, y1: 0.2, x2: 0.4, y2: 0.6 },
 				{ name: 'Sovrum', x1: 0.4, y1: 0.2, x2: 0.6, y2: 0.4 },
@@ -42,7 +43,7 @@ const payload: HelperPayload = {
 				{ name: 'Cykel', x: 0.9, y: 0.9 }
 			]
 		},
-		{ ratio: null, rooms: null, furniture: [] }
+		{ ratio: null, mirrored: false, rooms: null, furniture: [] }
 	]
 };
 
@@ -95,6 +96,20 @@ describe('helperPage', () => {
 			furniture: [],
 			sketches: []
 		});
+	});
+});
+
+describe('a mirrored plan', () => {
+	it('is drawn left to right, with the same things in the same rooms', () => {
+		const plans = payload.plans.map((plan) => ({ ...plan, mirrored: true }));
+		const [one, other] = [helperPage(payload, 'sv'), helperPage({ ...payload, plans }, 'sv')];
+		expect(other.furniture.map(({ name, room }) => `${name} ${room.name}`).sort()).toEqual(
+			one.furniture.map(({ name, room }) => `${name} ${room.name}`).sort()
+		);
+		const [kitchen] = one.sketches[0].rooms;
+		const [flipped] = other.sketches[0].rooms;
+		expect(flipped.x1).toBeCloseTo(1 - kitchen.x2, 5);
+		expect(flipped.y1).toBeCloseTo(kitchen.y1, 5);
 	});
 });
 

@@ -1,7 +1,7 @@
 import type { Place, PlanScale, Point } from '#lib/furniture.ts';
-import type { Materials } from '#lib/plan-materials.ts';
+import type { Materials, MaterialsState } from '#lib/plan-materials.ts';
 import type { Line } from '#lib/plan-model.ts';
-import type { PlanReading } from '#lib/plan-reading.ts';
+import type { PlanReading, ReadingState } from '#lib/plan-reading.ts';
 
 /**
  * A floor plan that is the mirror image of the home (spec 7.21). Everything is saved as it is on
@@ -62,6 +62,12 @@ export const mirrorReading = (reading: PlanReading): PlanReading => ({
 	windows: reading.windows?.map(mirrorLine) ?? null,
 	north: reading.north === null ? null : mirrorTurn(reading.north)
 });
+
+/** What a page knows of a reading, or is answered when it asks for one. */
+export const turnState = (state: ReadingState): ReadingState =>
+	state.status === 'done' ? { ...state, reading: mirrorReading(state.reading) } : state;
+export const turnMaterials = (state: MaterialsState): MaterialsState =>
+	state.status === 'done' ? { ...state, materials: mirrorMaterials(state.materials) } : state;
 
 /** `turn(value, mirrorBox)` where a drawing may be mirrored: null stays null. */
 export const turnIf =

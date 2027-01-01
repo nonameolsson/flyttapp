@@ -31,7 +31,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { correctPlan, measuredText, roomLabels, sizeText } from '#lib/plan-measure.ts';
-	import { firstView, hasBack } from '#lib/plan-model.ts';
+	import { turnIf, turnMaterials, turnState } from '#lib/plan-mirror.ts';
+	import { firstView, hasBack, homeModel, isBalcony, type Line } from '#lib/plan-model.ts';
+	import { leftOut } from '#lib/plan-openings.ts';
 	import { furnishingOf } from '#lib/plan-print.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
@@ -46,6 +48,9 @@
 	import NorthTools from './NorthTools.svelte';
 	import { placeSync } from './place-sync.svelte.ts';
 	import PlanBoard from './PlanBoard.svelte';
+	import PlanInput from './PlanInput.svelte';
+	import { Openings } from './openings.svelte.ts';
+	import OpeningTools from './OpeningTools.svelte';
 	import RoomPhoto from './RoomPhoto.svelte';
 	import { RoomLooks } from './room-looks.svelte.ts';
 	import { RoomPhotos } from './room-photos.svelte.ts';
@@ -67,6 +72,17 @@
 		/** Where the drawing is shown from. */
 		picture: string;
 	} = $props();
+
+	/** Windows, doors and the balcony while they are corrected; the rest of the page follows them. */
+	const openings: Openings = new Openings({
+		rooms: () => savedRooms,
+		windows: () => savedWindows ?? [],
+		doors: () => savedDoors,
+		said: () => data.doors,
+		drawingCm: () => drawingCm,
+		ratio: () => ratio,
+		model: modelOf
+	});
 
 	/** What the keyboard's place moves to when the view it was in is replaced. */
 	let goal: 'measure' | 'pieces' | 'choose' | 'furnish' | 'used' | null = null;
@@ -104,6 +120,8 @@
 	let length = $state(untrack(savedLength));
 	let lengthField = $state<HTMLInputElement>();
 
+	/** What the server answers about the drawing is as on the landlord's: turned here when it is mirrored. */
+	const turnDrawing = untrack(() => turnIf(data.mirrored));
 	/** The answer to this page's own question to AI, over what was loaded. */
 	let asked = $state<ReadingState | null>(null);
 	const read = $derived(asked ?? data.reading);
@@ -167,7 +185,10 @@
 			}, BUSY_MS);
 			return;
 		}
-		asked = answer && answer.status !== 'busy' ? answer : { status: 'failed', again: true };
+		asked =
+			answer && answer.status !== 'busy'
+				? turnDrawing<ReadingState>(answer, turnState)
+				: { status: 'failed', again: true };
 		offer();
 	}
 	/** The button goes away while AI reads, so the keyboard's place goes to the heading. */
@@ -195,7 +216,7 @@
 			.catch(() => null);
 		if (left) return;
 		asking = false;
-		if (answer?.status === 'done') asked = answer;
+		if (answer?.status === 'done') asked = turnDrawing<ReadingState>(answer, turnState);
 	}
 	onMount(() => {
 		const isPartial =
@@ -208,7 +229,9 @@
 	});
 
 	/** The rooms as they are drawn, before what was measured in the home corrects them (7.15). */
-	const drawnRooms = $derived(data.rooms ?? reading?.rooms ?? []);
+	const savedRooms = $derived(data.rooms ?? reading?.rooms ?? []);
+	/** With the balcony where it is being moved to. */
+	const drawnRooms = $derived(openings.rooms ?? savedRooms);
 	const corrected = $derived(
 		ratio
 			? correctPlan(drawnRooms, data.measures, data.scale ?? reading?.scale ?? null, ratio)
@@ -231,11 +254,16 @@
 		`${resolve('/(app)/listings/[id]/viewing', { id: data.listing.id })}?step=measure${inDoubt ? '&answer' : ''}`
 	);
 	const wardrobes = $derived(reading?.wardrobes ?? []);
-	const windows = $derived(reading?.windows ?? null);
+	/** The household's own windows and doors count before the AI's. */
+	const savedWindows = $derived(data.own.windows ?? reading?.windows ?? null);
+	const savedDoors = $derived(data.own.doors ?? reading?.doors ?? []);
+	const windows = $derived(openings.windows ?? savedWindows);
+	const doors = $derived(openings.doors ?? savedDoors);
 	/** What the floors, walls and kitchen are made of in 3D. */
 	const looks = new RoomLooks({
 		listing: untrack(() => data.listing.id),
 		plan: untrack(() => plan),
+		turn: (answer) => turnDrawing(answer, turnMaterials),
 		rooms: () => rooms,
 		loaded: () => data.materialsRead,
 		saved: () => data.materials,
@@ -258,7 +286,7 @@
 		draft !== null && JSON.stringify(draft) !== JSON.stringify(marking ? drawn : drawnRooms)
 	);
 	beforeNavigate((navigation) => {
-		if (!roomsUnsaved && !looks.unsaved && !homeSun.unsaved) return;
+		if (!roomsUnsaved && !openings.unsaved && !looks.unsaved && !homeSun.unsaved) return;
 		// Closing the tab or a full page load: the browser asks on its own.
 		if (
 			navigation.type === 'leave' ||
@@ -267,9 +295,11 @@
 					? marking
 						? m.fit_drawn_leave()
 						: m.fit_rooms_leave()
-					: looks.unsaved
-						? m.fit_look_leave()
-						: m.sun_north_leave()
+					: openings.unsaved
+						? m.opening_leave()
+						: looks.unsaved
+							? m.fit_look_leave()
+							: m.sun_north_leave()
 			)
 		)
 			navigation.cancel();
@@ -289,6 +319,26 @@
 		room = null;
 		selected = null;
 		toCard();
+	}
+	function correctOpenings() {
+		shows = 'drawing';
+		selected = null;
+		openings.start();
+		toPicture();
+	}
+	function stopOpenings() {
+		if (openings.unsaved && !confirm(m.fit_rooms_discard())) return;
+		openings.stop();
+		toPicture();
+	}
+	/** The home as the page shows it, with other rooms, doors and windows. */
+	function modelOf(rooms: Room[], doors: Point[], windows: Line[]) {
+		if (!ratio) return null;
+		const line = data.scale ?? reading?.scale ?? null;
+		const plan = correctPlan(rooms, data.measures, line, ratio);
+		return plan.drawingCm
+			? homeModel(plan.rooms, doors, plan.drawingCm, ratio, wardrobes, windows)
+			: null;
 	}
 	function addRoom() {
 		if (!draft || draft.length >= MAX_ROOMS) return;
@@ -314,6 +364,18 @@
 	const roomNameWrong = $derived(
 		nameMissing && draft !== null && room !== null && draft[room]?.name.trim() === ''
 	);
+	/** What is not sent yet would be lost: the page is then as good as new, with all of it turned. */
+	const mirror: SubmitFunction = async (input) => {
+		if (!(await sync.settled())) {
+			saveFailure.show(m.form_not_sent());
+			return input.cancel();
+		}
+		return kept({ reset: false, navigate: false })(input);
+	};
+	/** It has just been mirrored: up to the picture that shows it. */
+	onMount(() => {
+		if (form && 'mirrored' in form) toPicture();
+	});
 	const saveRooms: SubmitFunction = (input) => {
 		const nameless = draft?.findIndex(({ name }) => name.trim() === '') ?? -1;
 		nameMissing = nameless >= 0;
@@ -379,7 +441,11 @@
 	const scaleProblem = $derived(form && 'scaleProblem' in form ? form.scaleProblem : null);
 
 	const sync = untrack(() =>
-		placeSync(resolve('/(app)/listings/[id]/furniture', { id: data.listing.id }), plan)
+		placeSync(
+			resolve('/(app)/listings/[id]/furniture', { id: data.listing.id }),
+			plan,
+			data.mirrored
+		)
 	);
 	/** Moves made on this page, over what the server last said. */
 	let moved = $state<Record<string, Place | null>>(
@@ -393,14 +459,16 @@
 	/** What is shown (spec 7.21): 3D and photos once the rooms and the scale are known. */
 	let shows = $state<'drawing' | '3d' | 'photo'>('drawing');
 	const has3d = $derived(
-		!measuring && !draft && !missing && drawingCm !== null && rooms.length > 0
+		!measuring && !draft && !openings.open && !missing && drawingCm !== null && rooms.length > 0
 	);
 	const in3d = $derived(has3d && shows === '3d');
 	const inPhoto = $derived(has3d && shows === 'photo');
 	const roomPhotos = new RoomPhotos({
 		listing: untrack(() => data.listing.id),
-		plan: untrack(() => plan),
+		// The marks of the other way round are of other walls.
+		plan: untrack(() => (data.mirrored ? `${plan} mirrored` : plan)),
 		picture: untrack(() => picture),
+		mirrored: untrack(() => data.mirrored),
 		photos: () => data.photos,
 		rooms: () => rooms,
 		drawingCm: () => drawingCm,
@@ -409,8 +477,8 @@
 	});
 	/** Whether the chosen piece can be carried in, and the doors as the household measured them. */
 	const wayIn = new WayIn({
-		doors: () => reading?.doors ?? [],
-		saved: () => data.doors,
+		doors: () => doors,
+		saved: () => openings.said ?? data.doors,
 		home: () => homeSun.home,
 		rooms: () => rooms,
 		drawingCm: () => drawingCm,
@@ -432,6 +500,18 @@
 		saved: () => data.scale?.north ?? null,
 		read: () => reading?.north ?? null,
 		facing: () => data.facing
+	});
+	/** What is on no wall, and so not in 3D. */
+	const leftOver = $derived.by(() => {
+		const home = homeSun.home;
+		if (!home || openings.open) return '';
+		const { windows: lost, doors: shut } = leftOut(home, windows ?? [], doors);
+		return [
+			lost.length > 0 && m.opening_missing_windows({ count: lost.length }),
+			shut.length > 0 && m.opening_missing_doors({ count: shut.length })
+		]
+			.filter(Boolean)
+			.join(' ');
 	});
 	const turningNorth = $derived(homeSun.turning !== null);
 	const furnishing = new Furnishing({
@@ -623,6 +703,7 @@
 	let card = $state<HTMLElement>();
 	let title = $state<HTMLElement>();
 	let board = $state<{
+		startAim: () => Promise<void>;
 		tell: () => void;
 		focusPiece: (id: string) => void;
 		showMoves: () => Promise<void>;
@@ -826,7 +907,14 @@
 	});
 	/** One thing is worked on, so the rows are put aside. */
 	const working = $derived(
-		missing || measuring || draft !== null || painting || turningNorth || folding || furnishing.open
+		missing ||
+			measuring ||
+			draft !== null ||
+			openings.open ||
+			painting ||
+			turningNorth ||
+			folding ||
+			furnishing.open
 	);
 	const furnitureUrl = $derived(
 		`${resolve('/(app)/us/furniture')}?home=${data.listing.id}&plan=${data.open + 1}`
@@ -976,6 +1064,9 @@
 			{marking ? m.fit_drawn_title() : m.fit_rooms_correct()}
 		</h2>
 		{#if !missing}<p>{marking ? m.fit_drawn_how() : m.fit_rooms_how()}</p>{/if}
+	{:else if openings.open}
+		<h2 id="work-title" tabindex="-1" bind:this={title}>{m.opening_title()}</h2>
+		{#if !missing}<p>{m.opening_how()}</p>{/if}
 	{:else}
 		<!-- The page says it already: only for those who listen, and for the keyboard's place. -->
 		<h2 id="work-title" class:visually-hidden={!furnishing.open} tabindex="-1" bind:this={title}>
@@ -1017,6 +1108,7 @@
 				{/if}
 			</div>
 		{/if}
+		{#if data.mirrored && !inPhoto && !in3d}<p class="muted small">{m.fit_mirrored()}</p>{/if}
 		{#if tells}
 			<div role="status">
 				{#if furnishing.before}
@@ -1092,7 +1184,7 @@
 {/snippet}
 
 {#snippet north()}
-	<NorthPicture sun={homeSun} {picture} />
+	<NorthPicture sun={homeSun} {picture} mirrored={data.mirrored} />
 {/snippet}
 
 {#snippet photo()}
@@ -1124,7 +1216,7 @@
 
 {#snippet turns(where: string, arrows: Snippet)}
 	<!-- Turning a piece changes nothing about the way in, so the answer has the room. -->
-	{#if !measuring && !draft && !missing && !painting && !turningNorth && !showsWay}
+	{#if !measuring && !draft && !openings.open && !missing && !painting && !turningNorth && !showsWay}
 		{#if chosen}
 			{@const { piece, place } = chosen}
 			{@const moving = more && !in3d && !inPhoto}
@@ -1198,10 +1290,12 @@
 	{#if missing}
 		{#if draft}
 			<button type="button" class="secondary" onclick={stopCorrecting}>{m.fit_cancel()}</button>
+		{:else if openings.open}
+			<button type="button" class="secondary" onclick={stopOpenings}>{m.fit_cancel()}</button>
 		{/if}
 	{:else if measuring}
 		<form class="spread" method="POST" action="?/scale" use:enhance={saveScale}>
-			<input type="hidden" name="plan" value={plan} />
+			<PlanInput {plan} />
 			<input type="hidden" name="ratio" value={ratio} />
 			<input type="hidden" name="ax" value={line[0].x} />
 			<input type="hidden" name="ay" value={line[0].y} />
@@ -1290,7 +1384,7 @@
 			action={marking ? '?/cleared' : '?/rooms'}
 			use:enhance={saveRooms}
 		>
-			<input type="hidden" name="plan" value={plan} />
+			<PlanInput {plan} />
 			<input type="hidden" name={marking ? 'pieces' : 'rooms'} value={JSON.stringify(draft)} />
 			{#if room !== null && draft[room] && marking}
 				<button type="button" class="link tap" onclick={removeRoom}>
@@ -1312,6 +1406,18 @@
 					<p class="error" role="alert" id="fit-room-name-error">{m.fit_room_name_error()}</p>
 				{/if}
 				<p class="check">{roomSize(draft[room])}</p>
+				{#if !isBalcony(draft[room].name)}
+					<button
+						type="button"
+						class="link tap"
+						onclick={() => {
+							if (draft && room !== null) draft[room].name = m.fit_room_balcony_name();
+							roomName?.focus();
+						}}
+					>
+						{m.fit_room_is_balcony()}
+					</button>
+				{/if}
 				<button type="button" class="link tap" onclick={removeRoom}>
 					{m.fit_room_remove({ name: draft[room].name })}
 				</button>
@@ -1339,6 +1445,17 @@
 				</button>
 			</div>
 		</form>
+	{:else if openings.open}
+		<OpeningTools
+			{openings}
+			{plan}
+			onaim={() => void board?.startAim()}
+			onstop={stopOpenings}
+			onsaved={() => {
+				openings.stop();
+				toPicture();
+			}}
+		/>
 	{:else if turningNorth}
 		<NorthTools sun={homeSun} {plan} mapUrl={externalMapUrl(data.listing)} ondone={doneNorth} />
 	{:else if furnishing.open}
@@ -1458,7 +1575,7 @@
 					row
 					title={m.fix_title()}
 					answer={rooms.length > 0 ? fixAnswer : m.fix_answer_scale()}
-					alert={inDoubt ? m.fit_measure_doubt({ room: inDoubt }) : null}
+					alert={inDoubt ? m.fit_measure_doubt({ room: inDoubt }) : leftOver || null}
 					bind:open={rows.fix}
 				>
 					{@render fixes()}
@@ -1563,6 +1680,22 @@
 						{m.fit_rooms_correct()}
 					</button>
 				</li>
+				{#if drawingCm}
+					<li>
+						<h3>{m.fix_openings()}</h3>
+						<p class="muted small">
+							{leftOver ||
+								(data.own.windows || data.own.doors
+									? m.fix_openings_yours()
+									: (windows?.length ?? 0) + doors.length > 0
+										? m.fix_openings_ai()
+										: m.fix_openings_none())}
+						</p>
+						<button type="button" class="link tap" onclick={correctOpenings}>
+							{m.fix_openings_correct()}
+						</button>
+					</li>
+				{/if}
 				<li>
 					<h3>{m.fix_measures()}</h3>
 					<p class="muted small">{byMeasure ? m.fit_measured() : m.fix_measures_none()}</p>
@@ -1590,6 +1723,22 @@
 					{m.fit_scale_change()}
 				</button>
 			</li>
+			{#if rooms.length > 0}
+				<li>
+					<h3>{m.fix_mirror()}</h3>
+					<p class="muted small">{data.mirrored ? m.fix_mirror_on() : m.fix_mirror_off()}</p>
+					<form method="POST" action="?/mirror" use:enhance={mirror}>
+						<input type="hidden" name="plan" value={plan} />
+						<input type="hidden" name="mirror" value={data.mirrored ? '' : '1'} />
+						<button type="submit" class="link tap">
+							{data.mirrored ? m.fix_mirror_back() : m.fix_mirror_do()}
+						</button>
+					</form>
+					{#if form && 'mirrorProblem' in form}
+						<p class="error" role="alert">{m.error_generic()}</p>
+					{/if}
+				</li>
+			{/if}
 			<li>
 				<h3>{m.fix_drawn()}</h3>
 				{#if drawn.length > 0 && !in3d && !inPhoto}
@@ -1644,8 +1793,16 @@
 				{m.fit_3d_note()}
 				{#if measured.some((side) => side.width || side.length)}{m.fit_3d_measured()}{/if}
 				{#if data.ceiling}{m.fit_3d_ceiling()}{/if}
-				{windows?.length ? m.fit_3d_windows() : m.fit_3d_no_windows()}
-				{wayIn.doors.length > 0 ? m.fit_3d_doors() : m.fit_3d_no_doors()}
+				{windows?.length
+					? data.own.windows
+						? m.fit_3d_windows_yours()
+						: m.fit_3d_windows()
+					: m.fit_3d_no_windows()}
+				{wayIn.doors.length > 0
+					? data.own.doors
+						? m.fit_3d_doors_yours()
+						: m.fit_3d_doors()
+					: m.fit_3d_no_doors()}
 			</p>
 		{/if}
 	</div>
@@ -1749,14 +1906,18 @@
 		{measuring}
 		{settled}
 		drawingCm={measuring ? null : drawingCm}
-		pieces={measuring || draft ? [] : pieces}
+		pieces={measuring || draft || openings.open ? [] : pieces}
 		bind:selected={() => selected, pick}
 		bind:ratio
 		bind:failed={missing}
 		onmove={shift}
 		rooms={measuring ? [] : (draft ?? rooms)}
 		measured={draft ? [] : measured}
-		{showRooms}
+		showRooms={showRooms && !(openings.open && !data.mirrored)}
+		mirrored={data.mirrored}
+		things={openings.open ? openings.things : null}
+		bind:thing={openings.chosen}
+		onthing={(id: string, to: Point) => openings.move(id, to)}
 		cleared={hideDrawn && drawn.length > 0
 			? {
 					src: `${resolve('/(app)/listings/[id]/plan-picture', { id: data.listing.id })}?${new URLSearchParams({ plan })}`,

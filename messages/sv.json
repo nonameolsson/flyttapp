@@ -4993,6 +4993,68 @@
 	"fix_scale": "Skalan",
 	"fix_drawn": "Möbler som redan är ritade",
 	"fix_looks": "Golv, väggar och kök i 3D",
+	"fix_openings": "Fönster, dörrar och balkong",
+	"fix_openings_ai": "AI har läst av dem på ritningen. Saknas ett fönster, eller sitter balkongen på fel sida?",
+	"fix_openings_yours": "Ni har rättat dem.",
+	"fix_openings_none": "Inga är utsatta än.",
+	"fix_openings_correct": "Rätta fönster, dörrar och balkong",
+	"fix_mirror": "Spegelvänd ritning",
+	"fix_mirror_off": "Är ert hem tvärtom mot ritningen? Då vänds allt från vänster till höger: rummen, måtten och möblerna.",
+	"fix_mirror_on": "Ritningen visas spegelvänd.",
+	"fix_mirror_do": "Spegelvänd ritningen",
+	"fix_mirror_back": "Vänd tillbaka ritningen",
+	"fit_mirrored": "Ritningen är spegelvänd, så texten på den går baklänges. Rummens namn visas i stället för deras mått.",
+	"fit_room_is_balcony": "Det är en balkong",
+	"fit_room_balcony_name": "Balkong",
+	"fit_3d_windows_yours": "Fönstren är som ni har rättat dem.",
+	"fit_3d_doors_yours": "Dörrarna är som ni har rättat dem. De visas 80 cm breda tills ni har mätt dem.",
+	"opening_title": "Fönster, dörrar och balkong",
+	"opening_how": "Tryck på det som är fel och dra det till rätt vägg. Det fäster på närmaste vägg. En balkong tar med sig sin dörr och sina fönster.",
+	"opening_choose": "Tryck på ett fönster, en dörr eller balkongen på ritningen, eller lägg till det som saknas.",
+	"opening_window_on": "Fönster: {wall}",
+	"opening_window_left": "Fönster {n}, utan vägg",
+	"opening_door_left": "Dörr {n}, utan vägg",
+	"opening_no_wall": "Det sitter inte på någon vägg, så det syns inte i 3D.",
+	"opening_balcony_how": "Dörren och fönstren mot balkongen följer med. Möbler som står på den gör det inte.",
+	"opening_wall": "Vägg",
+	"opening_wall_choose": "Välj en vägg",
+	"opening_wall_left": "vänstra väggen",
+	"opening_wall_right": "högra väggen",
+	"opening_wall_top": "övre väggen",
+	"opening_wall_bottom": "nedre väggen",
+	"opening_width": "Bredd (cm)",
+	"opening_width_error": "Skriv bredden i centimeter, mellan 30 och 1000.",
+	"opening_window_add": "Lägg till ett fönster",
+	"opening_door_add": "Lägg till en dörr",
+	"opening_window_remove": "Ta bort fönstret",
+	"opening_door_remove": "Ta bort dörren",
+	"opening_missing_windows": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Ett fönster kunde inte placeras.",
+				"countPlural=other": "{count} fönster kunde inte placeras."
+			}
+		}
+	],
+	"opening_missing_doors": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "En dörr kunde inte placeras.",
+				"countPlural=other": "{count} dörrar kunde inte placeras."
+			}
+		}
+	],
+	"opening_missing_how": "De är streckade på ritningen. Ingen vägg är nära nog, så de syns inte i 3D.",
+	"opening_place": "Placera",
+	"opening_place_label": "Placera på närmaste vägg: {name}",
+	"opening_dismiss": "Ta bort",
+	"opening_dismiss_label": "Ta bort: {name}",
+	"opening_save": "Spara",
+	"opening_leave": "Fönster, dörrar och balkong är inte sparade. Vill du lämna sidan ändå?",
 	"fix_north": "Väderstreck",
 	"fix_north_none": "Appen vet inte var norr är. Det behövs för att visa solen.",
 	"sun_title": "Solen",

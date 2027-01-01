@@ -9,12 +9,15 @@
 	let {
 		src,
 		drawn,
-		rooms
+		rooms,
+		mirrored = false
 	}: {
 		/** The drawing from the app's own address: a page may not read another site's pictures. */
 		src: string;
 		drawn: Room[];
 		rooms: Room[];
+		/** The drawing is shown left to right, which `drawn` and `rooms` are already. */
+		mirrored?: boolean;
 	} = $props();
 
 	/** Finer than any screen shows it, and well within what an iPhone's canvas may hold. */
@@ -24,7 +27,7 @@
 	/** The colours could not be read, so the pieces are covered in white. */
 	let failed = $state(false);
 
-	async function read(address: string, signal: AbortSignal): Promise<Pixels> {
+	async function read(address: string, isTurned: boolean, signal: AbortSignal): Promise<Pixels> {
 		const response = await fetch(address, { signal });
 		if (!response.ok || response.redirected) throw new Error(`${response.status}`);
 		const picture = await createImageBitmap(await response.blob());
@@ -37,6 +40,7 @@
 		// A picture may be see-through, and is shown on white.
 		pen.fillStyle = '#fff';
 		pen.fillRect(0, 0, canvas.width, canvas.height);
+		if (isTurned) pen.setTransform(-1, 0, 0, 1, canvas.width, 0);
 		pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
 		picture.close();
 		return pen.getImageData(0, 0, canvas.width, canvas.height);
@@ -46,7 +50,7 @@
 		const stop = new AbortController();
 		pixels = null;
 		failed = false;
-		read(src, stop.signal).then(
+		read(src, mirrored, stop.signal).then(
 			(read) => {
 				if (!stop.signal.aborted) pixels = read;
 			},

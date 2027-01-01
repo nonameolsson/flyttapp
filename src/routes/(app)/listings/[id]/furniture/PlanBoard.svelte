@@ -21,6 +21,7 @@
 	import ClearedPlan from './ClearedPlan.svelte';
 	import { measuredText, sizeText, type CorrectedPlan } from '#lib/plan-measure.ts';
 	import { hasBack, shapeOf } from '#lib/plan-model.ts';
+	import type { Thing } from './openings.svelte.ts';
 	import type { WayOn } from './way-in.svelte.ts';
 
 	/**
@@ -46,6 +47,9 @@
 		failed = $bindable(false),
 		settled = false,
 		cleared = null,
+		mirrored = false,
+		things = null,
+		thing = $bindable(null),
 		model,
 		still = false,
 		slim = false,
@@ -59,7 +63,8 @@
 		turns,
 		tools,
 		onmove,
-		onroom
+		onroom,
+		onthing
 	}: {
 		src: string;
 		alt: string;
@@ -89,6 +94,15 @@
 		settled?: boolean;
 		/** Furniture that is drawn on it already and is hidden; `src` is the app's own address for the drawing. */
 		cleared?: { src: string; drawn: Room[] } | null;
+		/**
+		 * The drawing is shown left to right, which all that is put on it is already. Its text then
+		 * reads backwards, so the rooms' names are shown in place of their sizes.
+		 */
+		mirrored?: boolean;
+		/** Windows, doors and the balcony while they are corrected; the furniture is put aside. */
+		things?: Thing[] | null;
+		/** Which of them is chosen, by its id. */
+		thing?: string | null;
 		/** Shown in the drawing's place: the home in 3D. Things are moved on the drawing only. */
 		model?: Snippet;
 		/** Nothing in the drawing's place takes keys. */
@@ -117,6 +131,8 @@
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
 		tools: Snippet;
 		onroom?: (index: number, room: Room) => void;
+		/** Goes to the wall nearest `to`. */
+		onthing?: (id: string, to: Point) => void;
 	} = $props();
 
 	let board = $state<HTMLElement>();
@@ -140,6 +156,10 @@
 	);
 	/** A finger needs this much to hit a small piece. */
 	const TOUCH_PX = 44;
+	/** Windows and doors lie close to each other, so each reaches a little less far. */
+	const REACH_PX = 32;
+	/** How thick a window or a door is drawn. */
+	const THICK_PX = 8;
 
 	/** Reads the drawing's shape, also when it had loaded before the page woke up. */
 	function shape(photo: HTMLImageElement) {
@@ -389,7 +409,8 @@
 			: '';
 	const isMeasured = (i: number) => Boolean(measured[i] && measuredText(measured[i]));
 	/** A room's size as it stands on the drawing: a tick says that it is measured. */
-	const sizeLabel = (area: Room, i: number) => `${isMeasured(i) ? '✓ ' : ''}${sizeOf(area, i)}`;
+	const sizeLabel = (area: Room, i: number) =>
+		`${isMeasured(i) ? '✓ ' : ''}${mirrored ? area.name : sizeOf(area, i)}`;
 	const cornerOf = (of: Room, corner: 0 | 1): Point =>
 		corner === 0 ? { x: of.x1, y: of.y1 } : { x: of.x2, y: of.y2 };
 	const chosenRoom = $derived(correcting && room !== null ? (rooms[room] ?? null) : null);
@@ -505,6 +526,18 @@
 				now: () => `${m.fit_room_label({ name, size: sizeOf(area) })}. ${whereIs(at)}`
 			};
 		}
+		const opening = things?.find(({ id }) => id === thing);
+		if (opening) {
+			const { id, label, at } = opening;
+			return {
+				key: id,
+				caption: label,
+				name: label,
+				at,
+				put: (to) => onthing?.(id, to),
+				now: () => `${label}. ${whereIs(at)}`
+			};
+		}
 		if (!chosenPiece) return null;
 		const { piece, place } = chosenPiece;
 		return {
@@ -576,6 +609,7 @@
 	function release() {
 		selected = null;
 		if (correcting) pickRoom(null);
+		thing = null;
 	}
 	const releases = (node: HTMLElement) => {
 		const onclick = (event: MouseEvent) => {
@@ -721,8 +755,15 @@
 	/** What the next tap on the drawing moves; choosing something else ends it. */
 	let aim = $state<string | null>(null);
 	/** A piece is moved by a drag, and by the rest only when that is asked for. */
-	const moves = $derived(more || measuring || correcting);
+	const moves = $derived(more || measuring || correcting || things !== null);
 	const aiming = $derived(moves && held !== null && aim === held.key);
+	/** The next tap says where what is chosen goes; the keyboard's place goes to the arrows. */
+	export async function startAim() {
+		await tick();
+		aim = held?.key ?? null;
+		aimButton?.focus({ preventScroll: true });
+		if (view && view.getBoundingClientRect().top < 0) view.scrollIntoView({ block: 'start' });
+	}
 	let moveBox = $state<HTMLElement>();
 	let aimButton = $state<HTMLButtonElement>();
 	function putAt(event: MouseEvent) {
@@ -822,6 +863,7 @@
 						</p>{/if}
 					{#key attempt}
 						<img
+							class:mirrored
 							{src}
 							{alt}
 							draggable="false"
@@ -831,7 +873,7 @@
 						/>
 					{/key}
 					{#if ratio && cleared && !measuring && !correcting}
-						<ClearedPlan {...cleared} {rooms} />
+						<ClearedPlan {...cleared} {rooms} {mirrored} />
 					{/if}
 					{#if ratio && measuring}
 						<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1044,6 +1086,46 @@
 							{/if}
 						{/each}
 					{/if}
+					{#if ratio && drawingCm && things}
+						{#each things as one (one.id)}
+							{@const { id, kind, label, at, box, left } = one}
+							{@const wide = Math.abs(box.x2 - box.x1) * boardPx}
+							{@const high = (Math.abs(box.y2 - box.y1) * boardPx) / ratio}
+							<button
+								type="button"
+								class="thing {kind}"
+								class:selected={thing === id}
+								class:left
+								data-thing={id}
+								style:left="{((box.x1 + box.x2) / 2) * 100}%"
+								style:top="{((box.y1 + box.y2) / 2) * 100}%"
+								style:width="{kind === 'balcony' ? wide : Math.max(THICK_PX, wide)}px"
+								style:height="{kind === 'balcony' ? high : Math.max(THICK_PX, high)}px"
+								style:--reach-x="{Math.min(0, (Math.max(THICK_PX, wide) - REACH_PX) / 2)}px"
+								style:--reach-y="{Math.min(0, (Math.max(THICK_PX, high) - REACH_PX) / 2)}px"
+								aria-label={label}
+								aria-pressed={thing === id}
+								aria-describedby="fit-keys"
+								onclick={() => (thing = id)}
+								onpointerdown={(event) => {
+									// A finger scrolls over them until it has chosen one.
+									if (event.pointerType !== 'mouse' && thing !== id) return;
+									thing = id;
+									drag(
+										() => at,
+										(to) => onthing?.(id, to)
+									)(event);
+								}}
+								onkeydown={(event) => {
+									const to = step(event, at, 5 / drawingCm);
+									if (!to) return;
+									thing = id;
+									onthing?.(id, to);
+									tell();
+								}}
+							></button>
+						{/each}
+					{/if}
 					{#if ratio && way && !measuring && !correcting}
 						<!-- The page says the same in words. -->
 						<svg class="way" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1110,11 +1192,15 @@
 		{@render answer?.()}
 		<!-- A piece's arrows are in its own card. -->
 		{@render turns?.(ratio && !settled && !way ? gapText : '', mover)}
-		{#if measuring || correcting}{@render mover()}{/if}
-		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
+		{#if measuring || correcting || things}{@render mover()}{/if}
+		{#if ratio && !settled && !(model && still) && (measuring || correcting || things || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" class:visually-hidden={way !== null} id="fit-keys">
-				{measuring || correcting ? m.fit_line_keys() : model ? m.fit_3d_keys() : m.fit_piece_keys()}
+				{measuring || correcting || things
+					? m.fit_line_keys()
+					: model
+						? m.fit_3d_keys()
+						: m.fit_piece_keys()}
 			</p>
 		{/if}
 		{@render tools()}
@@ -1397,6 +1483,10 @@
 		-webkit-touch-callout: none;
 	}
 
+	img.mirrored {
+		transform: scaleX(-1);
+	}
+
 	/* Its shape is not known yet, so it would show squeezed. */
 	.loading:not(.over) ~ img {
 		visibility: hidden;
@@ -1427,6 +1517,7 @@
 	}
 
 	.end,
+	.thing,
 	.piece {
 		position: absolute;
 		min-height: 0;
@@ -1436,11 +1527,13 @@
 
 	/* Until a piece is chosen, a finger on it scrolls the page. */
 	.end,
+	.thing.selected,
 	.piece.selected {
 		touch-action: none;
 	}
 
 	.end:active,
+	.thing:active,
 	.piece:active {
 		cursor: grabbing;
 	}
@@ -1502,6 +1595,49 @@
 	.room .name {
 		place-self: start;
 		text-align: left;
+	}
+
+	/* As on a drawing: a window is a filled bar in the wall, and a door an opening in it. */
+	.thing {
+		z-index: 2;
+		border: 2px solid var(--color-drawing-room);
+		border-radius: 0;
+		background: var(--color-drawing);
+		transform: translate(-50%, -50%);
+	}
+
+	.thing.window {
+		background: var(--color-drawing-room);
+	}
+
+	.thing.balcony {
+		z-index: 1;
+		border-style: dashed;
+		background: color-mix(in srgb, var(--color-drawing-room) 12%, transparent);
+	}
+
+	/* On no wall: drawn where it was read, as what is missing. */
+	.thing.left {
+		border-color: var(--color-drawing-line);
+		border-style: dashed;
+		background: color-mix(in srgb, var(--color-drawing-line) 25%, var(--color-drawing));
+	}
+
+	.thing::before {
+		content: '';
+		position: absolute;
+		inset: var(--reach-y) var(--reach-x);
+	}
+
+	.thing.selected {
+		z-index: 3;
+		outline: 3px solid var(--color-light);
+		box-shadow: 0 0 0 5px var(--color-shell);
+	}
+
+	.thing.balcony.selected {
+		z-index: 1;
+		background: color-mix(in srgb, var(--color-light) 45%, transparent);
 	}
 
 	.size {
@@ -1632,6 +1768,7 @@
 	}
 
 	.piece:focus-visible,
+	.thing:focus-visible,
 	.room:focus-visible,
 	.corner:focus-visible,
 	.end:focus-visible {
@@ -1762,7 +1899,7 @@
 	/* Over everything on the drawing while the next tap says where. */
 	.target {
 		position: absolute;
-		z-index: 3;
+		z-index: 4;
 		inset: 0;
 		width: 100%;
 		min-height: 0;

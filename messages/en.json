@@ -4993,6 +4993,68 @@
 	"fix_scale": "The scale",
 	"fix_drawn": "Furniture that is already drawn",
 	"fix_looks": "Floors, walls and kitchen in 3D",
+	"fix_openings": "Windows, doors and balcony",
+	"fix_openings_ai": "AI read them off the drawing. Is a window missing, or the balcony on the wrong side?",
+	"fix_openings_yours": "You have corrected them.",
+	"fix_openings_none": "None are marked yet.",
+	"fix_openings_correct": "Correct windows, doors and balcony",
+	"fix_mirror": "Mirrored drawing",
+	"fix_mirror_off": "Is your home the other way round from the drawing? Then all of it is turned left to right: the rooms, the sizes and the furniture.",
+	"fix_mirror_on": "The drawing is shown mirrored.",
+	"fix_mirror_do": "Mirror the drawing",
+	"fix_mirror_back": "Turn the drawing back",
+	"fit_mirrored": "The drawing is mirrored, so the text on it reads backwards. The rooms' names are shown in place of their sizes.",
+	"fit_room_is_balcony": "It is a balcony",
+	"fit_room_balcony_name": "Balcony",
+	"fit_3d_windows_yours": "The windows are as you have corrected them.",
+	"fit_3d_doors_yours": "The doors are as you have corrected them. They are shown 80 cm wide until you have measured them.",
+	"opening_title": "Windows, doors and balcony",
+	"opening_how": "Tap what is wrong and drag it to the right wall. It sticks to the nearest wall. A balcony brings its door and its windows.",
+	"opening_choose": "Tap a window, a door or the balcony on the drawing, or add what is missing.",
+	"opening_window_on": "Window: {wall}",
+	"opening_window_left": "Window {n}, on no wall",
+	"opening_door_left": "Door {n}, on no wall",
+	"opening_no_wall": "It is on no wall, so it does not show in 3D.",
+	"opening_balcony_how": "The door and the windows towards the balcony come along. Furniture that stands on it does not.",
+	"opening_wall": "Wall",
+	"opening_wall_choose": "Choose a wall",
+	"opening_wall_left": "left wall",
+	"opening_wall_right": "right wall",
+	"opening_wall_top": "top wall",
+	"opening_wall_bottom": "bottom wall",
+	"opening_width": "Width (cm)",
+	"opening_width_error": "Write the width in centimetres, between 30 and 1000.",
+	"opening_window_add": "Add a window",
+	"opening_door_add": "Add a door",
+	"opening_window_remove": "Remove the window",
+	"opening_door_remove": "Remove the door",
+	"opening_missing_windows": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "One window could not be placed.",
+				"countPlural=other": "{count} windows could not be placed."
+			}
+		}
+	],
+	"opening_missing_doors": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "One door could not be placed.",
+				"countPlural=other": "{count} doors could not be placed."
+			}
+		}
+	],
+	"opening_missing_how": "They are dashed on the drawing. No wall is near enough, so they do not show in 3D.",
+	"opening_place": "Place",
+	"opening_place_label": "Place on the nearest wall: {name}",
+	"opening_dismiss": "Remove",
+	"opening_dismiss_label": "Remove: {name}",
+	"opening_save": "Save",
+	"opening_leave": "Windows, doors and the balcony are not saved. Leave the page anyway?",
 	"fix_north": "North",
 	"fix_north_none": "The app does not know where north is. It is needed to show the sun.",
 	"sun_title": "The sun",

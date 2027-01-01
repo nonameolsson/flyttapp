@@ -35,6 +35,8 @@ export type PlanToCompare = {
 	tilted: boolean;
 	/** The drawing's width over its height; null until a browser has seen it. */
 	ratio: number | null;
+	/** All but the picture itself is turned left to right, as the app shows it. */
+	mirrored: boolean;
 	/** The furniture that is drawn on it from the start, which is hidden. */
 	drawn: Room[];
 	/** Where the household's own stand, by the piece's id. */

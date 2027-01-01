@@ -73,6 +73,16 @@ export const ownOpenings = (
 	doors: parseDoors(row?.doors)
 });
 
+/** AI's reading with the household's own windows and doors in place of its own. */
+export const withOwn = <T extends { windows: Line[] | null; doors: Point[] }>(
+	reading: T,
+	own: OwnOpenings
+): T => ({
+	...reading,
+	windows: own.windows ?? reading.windows,
+	doors: own.doors ?? reading.doors
+});
+
 // ---- Walls ----
 
 type Side = 'x1' | 'x2' | 'z1' | 'z2';
@@ -82,8 +92,8 @@ export type Wall = { room: number; side: Side; at: number; from: number; to: num
 type Spot = { x: number; z: number };
 export type Drawing = { drawingCm: number; ratio: number };
 
-const acrossOf = (side: Side) => side[0] as 'x' | 'z';
-const alongOf = (side: Side) => (side[0] === 'x' ? 'z' : 'x');
+const acrossOf = (side: Side): 'x' | 'z' => (side[0] === 'x' ? 'x' : 'z');
+const alongOf = (side: Side): 'x' | 'z' => (side[0] === 'x' ? 'z' : 'x');
 const outOf = (side: Side) => (side[1] === '1' ? -1 : 1);
 
 /** How thick the wall between a room and a moved balcony may be. */
