@@ -80,9 +80,12 @@
 
 	let {
 		data,
+		inTab = false,
 		keptAt = null
 	}: {
 		data: BoxesCopy;
+		/** The moving plan stands on Flytten. */
+		inTab?: boolean;
 		/**
 		 * When the data was kept on this phone: the page then stands in for one that did
 		 * not come. Its address is then loaded anew instead of navigated to, as the app
@@ -101,7 +104,9 @@
 
 	const listingId = untrack(() => data.listing.id);
 	const here = resolve('/(app)/listings/[id]/move/boxes', { id: listingId });
-	const planUrl = resolve('/(app)/listings/[id]/move', { id: listingId });
+	const planUrl = $derived(
+		inTab ? resolve('/(app)/move') : resolve('/(app)/listings/[id]/move', { id: listingId })
+	);
 	const labelsUrl = resolve('/(app)/listings/[id]/move/boxes/labels.pdf', { id: listingId });
 	const signsUrl = resolve('/(app)/listings/[id]/move/boxes/signs.pdf', { id: listingId });
 	const helpersUrl = resolve('/(app)/listings/[id]/move/helpers', { id: listingId });
@@ -1364,7 +1369,9 @@
 >
 	<header class:inside={asked || day || unpacking}>
 		{#if !offline}
-			<p class="back"><a class="tap" href={planUrl}>← {m.move_title()}</a></p>
+			<p class="back">
+				<a class="tap" href={planUrl}>← {inTab ? m.nav_move() : m.move_title()}</a>
+			</p>
 		{/if}
 		<h1 tabindex="-1" bind:this={titleOfList}>{m.boxes_title()}</h1>
 		<p class="home">{listingName(data.listing)}</p>

@@ -597,7 +597,9 @@ export type Database = {
 					instant_alerts_from: string | null;
 					/** The member said the search is over (spec 7.19): no alerts or digests until turned on again. */
 					alerts_paused: boolean;
-					/** The latest moving plan after which the member was asked about it. */
+					/** The signed home for which the member was asked about it. */
+					search_asked_listing_id: string | null;
+					/** No longer used; dropped in a later release. */
 					search_asked_plan_id: string | null;
 					/** Told when the other member changes a listing's status or books a viewing (spec 7.4). */
 					notify_status_changes: StatusChangesMode;
