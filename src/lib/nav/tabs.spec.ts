@@ -1,6 +1,6 @@
 import { globSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { homeTabFor, menuOf, tabOf } from './tabs.ts';
+import { homeTabFor, menuOf, tabOf, tabsShown } from './tabs.ts';
 
 const routes = globSync('src/routes/(app)/**/+page.svelte')
 	.map((file) => file.replaceAll('\\', '/').slice('src/routes'.length, -'/+page.svelte'.length))
@@ -36,6 +36,22 @@ describe('tabOf', () => {
 		expect(tabOf('/(app)', { view: 'saved' })).toBe('ongoing');
 		expect(tabOf('/(app)', { view: 'not-interested' })).toBe('find');
 		expect(tabOf('/(app)')).toBe('find');
+	});
+});
+
+describe('Flytten', () => {
+	it('stands first, and only while there is a move', () => {
+		expect(tabsShown(true)).toEqual(['move', 'find', 'ongoing', 'us']);
+		expect(tabsShown(false)).toEqual(['find', 'ongoing', 'us']);
+	});
+
+	it('has the moving pages of its own home, wherever they were opened from', () => {
+		for (const page of ['move', 'move/boxes', 'move/inspection'])
+			expect(tabOf(`/(app)/listings/[id]/${page}`, { homeTab: 'ongoing', moving: true })).toBe(
+				'move'
+			);
+		expect(tabOf('/(app)/listings/[id]', { homeTab: 'ongoing', moving: true })).toBe('ongoing');
+		expect(tabOf('/(app)/listings/[id]/furniture', { homeTab: 'move', moving: true })).toBe('move');
 	});
 });
 

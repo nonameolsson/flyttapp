@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { afterNavigate, goto, pushState, replaceState } from '$app/navigation';
+	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { reloadPage } from '#lib/instant/instant.ts';
@@ -34,14 +35,17 @@
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
 	import { seenHomes, sortOngoing, type OngoingHome, type Step } from '#lib/listings/ongoing.ts';
 	import QueueAskSlip from '#lib/listings/QueueAskSlip.svelte';
-	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { isViewingTime } from '#lib/viewing.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	/** The home that Flytten is about. */
+	const move = $derived(browser ? unread.move : data.move);
 
 	let now = $state.raw(new Date());
 	// The app stays open for days on a phone, and what is due depends on the day:
@@ -139,9 +143,17 @@
 
 	// The app opened here by itself: said once, and not again on the way back.
 	let openedHere = $state(false);
+	/** Flytten was tapped, or an old link to it, and there is no move any more. */
+	let moveGone = $state(false);
 	afterNavigate(({ to }) => {
-		if (!to?.url.searchParams.has('opened')) return;
-		openedHere = true;
+		const params = to?.url.searchParams;
+		if (!params?.has('opened') && !params?.has('move-gone')) return;
+		if (params.has('opened')) openedHere = true;
+		else {
+			moveGone = true;
+			// The tab goes at once.
+			void unread.refresh();
+		}
 		void replaceState(resolve('/(app)/ongoing'), page.state);
 	});
 
@@ -339,6 +351,11 @@
 						</span>
 					{/if}
 				</a>
+				{#if home.status === 'signed' && home.id === move?.id}
+					<p class="to-move">
+						<a class="link" href={resolve('/(app)/move')}>{m.move_tab_see()}</a>
+					</p>
+				{/if}
 				{#if home.status === 'saved'}
 					<form method="POST" action="?/status" use:enhance={applied(home)}>
 						<input type="hidden" name="id" value={home.id} />
@@ -425,13 +442,15 @@
 		</div>
 	{/if}
 {:else}
+	{#if moveGone}
+		<p class="warning" role="status">{m.move_tab_gone()}</p>
+	{/if}
 	{#if openedHere && ongoing.todo.some(({ today }) => today)}
 		<p class="muted small opened-here">{m.ongoing_opened_today()}</p>
 	{/if}
 	<div class="slips">
 		<ViewingSlip viewings={data.viewings} userId={data.userId} {timeZone} />
 		<QueueAskSlip listings={toRegister} userId={data.userId} />
-		{#if data.moving}<MoveSlip slip={data.moving} brief />{/if}
 	</div>
 
 	{#if all.length === 0}
@@ -713,6 +732,17 @@
 		grid-template-columns: 48px minmax(0, 1fr) auto;
 	}
 
+	.to-move {
+		margin: 0;
+		padding-left: calc(48px + 0.75rem);
+	}
+
+	.to-move a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+	}
+
 	.saved form {
 		margin: 0;
 		/* Under the words: past the photo and its gap. */
@@ -723,7 +753,8 @@
 		min-height: 2.75rem;
 	}
 
-	.saved .row {
+	.saved .row,
+	li:has(.to-move) .row {
 		padding-bottom: 0;
 	}
 

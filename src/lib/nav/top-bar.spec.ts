@@ -44,8 +44,15 @@ describe('topBar', () => {
 		);
 	});
 
+	it('leads the moving plan and the home back to Flytten when they belong there', () => {
+		for (const page of ['', '/move'])
+			expect(topBar(`/(app)/listings/[id]${page}`, { listing, tab: 'move' })?.back?.href).toBe(
+				'/move'
+			);
+	});
+
 	it('has no way back on a tab, and leads every page under one back to it', () => {
-		for (const tab of ['/(app)', '/(app)/ongoing', '/(app)/us'])
+		for (const tab of ['/(app)', '/(app)/move', '/(app)/ongoing', '/(app)/us'])
 			expect(topBar(tab, {})?.back, tab).toBeUndefined();
 		expect(topBar('/(app)/search/areas', {})?.back?.href).toBe('/');
 		expect(topBar('/(app)/search/places', {})?.back?.href).toBe('/us');

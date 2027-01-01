@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { homeTab } from '#lib/nav/home-tab.svelte.ts';
 	import { homeTabFor } from '#lib/nav/tabs.ts';
 	import { toHomes } from '#lib/nav/top-bar.ts';
@@ -161,7 +162,7 @@
 	import { atRest } from '#lib/motion/at-rest.ts';
 	import { PLAN_LETTERS } from '#lib/listings/floor-plans.ts';
 	import { thumbnail } from '#lib/listings/images.ts';
-	import { dev } from '$app/env';
+	import { browser, dev } from '$app/env';
 	import { onMount, tick, untrack } from 'svelte';
 
 	let { data, form }: PageProps = $props();
@@ -3970,7 +3971,7 @@
 				{/if}
 				{#if data.movePlan || status === 'signed'}
 					<MoveSlip
-						here
+						inTab={(browser ? unread.move : data.move)?.id === listing.id}
 						quiet={openChecks !== ''}
 						slip={data.movePlan ?? {
 							kind: 'offer',
