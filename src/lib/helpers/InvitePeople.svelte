@@ -197,11 +197,21 @@
 								{m.invite_part_change()}
 							</button>
 						</div>
-						<p>
-							<strong>
-								{is === 'waiting' && person.answered_at ? m.invite_person_left() : label[is]()}
-							</strong>{#if is === 'coming'}: {named(person.parts, person.stays)}{/if}
-						</p>
+						{#if is !== 'waiting' || person.parts.length === 0}
+							<p>
+								<strong>
+									{is === 'waiting' && person.answered_at ? m.invite_person_left() : label[is]()}
+								</strong>{#if is === 'coming'}: {named(
+										person.parts.filter((id) => !person.unconfirmed.includes(id)),
+										person.stays
+									)}{/if}
+							</p>
+						{/if}
+						{#if person.unconfirmed.length > 0}
+							<p>
+								{m.invite_person_unconfirmed({ parts: named(person.unconfirmed) })}
+							</p>
+						{/if}
 						{#if person.moved.length > 0}
 							<p>{m.invite_person_moved({ parts: named(person.moved) })}</p>
 						{/if}

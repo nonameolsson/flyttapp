@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Färdiga meddelanden till vännerna som hjälper till
+
+Under Medhjälpare finns meddelanden till vännerna som ni kan ändra och skicka i er gruppchatt.
+
+Det finns en inbjudan, en text när något har ändrats eller ställts in, en när adresserna visas och en påminnelse. Gatuadresserna är med bara om ni kryssar för det, och kvällen innan får ni en notis om att påminnelsen är klar att skicka. Flyttar ni något till en annan dag frågar sidan vännerna om den nya dagen passar, och de räknas inte förrän de har svarat. Vännerna kan också lägga in det de kommer till i sin egen kalender. Knapparna för att kopiera bara länken finns nu under Hantera länkar.
+
+Spec: 7.4, 7.19, 8.
+
 ## 2027-01-01 — Added — Lägg till och lämna över uppgifter snabbare
 
 Skriv en uppgift överst i flyttplanen på Flytten och tryck på Enter, så är den tillagd.

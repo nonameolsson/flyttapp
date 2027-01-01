@@ -42,7 +42,7 @@ export async function loadDay(
 			.order('id'),
 		supabase
 			.from('move_helper')
-			.select('name, move_helper_part (part_id, stays_from, stays_until)')
+			.select('name, move_helper_part (part_id, day, stays_from, stays_until)')
 			.eq('plan_id', id)
 			.eq('declined', false)
 			.order('created_at'),
@@ -78,7 +78,8 @@ export async function loadDay(
 			...part,
 			coming: people.data.flatMap(({ name, move_helper_part }) =>
 				move_helper_part
-					.filter(({ part_id }) => part_id === part.id)
+					// A yes to another day is no yes to this one.
+					.filter(({ part_id, day }) => part_id === part.id && day === part.day)
 					.map((said) => ({ name, stay: { from: said.stays_from, until: said.stays_until } }))
 					// They can come only when it is not on, since it was moved.
 					.filter(({ stay }) => !notThen(part, stay))

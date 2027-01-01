@@ -34,6 +34,7 @@ import {
 	partWhen,
 	partWhere,
 	samePeople,
+	sinceYes,
 	standing,
 	type InvitePerson,
 	whoComes,
@@ -61,6 +62,7 @@ function person(values: Partial<InvitePerson> & { id: string }): InvitePerson {
 		parts: [],
 		stays: {},
 		moved: [],
+		unconfirmed: [],
 		...values
 	};
 }
@@ -241,9 +243,23 @@ describe('what the page leads with', () => {
 
 describe('the people', () => {
 	it('come, cannot or have not answered', () => {
-		expect(standing({ declined: false, parts: ['a'] })).toBe('coming');
-		expect(standing({ declined: true, parts: [] })).toBe('declined');
-		expect(standing({ declined: false, parts: [] })).toBe('waiting');
+		expect(standing({ declined: false, parts: ['a'], unconfirmed: [] })).toBe('coming');
+		expect(standing({ declined: true, parts: [], unconfirmed: [] })).toBe('declined');
+		expect(standing({ declined: false, parts: [], unconfirmed: [] })).toBe('waiting');
+		// A yes was for the day it was given for.
+		expect(standing({ declined: false, parts: ['a'], unconfirmed: ['a'] })).toBe('waiting');
+		expect(standing({ declined: false, parts: ['a', 'b'], unconfirmed: ['a'] })).toBe('coming');
+		const said = { part_id: 'a', day: '2031-05-10', starts_at: '09:00:00', time_known: true };
+		const now = { id: 'a', day: '2031-05-10', starts_at: '09:00:00' };
+		expect(sinceYes([said], [now])).toEqual({ moved: [], unconfirmed: [] });
+		expect(sinceYes([said], [{ ...now, starts_at: '10:00:00' }])).toEqual({
+			moved: ['a'],
+			unconfirmed: []
+		});
+		expect(sinceYes([said], [{ ...now, day: '2031-05-17' }])).toEqual({
+			moved: [],
+			unconfirmed: ['a']
+		});
 	});
 
 	it('may be the same as someone who was added', () => {

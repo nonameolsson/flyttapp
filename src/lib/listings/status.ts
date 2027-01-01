@@ -1,3 +1,4 @@
+import { calendarFile } from '#lib/ics.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 import { formText } from '#lib/form.ts';
 
@@ -202,41 +203,6 @@ export function parseNoteForm(form: FormData): string | null {
 	return body.length >= 1 && body.length <= 5000 ? body : null;
 }
 
-function icsDate(date: Date): string {
-	return date
-		.toISOString()
-		.replace(/[-:]/g, '')
-		.replace(/\.\d{3}/, '');
-}
-
-function icsText(value: string): string {
-	return value
-		.replace(/\\/g, '\\\\')
-		.replace(/\n/g, '\\n')
-		.replace(/([,;])/g, '\\$1');
-}
-
-/** Folds a content line at 75 octets, as RFC 5545 requires. */
-function icsFold(line: string): string {
-	const bytes = new TextEncoder().encode(line);
-	if (bytes.length <= 75) return line;
-	const parts: string[] = [];
-	let current = '';
-	let size = 0;
-	for (const char of line) {
-		const charSize = new TextEncoder().encode(char).length;
-		if (size + charSize > (parts.length === 0 ? 75 : 74)) {
-			parts.push(current);
-			current = '';
-			size = 0;
-		}
-		current += char;
-		size += charSize;
-	}
-	parts.push(current);
-	return parts.join('\r\n ');
-}
-
 /** A calendar file (.ics) with one event for a viewing, one hour long. */
 export function viewingIcs(viewing: {
 	uid: string;
@@ -247,24 +213,18 @@ export function viewingIcs(viewing: {
 	now?: Date;
 }): string {
 	const start = new Date(viewing.start);
-	const end = new Date(start.getTime() + 60 * 60000);
-	const lines = [
-		'BEGIN:VCALENDAR',
-		'VERSION:2.0',
-		'PRODID:-//Flyttapp//Viewing//EN',
-		'CALSCALE:GREGORIAN',
-		'METHOD:PUBLISH',
-		'BEGIN:VEVENT',
-		`UID:${viewing.uid}`,
-		`DTSTAMP:${icsDate(viewing.now ?? new Date())}`,
-		`DTSTART:${icsDate(start)}`,
-		`DTEND:${icsDate(end)}`,
-		`SUMMARY:${icsText(viewing.summary)}`,
-		...(viewing.location ? [`LOCATION:${icsText(viewing.location)}`] : []),
-		`URL:${viewing.url}`,
-		`DESCRIPTION:${icsText(viewing.url)}`,
-		'END:VEVENT',
-		'END:VCALENDAR'
-	];
-	return lines.map(icsFold).join('\r\n') + '\r\n';
+	return calendarFile(
+		[
+			{
+				uid: viewing.uid,
+				when: { start, end: new Date(start.getTime() + 60 * 60000) },
+				summary: viewing.summary,
+				location: viewing.location,
+				description: viewing.url,
+				url: viewing.url
+			}
+		],
+		'Viewing',
+		viewing.now ?? new Date()
+	);
 }

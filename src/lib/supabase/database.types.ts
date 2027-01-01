@@ -444,6 +444,15 @@ export type PendingAddressNotice = Omit<
 	to: InviteSettings['addresses_to'];
 };
 
+/** One entry of public.pending_move_eves(): friends help tomorrow, and how many they are. */
+export type PendingMoveEve = Omit<PendingHelperAnswers, 'told_until' | 'until' | 'answers'> & {
+	told: string | null;
+	day: string;
+	coming: number;
+	/** Who said yes to another day, and has not said whether this one suits. */
+	unsaid: number;
+};
+
 /** One account without a household (public.admin_accounts()). */
 export type AdminAccount = {
 	id: string;
@@ -1998,6 +2007,12 @@ export type Database = {
 				Update: { shown_on: string };
 				Relationships: [];
 			};
+			move_eve_notice: {
+				Row: { plan_id: string; user_id: string; day: string };
+				Insert: { plan_id: string; user_id: string; day: string };
+				Update: { day: string };
+				Relationships: [];
+			};
 			/** Opened, closed and set by functions. */
 			move_invite: {
 				Row: InviteSettings & {
@@ -3068,6 +3083,8 @@ export type Database = {
 			/** Server only (secret key). */
 			pending_helper_answers: { Args: Record<never, never>; Returns: PendingHelperAnswers[] };
 			/** Server only (secret key). */
+			/** Server only: who to tell, the evening before, to remind the friends. */
+			pending_move_eves: { Args: { p_now?: string }; Returns: PendingMoveEve[] };
 			pending_address_notices: { Args: Record<never, never>; Returns: PendingAddressNotice[] };
 			/** Server only (secret key): how many people were deleted. */
 			prune_move_helpers: { Args: Record<never, never>; Returns: number };

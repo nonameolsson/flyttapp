@@ -18,6 +18,7 @@
 	import { dropKeptBoxes } from '#lib/moving-boxes.ts';
 	import { dropAddressMessages } from '#lib/address-message.ts';
 	import { dropKeptDays } from '#lib/day-screen.ts';
+	import { dropInviteMessages } from '#lib/invite-messages.ts';
 	import { dropKeptLists } from '#lib/move-lists.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { todayIn } from '#lib/queues.ts';
@@ -77,6 +78,7 @@
 			dropKeptDays(localStorage, left ? 'all' : 'signin', todayIn('Europe/Stockholm'));
 			dropKeptLists(localStorage, left ? 'all' : 'old');
 			dropAddressMessages(localStorage, left ? 'all' : 'old');
+			dropInviteMessages(localStorage, left ? 'all' : 'old');
 			void dropKeptPhotos(left ? 'all' : 'old').catch(() => {});
 		} catch {
 			// Storage off: nothing was kept.
