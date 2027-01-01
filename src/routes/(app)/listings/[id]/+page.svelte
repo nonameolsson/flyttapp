@@ -167,7 +167,7 @@
 	import { OPEN_FORMS } from '#lib/autofill/form.ts';
 	import LandlordAsks from './LandlordAsks.svelte';
 	import RentRules from './RentRules.svelte';
-	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
+	import { agreement, anythingSaid, haveISaid, ratingOffer, ratingValues } from '#lib/ratings.ts';
 	import { markNotificationsOpened } from '#lib/notifications/read.ts';
 	import { afterNavigate } from '$app/navigation';
 	import { atRest } from '#lib/motion/at-rest.ts';
@@ -1783,9 +1783,7 @@
 	// The rating after a viewing (spec 7.15): on the page from a booked
 	// viewing on, behind "We've seen it" before that, and at the top of the
 	// page once the viewing time has passed.
-	let ratingPlace = $derived(
-		ratingOffer(current.status?.status ?? null, Boolean(ratings.mine || ratings.other))
-	);
+	let ratingPlace = $derived(ratingOffer(current.status?.status ?? null, anythingSaid(ratings)));
 	let viewingPhotos = $derived(
 		data.viewingPhotos.map(({ id, item, uploaded_by, created_at }) => {
 			const src = resolve('/(app)/listings/[id]/photos/[photo]', {
@@ -1811,7 +1809,8 @@
 	/** "Tell us how it was" in the rating card: the other way in, folded under the scale. */
 	let telling = $state(false);
 	let ratingAnswer = $derived.by(() => {
-		const { mine, other } = ratings;
+		const { mine, other, iWasAway, otherWasAway } = ratings;
+		const name = otherMember ?? m.member_unknown();
 		if (mine && other?.revealed) {
 			const { overallMean } = agreement(ratingValues(mine), ratingValues(other));
 			if (overallMean !== null) return m.rating_mean_both({ mean: formatNumber(overallMean) });
@@ -1820,9 +1819,11 @@
 			return mine.overall === null
 				? m.rating_mine_no_overall()
 				: m.rating_mine({ overall: mine.overall });
-		return other
-			? m.rating_other_rated({ name: otherMember ?? m.member_unknown() })
-			: m.rating_answer_before();
+		if (iWasAway && other?.revealed && other.overall !== null)
+			return m.rating_theirs({ name, overall: other.overall });
+		if (iWasAway && !other) return otherWasAway ? m.rating_answer_nobody() : m.rating_you_away();
+		if (otherWasAway) return m.rating_other_away({ name });
+		return other ? m.rating_other_rated({ name }) : m.rating_answer_before();
 	});
 	/** From the notes to the field in the rating card, which may be further up. */
 	async function tellHow() {
@@ -1914,7 +1915,7 @@
 	);
 	/** Booked and not been to yet: the scale waits. */
 	let tooEarly = $derived(
-		status === 'viewing_booked' && !data.viewingPassed && !seenIt && !ratings.mine && !ratings.other
+		status === 'viewing_booked' && !data.viewingPassed && !seenIt && !anythingSaid(ratings)
 	);
 	/** The viewing's row: from a booked viewing on, or once there is something from one. */
 	let visitShown = $derived(
@@ -1929,7 +1930,7 @@
 					: m.row_visit_no_time()),
 			findingsText(data.viewingFindings, viewingPhotos.length) ||
 				(status === 'viewing_booked' && !data.viewingPassed && m.row_visit_nothing()),
-			!ratingNow && (ratings.mine || ratings.other) && ratingAnswer
+			!ratingNow && anythingSaid(ratings) && ratingAnswer
 		]
 			.filter(Boolean)
 			.join(' · ') || ratingAnswer
@@ -3687,12 +3688,12 @@
 						userId={data.userId}
 						aiAvailable={data.replyAvailable}
 						bind:telling
-						prompt={!ratings.mine}
+						prompt={!haveISaid(ratings)}
 						quiet={decideFirst}
 						headingLevel={2}
 					/>
 				{/key}
-				{#if ratings.mine && !decideFirst}{@render goingOn()}{/if}
+				{#if haveISaid(ratings) && !decideFirst}{@render goingOn()}{/if}
 				{@render viewingDay()}
 				{#if data.viewingNow}
 					<p class="status-link">

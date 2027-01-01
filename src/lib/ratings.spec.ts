@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { ListingRatingView } from '#lib/supabase/database.types.ts';
 import {
 	agreement,
+	anythingSaid,
+	haveISaid,
+	NO_RATINGS,
+	onlyRating,
 	parseRatingForm,
 	ratingMarks,
 	ratingOffer,
@@ -34,6 +38,7 @@ const row = (over: Partial<ListingRatingView>): ListingRatingView => ({
 	user_id: 'u1',
 	own: true,
 	revealed: true,
+	not_there: false,
 	updated_at: '2026-12-20T10:00:00Z',
 	comment: null,
 	...empty,
@@ -118,8 +123,44 @@ describe('splitRatings', () => {
 	it('finds the own and the other rating', () => {
 		const mine = row({ overall: 4 });
 		const other = row({ user_id: 'u2', own: false, revealed: false });
-		expect(splitRatings([other, mine])).toEqual({ mine, other });
-		expect(splitRatings([])).toEqual({ mine: null, other: null });
+		expect(splitRatings([other, mine])).toEqual({ ...NO_RATINGS, mine, other });
+		expect(splitRatings([])).toEqual(NO_RATINGS);
+	});
+
+	it('keeps who was not there apart from the ratings', () => {
+		const other = row({ user_id: 'u2', own: false, overall: 4 });
+		expect(splitRatings([row({ not_there: true }), other])).toEqual({
+			...NO_RATINGS,
+			other,
+			iWasAway: true
+		});
+	});
+});
+
+describe('a viewing only one of them went to', () => {
+	const away = row({ not_there: true });
+	const theyWereAway = row({ user_id: 'u2', own: false, not_there: true });
+	const theirs = row({ user_id: 'u2', own: false, overall: 4 });
+
+	it('has the rating of the one who was there, as theirs', () => {
+		expect(onlyRating(splitRatings([away, theirs]))).toBe(theirs);
+		const mine = row({ overall: 3 });
+		expect(onlyRating(splitRatings([mine, theyWereAway]))).toBe(mine);
+	});
+
+	it('has none while it is to come or hidden, when both rated or neither was there', () => {
+		expect(onlyRating(splitRatings([away]))).toBeNull();
+		expect(onlyRating(splitRatings([away, { ...theirs, revealed: false }]))).toBeNull();
+		expect(onlyRating(splitRatings([theirs]))).toBeNull();
+		expect(onlyRating(splitRatings([row({ overall: 3 }), theirs]))).toBeNull();
+		expect(onlyRating(splitRatings([away, theyWereAway]))).toBeNull();
+	});
+
+	it('asks the one who was not there for nothing more', () => {
+		expect(haveISaid(splitRatings([away]))).toBe(true);
+		expect(haveISaid(splitRatings([theyWereAway, theirs]))).toBe(false);
+		expect(anythingSaid(splitRatings([theyWereAway]))).toBe(true);
+		expect(anythingSaid(NO_RATINGS)).toBe(false);
 	});
 });
 
@@ -133,9 +174,9 @@ describe('ratingMarks', () => {
 				row({ listing_id: 'c', overall: 3 })
 			])
 		).toEqual({
-			a: { rated: 2, mean: 4.5 },
-			b: { rated: 1, mean: null },
-			c: { rated: 1, mean: null }
+			a: { rated: 2, mean: 4.5, only: null },
+			b: { rated: 1, mean: null, only: null },
+			c: { rated: 1, mean: null, only: null }
 		});
 	});
 
@@ -145,6 +186,12 @@ describe('ratingMarks', () => {
 				row({ overall: 4 }),
 				row({ user_id: 'u2', own: false, overall: null, light: 3 })
 			]).a
-		).toEqual({ rated: 2, mean: null });
+		).toEqual({ rated: 2, mean: null, only: null });
+	});
+
+	it('gives one rating as one, when the other was not there', () => {
+		expect(
+			ratingMarks([row({ not_there: true }), row({ user_id: 'u2', own: false, overall: 4 })]).a
+		).toEqual({ rated: 1, mean: null, only: 4 });
 	});
 });

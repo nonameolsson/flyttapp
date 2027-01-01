@@ -13,7 +13,8 @@ import type {
  * feeds into the score or alerts. Pure, so it can be tested.
  *
  * Blind until both have rated: the database returns the other member's
- * values only once the caller has rated (`listing_ratings()`).
+ * values only once the caller has rated, or has said that they were not at the
+ * viewing (`listing_ratings()`).
  */
 
 /** Where a rating that is picked and not saved is kept on the device, with the member and the listing. */
@@ -138,14 +139,14 @@ function mean(values: (number | null)[]): number | null {
 /**
  * Where the rating card stands on the listing page: on the page for a
  * viewing booked or later, behind "We've seen it" before that, and not at
- * all for a listing nobody has saved. A listing someone has rated always
- * shows the card.
+ * all for a listing nobody has saved. A listing someone has rated, or said
+ * they did not see, always shows the card.
  */
 export function ratingOffer(
 	status: ListingStatusName | null,
-	anyRated: boolean
+	anySaid: boolean
 ): 'card' | 'link' | null {
-	if (anyRated) return 'card';
+	if (anySaid) return 'card';
 	switch (status) {
 		case 'viewing_booked':
 		case 'offered':
@@ -166,20 +167,52 @@ export type ListingRatings = {
 	mine: ListingRatingView | null;
 	/** The other member's rating; its values are null unless `revealed`. */
 	other: ListingRatingView | null;
+	/** Who has said that they were not at the viewing. They have no rating above. */
+	iWasAway: boolean;
+	otherWasAway: boolean;
+};
+
+export const NO_RATINGS: ListingRatings = {
+	mine: null,
+	other: null,
+	iWasAway: false,
+	otherWasAway: false
 };
 
 export function splitRatings(rows: readonly ListingRatingView[]): ListingRatings {
+	const mine = rows.find((row) => row.own) ?? null;
+	const other = rows.find((row) => !row.own) ?? null;
 	return {
-		mine: rows.find((row) => row.own) ?? null,
-		other: rows.find((row) => !row.own) ?? null
+		mine: mine?.not_there ? null : mine,
+		other: other?.not_there ? null : other,
+		iWasAway: mine?.not_there ?? false,
+		otherWasAway: other?.not_there ?? false
 	};
+}
+
+/** Somebody has rated the home, or said that they were not there. */
+export const anythingSaid = ({ mine, other, iWasAway, otherWasAway }: ListingRatings): boolean =>
+	mine !== null || other !== null || iWasAway || otherWasAway;
+
+/** The member has said their part: the home asks them for no rating. */
+export const haveISaid = ({ mine, iWasAway }: ListingRatings): boolean => mine !== null || iWasAway;
+
+/**
+ * The household's rating when only one of the two was there: that member's own,
+ * never both's. Null while the other one's is still to come or hidden.
+ */
+export function onlyRating(ratings: ListingRatings): ListingRatingView | null {
+	if (ratings.mine && ratings.otherWasAway) return ratings.mine;
+	if (ratings.iWasAway && ratings.other?.revealed) return ratings.other;
+	return null;
 }
 
 /**
  * The small mark on a saved listing's card: how many of the two have rated,
- * and the mean overall once both have (and the caller can see both).
+ * the mean overall once both have (and the caller can see both), or the one
+ * overall there is when the other was not at the viewing.
  */
-export type RatingMark = { rated: number; mean: number | null };
+export type RatingMark = { rated: number; mean: number | null; only: number | null };
 
 export function ratingMarks(rows: readonly ListingRatingView[]): Record<string, RatingMark> {
 	const byListing = new Map<string, ListingRatingView[]>();
@@ -187,13 +220,16 @@ export function ratingMarks(rows: readonly ListingRatingView[]): Record<string, 
 		byListing.set(row.listing_id, [...(byListing.get(row.listing_id) ?? []), row]);
 	return Object.fromEntries(
 		[...byListing].map(([id, list]) => {
-			const both = list.length >= 2 && list.every((row) => row.revealed);
-			const overall = list.map((row) => row.overall);
+			const ratings = splitRatings(list);
+			const given = [ratings.mine, ratings.other].filter((row) => row !== null);
+			const both = given.length === 2 && given.every((row) => row.revealed);
+			const overall = given.map((row) => row.overall);
 			return [
 				id,
 				{
-					rated: Math.min(list.length, 2),
-					mean: both && overall.every((v) => v !== null) ? mean(overall) : null
+					rated: given.length,
+					mean: both && overall.every((v) => v !== null) ? mean(overall) : null,
+					only: onlyRating(ratings)?.overall ?? null
 				}
 			];
 		})

@@ -28,6 +28,8 @@ export type NoticeListing = {
 	letter_at?: string | null;
 	/** The reader has a question about it they have not answered. */
 	asked?: boolean;
+	/** When the reader last said what they thought of it, or that they were not there (spec 7.15). */
+	rated_at?: string | null;
 	listing_status: {
 		status: ListingStatusName;
 		viewing_at: string | null;
@@ -86,8 +88,9 @@ function isEnding(status: ListingStatusName): status is (typeof STATUS_ENDINGS)[
 /** The body with the street first, also in one sent before bodies began with it. */
 function bodyOf(item: ListedNotice): { home: string | null; text: string } {
 	const address = item.listing?.address;
-	// A note's title names the home, and its body is the member's own words.
-	if (item.kind === 'note' || !address || !item.body) return { home: null, text: item.body };
+	// A note's or a rating's title names the home.
+	if (item.kind === 'note' || item.kind === 'rating' || !address || !item.body)
+		return { home: null, text: item.body };
 	if (item.body.startsWith(address))
 		return { home: address, text: item.body.slice(address.length) };
 	if (item.body.includes(address)) return { home: null, text: item.body };
@@ -184,6 +187,9 @@ export function noticeView(
 			].join('');
 	} else if (kind === 'question' && listing) {
 		answered = listing.asked === false;
+	} else if (kind === 'rating' && listing) {
+		// It asked them to rate the home, which is done.
+		answered = !!listing.rated_at && listing.rated_at > item.created_at;
 	} else if (kind === 'listing_change' && listing && item.change) {
 		answered = changeOver(item.change, listing, status, timeZone, now);
 	}
@@ -199,6 +205,7 @@ export function noticeView(
 		kind !== 'status_change' &&
 		kind !== 'note' &&
 		kind !== 'opinion' &&
+		kind !== 'rating' &&
 		(mark === 'hidden' || mark === 'removed' || mark === 'rejected' || mark === 'declined');
 	const over = passed || answered || outOfSearch;
 	return {

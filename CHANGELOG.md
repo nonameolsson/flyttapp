@@ -12,6 +12,22 @@ Ni kan skicka en länk där vännerna svarar vad de kan hjälpa till med.
 
 Spec: 7.19, 8, 10.
 
+## 2027-01-01 — Added — Lista över vem som behöver er nya adress
+
+Bland listorna för flytten kan ni nu hålla reda på vilka ni ska meddela er nya adress, och vilka som redan vet.
+
+Öppna Listor på Flytten och välj Meddela. Där står vilka som får veta genom Skatteverket, så att ni slipper höra av er till dem. Förslagen läggs till med ett tryck, och har ni var sin arbetsgivare frågar appen vems det gäller. Skriv hela adressen en gång, så finns den hos er båda, i ett färdigt meddelande att skicka till vänner och familj.
+
+Spec: 7.19, 8.
+
+## 2027-01-01 — Added — Betyg när bara en var på visningen
+
+Den som missade en visning kan se den andras betyg utan att sätta ett eget.
+
+Tryck på Jag var inte med i betygskortet på bostadens sida. Då visas den andras betyg, med namn, också i På gång och när ni jämför bostäder. Var du med ändå går det att ta tillbaka. När en av er har satt betyg får den andra en notis, utan siffrorna. Har båda varit med ser ni som förut varandras betyg först när båda har satt sitt.
+
+Spec: 7.15, 7.4. Page: /ongoing.
+
 ## 2027-01-01 — Improved — Närmare till knappen som skickar brevet
 
 Under brevet till hyresvärden står nu knapparna som kopierar och skickar det före Underlaget som PDF.

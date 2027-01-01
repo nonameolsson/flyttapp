@@ -805,7 +805,7 @@ alter table public.notification
 			'alert', 'alert_summary', 'deadline', 'viewing', 'saved', 'removed',
 			'reminder_summary', 'queue', 'member_left', 'vacancy_page', 'digest',
 			'household_changed', 'move', 'status_change', 'listing_change', 'note',
-			'answer', 'follow_up', 'question', 'opinion', 'helper_answer'
+			'answer', 'follow_up', 'question', 'opinion', 'rating', 'helper_answer'
 		)
 	);
 
