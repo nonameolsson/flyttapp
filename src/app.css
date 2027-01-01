@@ -1743,10 +1743,9 @@ li {
 }
 
 /* On a phone the top bar already says Bostäder and holds the heading's
-   buttons, and the order is in the sheet with the weights. The list's header
-   is then only there when it says something the views do not. */
-.sheet-order,
-.feed-count button.order-open {
+   buttons. The list's header is then only there when it says something the
+   views do not. */
+.outside-homes {
 	display: none;
 }
 
@@ -1768,36 +1767,53 @@ li {
 }
 
 @media (max-width: 39.99rem) {
-	.sheet-order {
-		display: block;
-	}
-
-	/* The order at the right of the first row and the count under it: the chip for
-	   what is new, known only in the browser, then comes without moving a home. */
-	.feed-count button.link.count-toggle.order-open {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		min-height: 2.75rem;
+	/* The order at the right of the chips, and the count under them while something
+	   narrows the list: a chip known only in the browser then moves no home. */
+	.feed-count .sort {
 		margin-left: auto;
+		border-color: transparent;
 	}
 
-	.feed-count:has(.order-open) .count-line {
+	.feed-count {
+		column-gap: 0.4rem;
+	}
+
+	.feed-count .chip:not(.sort) {
+		letter-spacing: 0.04em;
+	}
+
+	.feed-count .sort select {
+		/* As wide as the order in force, so that the row has room for both chips. */
+		field-sizing: content;
+		padding-inline: 0.3rem 1.4rem;
+		letter-spacing: 0.04em;
+	}
+
+	.feed-count .count-line {
 		order: 1;
 		flex: 1 1 100%;
 		margin-left: 0;
 	}
 
-	.order-open::before {
-		content: '';
-		order: 1;
-		width: 0.6rem;
-		height: 0.6rem;
-		background: var(--chevron) no-repeat center / contain;
+	/* Still read out. */
+	.feed-count.quiet .count-line {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 
-	.feed-count .sort {
+	.feed-count.quiet .count-line button {
 		display: none;
+	}
+
+	.outside-homes {
+		display: block;
+	}
+
+	.feed-wishes {
+		font-size: 0.9rem;
 	}
 
 	.feed-count.plain {
@@ -2159,6 +2175,8 @@ label.slider .muted {
 }
 
 .filters label:not(.checkbox) {
+	/* A message under one field does not push the one beside it down */
+	align-self: start;
 	min-width: 9rem;
 	flex: 1;
 }
@@ -2419,18 +2437,21 @@ label.slider .muted {
 /* The search and, beside it, the weights and filters */
 .search-line {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: flex-start;
 	gap: 0.5rem;
 	margin: 0 0 0.6rem;
 }
 
+/* Its help then stands on a row of its own, under the buttons and as wide as the list */
 .search-line .search-box {
-	flex: 1 1 auto;
-	min-width: 0;
-	max-width: 40rem;
+	display: contents;
 }
 
 .search-line .feed-search {
+	flex: 1 1 0;
+	min-width: 0;
+	max-width: 40rem;
 	margin: 0;
 	flex-wrap: nowrap;
 }
@@ -2528,7 +2549,10 @@ label.slider .muted {
 
 /* Under the empty field: recent searches, a few to try, and what it reads */
 .search-help {
-	margin: -0.25rem 0 0.75rem;
+	order: 1;
+	flex: 1 1 100%;
+	min-width: 0;
+	margin: 0;
 	padding: 0.6rem 0.75rem 0.4rem;
 	border: 1px solid var(--color-keyline);
 	border-radius: var(--radius);
@@ -3708,7 +3732,8 @@ main:has(.tag-slot.swiping) {
 				.compare,
 				.fit-page,
 				.boxes-page,
-				.ongoing-columns
+				.ongoing-columns,
+				.move-columns
 			)
 		)
 		> * {

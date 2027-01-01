@@ -1,10 +1,12 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { planState } from '#lib/move-plan.ts';
-import { getLocale } from '#lib/paraglide/runtime.js';
-import { loadCurrentMove, namesOf, planSlip } from '#lib/server/move-plan.ts';
+import { namesOf } from '#lib/move-next.ts';
+import { progress } from '#lib/inspection.ts';
+import { moveActions } from '#lib/server/move-actions.ts';
+import { loadCurrentMove } from '#lib/server/move-plan.ts';
 import { loadFurnishingState } from '#lib/server/plan-print.ts';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 
 /**
  * Flytten (spec 7.19): the move to the home the household has signed for,
@@ -17,7 +19,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	if (!loaded) error(500, 'The move could not be loaded');
 	const { move, today } = loaded;
 	// The tab is gone: an old link, or the other member took the contract back.
-	if (!move) redirect(303, resolve('/(app)/ongoing'));
+	if (!move) redirect(303, `${resolve('/(app)/ongoing')}?move-gone`);
 
 	const { plan, available_from, id, title, address, type } = move;
 	const listing = { id, title, address, type };
@@ -33,7 +35,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 		plan
 			? supabase.from('moving_box').select('out_at, in_at, done_as').eq('plan_id', plan.id)
 			: { data: [], error: null },
-		supabase.from('move_in_inspection').select('inspected_on').eq('listing_id', id).maybeSingle(),
+		supabase
+			.from('move_in_inspection')
+			.select('inspected_on, inspection_room (condition)')
+			.eq('listing_id', id)
+			.maybeSingle(),
 		supabase
 			.from('listing_source')
 			.select('floor_plans:raw_payload->floorPlans')
@@ -50,14 +56,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		moveInOn: plan?.move_in_on ?? null,
 		/** Without a plan, the day the ad says the home is free, while that is ahead. */
 		freeFrom: !plan && available_from && available_from >= today ? available_from : null,
-		plan:
-			plan &&
-			planSlip({ move_in_on: plan.move_in_on, move_task: plan.tasks }, listing, {
-				today,
-				language: getLocale(),
-				reader: { me, names: namesOf(members.data ?? []) }
-			}),
-		// Asked once, and only after the household's latest move, on the plan's own page.
+		plan: plan && { id: plan.id, move_in_on: plan.move_in_on, tasks: plan.tasks },
+		names: namesOf(members.data ?? []),
+		// Asked once, and only after the household's latest move.
 		askSearch:
 			plan !== null &&
 			preferences.data !== null &&
@@ -70,8 +71,14 @@ export const load: PageServerLoad = async ({ locals }) => {
 			in: boxes.data.filter((box) => box.in_at).length,
 			done: boxes.data.filter((box) => box.done_as).length
 		},
-		inspectedOn: inspection.data?.inspected_on ?? null,
-		inspected: inspection.data !== null,
+		/** Started is not done: how many of its rooms have been looked at. */
+		inspection: inspection.data && {
+			on: inspection.data.inspected_on,
+			...progress(inspection.data.inspection_room)
+		},
 		furnishing: await loadFurnishingState(supabase, id, sources.data ?? [])
 	};
 };
+
+/** The next task is ticked, and the question after the move answered, on the card. */
+export const actions: Actions = { ...moveActions };

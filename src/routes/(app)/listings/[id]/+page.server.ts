@@ -26,7 +26,7 @@ import { conditionIn } from '#lib/listings/condition.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
-import { namesOf, planSlip, SLIP_TASK_COLUMNS } from '#lib/server/move-plan.ts';
+import { namesOf, planSlip, SLIP_TASK_COLUMNS } from '#lib/move-next.ts';
 import { todayIn } from '#lib/queues.ts';
 import { rentComparison } from '#lib/rent-comparison.ts';
 import { listingSigns } from '#lib/listings/warning-signs.ts';

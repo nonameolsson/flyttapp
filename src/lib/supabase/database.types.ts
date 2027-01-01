@@ -1625,7 +1625,15 @@ export type Database = {
 					condition?: 'good' | 'faults' | null;
 					note?: string | null;
 				};
-				Relationships: [];
+				Relationships: [
+					{
+						foreignKeyName: 'inspection_room_listing_id_household_id_fkey';
+						columns: ['listing_id', 'household_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_in_inspection';
+						referencedColumns: ['listing_id', 'household_id'];
+					}
+				];
 			};
 			inspection_fault: {
 				Row: {

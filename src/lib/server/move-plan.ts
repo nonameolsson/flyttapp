@@ -1,15 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { currentStatus } from '#lib/listings/status.ts';
-import { groupOf, isAsap, planState, taskTitle, type Reader } from '#lib/move-plan.ts';
+import { SLIP_TASK_COLUMNS, type Home, type SlipTask } from '#lib/move-next.ts';
+import { groupOf, isAsap, planState } from '#lib/move-plan.ts';
 import { daysBetween, todayIn } from '#lib/queues.ts';
-import type {
-	Database,
-	Language,
-	ListingStatusName,
-	ListingType,
-	MoveTaskKind,
-	MoveTaskRow
-} from '#lib/supabase/database.types.ts';
+import type { Database, ListingStatusName } from '#lib/supabase/database.types.ts';
 
 /**
  * The move that Flytten is about (spec 7.19): which home it is, how far its
@@ -21,42 +15,6 @@ import type {
  * their time; after that the plan is found from the home's own page.
  */
 export const TAB_DAYS_AFTER = 90;
-
-type Home = { id: string; title: string | null; address: string | null; type: ListingType };
-
-export type NextTask = {
-	id: string;
-	kind: MoveTaskKind;
-	title: string;
-	/** Null for one without a date. */
-	due_on: string | null;
-	late: boolean;
-	/** Its usual date had passed already: "as soon as you can". */
-	asap: boolean;
-	/** "you", the other member's name, or null when it is for both. */
-	who: { you: true } | { you: false; name: string } | null;
-};
-
-/** The plan on the home's own page, or the offer to make one. */
-export type MoveSlipData =
-	| {
-			kind: 'plan';
-			listing: Home;
-			done: number;
-			total: number;
-			late: number;
-			next: NextTask | null;
-	  }
-	| { kind: 'offer'; listing: Home };
-
-type SlipTask = Pick<
-	MoveTaskRow,
-	'id' | 'kind' | 'title' | 'due_on' | 'due_changed' | 'assignee_id' | 'home_of' | 'done_at'
->;
-
-/** The columns `planSlip()` reads. */
-export const SLIP_TASK_COLUMNS =
-	'id, kind, title, due_on, due_changed, assignee_id, home_of, done_at';
 
 /** A home the household has signed for, and its plan if one is made. */
 export type SignedHome = Home & {
@@ -105,7 +63,11 @@ export function moveTab(move: SignedHome | null, me: string, today: string): Mov
 	const late = mine.filter((task) => plan && groupOf(task, plan.move_in_on, today) === 'late');
 	return {
 		id: move.id,
-		due: mine.filter((task) => task.due_on === today && !late.includes(task)).length,
+		// "As soon as you can" is no day: it would count today and be gone tomorrow.
+		due: mine.filter(
+			(task) =>
+				plan && task.due_on === today && !late.includes(task) && !isAsap(task, plan.move_in_on)
+		).length,
 		late: late.length
 	};
 }
@@ -186,44 +148,4 @@ export async function loadMoveTab(
 	return loaded && moveTab(loaded.move, userId, loaded.today);
 }
 
-/** The members' names by id, as `taskTitle()` takes them. */
-export function namesOf(
-	members: readonly { id: string; display_name: string | null; email: string }[]
-): Reader['names'] {
-	return Object.fromEntries(members.map((p) => [p.id, p.display_name || p.email]));
-}
-
 const homeOf = ({ id, title, address, type }: Home): Home => ({ id, title, address, type });
-
-type PlanSlip = Extract<MoveSlipData, { kind: 'plan' }>;
-
-/** How far a plan has come, and what is next: the reader's own and shared tasks first. */
-export function planSlip(
-	plan: { move_in_on: string; move_task: readonly SlipTask[] },
-	listing: Home,
-	{ today, reader, language }: { today: string; reader: Reader; language: Language }
-): PlanSlip {
-	const state = planState(plan.move_task, plan.move_in_on, today, reader.me);
-	const task = plan.move_task.find(({ id }) => id === state.next?.id);
-	const doer = task?.assignee_id ?? null;
-	const name = doer && reader.names[doer];
-	return {
-		kind: 'plan',
-		listing: homeOf(listing),
-		done: state.done,
-		total: state.total,
-		late: state.late,
-		next:
-			task && state.next
-				? {
-						id: task.id,
-						kind: task.kind,
-						title: taskTitle(task, language, reader),
-						due_on: state.next.due_on,
-						late: groupOf(task, plan.move_in_on, today) === 'late',
-						asap: isAsap(task, plan.move_in_on),
-						who: doer === reader.me ? { you: true } : name ? { you: false, name } : null
-					}
-				: null
-	};
-}

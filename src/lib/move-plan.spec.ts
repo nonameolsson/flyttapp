@@ -12,6 +12,7 @@ import {
 	parseMoveInForm,
 	parsePlanForm,
 	parseTaskForm,
+	nearDate,
 	planState,
 	rescheduledDates,
 	suggestedDate,
@@ -304,6 +305,15 @@ describe('groupTasks', () => {
 	});
 });
 
+describe('nearDate', () => {
+	it('has the weekday within a week and the year only when it is another', () => {
+		expect(nearDate('2026-12-24', TODAY, 'sv')).toBe('torsdag 24 december');
+		expect(nearDate('2026-12-30', TODAY, 'sv')).toBe('30 december');
+		expect(nearDate('2026-12-20', TODAY, 'sv')).toBe('20 december');
+		expect(nearDate('2027-01-20', TODAY, 'en')).toBe('20 January 2027');
+	});
+});
+
 describe('planState', () => {
 	it('says what is next and what is late', () => {
 		const state = planState(
@@ -333,6 +343,16 @@ describe('planState', () => {
 		const undated = task('undated', null);
 		expect(planState([undated, task('a', '2027-01-10')], '2027-02-01', TODAY).next?.id).toBe('a');
 		expect(planState([undated], '2027-02-01', TODAY).next).toEqual({ id: 'undated', due_on: null });
+	});
+
+	it('puts a deposit without a date right after what is late', () => {
+		const deposit = task('deposit', null, { kind: 'contract' });
+		const ahead = task('ahead', '2026-12-23');
+		const state = (...tasks: Parameters<typeof planState>[0][number][]) =>
+			planState(tasks, '2027-02-01', TODAY).next?.id;
+		expect(state(ahead, deposit)).toBe('deposit');
+		expect(state(ahead, deposit, task('late', '2026-12-20'))).toBe('late');
+		expect(state(ahead, task('deposit', '2027-01-20', { kind: 'contract' }))).toBe('ahead');
 	});
 
 	it('is over when all is done, or two weeks after the move', () => {

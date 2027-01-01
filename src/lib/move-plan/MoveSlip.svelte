@@ -3,7 +3,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueDate } from '#lib/queues.ts';
-	import type { MoveSlipData } from '#lib/server/move-plan.ts';
+	import type { MoveSlipData } from '#lib/move-next.ts';
 
 	type Plan = Extract<MoveSlipData, { kind: 'plan' }>;
 
@@ -47,6 +47,9 @@
 	{#if slip.kind === 'offer'}
 		<h2 id="move-slip-title">{m.move_offer_title()}</h2>
 		<p>{m.move_offer_body()}</p>
+		{#if inTab}
+			<p>{m.move_tab_here()}</p>
+		{/if}
 		<a class="button" class:secondary={quiet} {href}>{m.move_create()}</a>
 	{:else}
 		<h2 id="move-slip-title">{m.move_title()}</h2>

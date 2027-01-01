@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DEFAULT_NOTICE_MONTHS, MAX_NOTICE_MONTHS, type PlanErrors } from '#lib/move-plan.ts';
@@ -30,11 +32,17 @@
 		untrack(() => Object.fromEntries(members.map(({ id }) => [id, values?.[`rents-${id}`] ?? ''])))
 	);
 	/** The plan takes the form's place: on to its heading. */
-	const create = kept({
-		after: (type) => {
-			if (type === 'redirect') void refocus(() => document.getElementById('move-title'));
-		}
-	});
+	const create: SubmitFunction = (input) => {
+		const answer = kept()(input);
+		return async (outcome) => {
+			const { result } = outcome;
+			if (result.type !== 'redirect') return (await answer)?.(outcome);
+			// In this entry's place: a step back then leaves the plan, not for the form it was.
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved on the server
+			await goto(result.location, { replaceState: true, invalidateAll: true });
+			void refocus(() => document.getElementById('move-title'));
+		};
+	};
 	const asked = $derived(sameHome ? members.slice(0, 1) : members);
 
 	function question(member: { name: string }, index: number): string {

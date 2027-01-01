@@ -6,12 +6,17 @@
 </script>
 
 <ul data-sveltekit-preload-code="viewport">
-	{#each rows as { href, label, answer, late, fresh } (label)}
+	{#each rows as { href, label, answer, figures, alert, late, fresh } (label)}
 		<li>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the page -->
 			<a {href}>
 				<span class="label">{label}</span>
-				{#if answer}<span class="answer" class:late class:fresh>{answer}</span>{/if}
+				{#if answer || alert}
+					<span class="answer" class:figures class:late class:fresh>
+						{answer}
+						{#if alert}<span class="alert">{answer && '· '}{alert}</span>{/if}
+					</span>
+				{/if}
 			</a>
 		</li>
 	{/each}
@@ -41,10 +46,12 @@
 		align-content: center;
 		min-height: 3.5rem;
 		box-sizing: border-box;
-		padding: 0.5rem 2rem 0.5rem 0.75rem;
+		/* In line with the text of a card above it. */
+		padding: 0.5rem 2rem 0.5rem 1rem;
 		color: var(--color-text);
 		text-decoration: none;
 		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	/* The scheme's chevron, turned to point on to the page. */
@@ -79,9 +86,19 @@
 		color: var(--color-muted);
 	}
 
+	.figures {
+		font-family: var(--font-carbon);
+		color: var(--color-carbon);
+	}
+
+	.alert,
 	.late {
 		color: var(--color-error);
 		font-weight: 700;
+	}
+
+	.alert {
+		font-family: var(--font-body);
 	}
 
 	.fresh {

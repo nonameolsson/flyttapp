@@ -99,7 +99,7 @@ Set the **Preview** variables to the staging project: `PUBLIC_SUPABASE_URL`,
 `PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and a
 `FETCH_SECRET` of its own. Staging has its own data, so its alerts reach
 only devices that turned notifications on in staging. Optional keys
-(`ORS_API_KEY`, `RESROBOT_API_KEY`, `ANTHROPIC_API_KEY`,
+(`ORS_API_KEY`, `RESROBOT_API_KEY`, `ANTHROPIC_API_KEY`, `SONIOX_API_KEY`,
 `GITHUB_ISSUES_TOKEN`) can be left out of Preview, which turns those features off there. The **Production** variables stay as they are.
 
 A new Supabase project has no admin. Set `FIRST_ADMIN_EMAIL` (Preview for

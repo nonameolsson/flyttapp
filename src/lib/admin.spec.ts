@@ -22,6 +22,7 @@ describe('checkEnv', () => {
 			ORS_API_KEY: undefined,
 			RESROBOT_API_KEY: undefined,
 			ANTHROPIC_API_KEY: undefined,
+			SONIOX_API_KEY: undefined,
 			GITHUB_ISSUES_TOKEN: undefined
 		});
 		expect(Object.fromEntries(checks.map((c) => [c.name, c.state]))).toEqual({
@@ -35,6 +36,7 @@ describe('checkEnv', () => {
 			ORS_API_KEY: 'missing',
 			RESROBOT_API_KEY: 'missing',
 			ANTHROPIC_API_KEY: 'missing',
+			SONIOX_API_KEY: 'missing',
 			GITHUB_ISSUES_TOKEN: 'missing'
 		});
 		expect(JSON.stringify(checks)).not.toContain('example.supabase.co');
@@ -53,6 +55,7 @@ describe('checkEnv', () => {
 			ORS_API_KEY: 'x',
 			RESROBOT_API_KEY: 'x',
 			ANTHROPIC_API_KEY: undefined,
+			SONIOX_API_KEY: undefined,
 			GITHUB_ISSUES_TOKEN: undefined
 		});
 		const byName = Object.fromEntries(checks.map((c) => [c.name, c]));
@@ -85,6 +88,7 @@ describe('checkEnv', () => {
 			ORS_API_KEY: undefined,
 			RESROBOT_API_KEY: undefined,
 			ANTHROPIC_API_KEY: undefined,
+			SONIOX_API_KEY: undefined,
 			GITHUB_ISSUES_TOKEN: undefined
 		});
 		expect(checks.find((c) => c.name === 'FETCH_SECRET')?.state).toBe('set');
@@ -135,6 +139,7 @@ describe('healthProblems', () => {
 		ORS_API_KEY: undefined,
 		RESROBOT_API_KEY: undefined,
 		ANTHROPIC_API_KEY: undefined,
+		SONIOX_API_KEY: undefined,
 		GITHUB_ISSUES_TOKEN: undefined
 	});
 	const migrations = checkMigrations(['1_a.sql', '2_b.sql'], ['1']);
