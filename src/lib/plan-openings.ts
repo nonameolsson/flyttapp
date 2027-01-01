@@ -195,6 +195,127 @@ export function balconyWalls(home: HomeModel, balcony: number, drawing: Drawing)
 	});
 }
 
+/** A new balcony, until a member has given it its size. */
+export const NEW_BALCONY_M = { long: 3, deep: 1.5 };
+/** Farther than any wall: it stands nowhere until it is moved to one. */
+const NOWHERE_M = 1_000;
+
+/** An opening this near a room's side is in that wall, which may be drawn thicker than it is. */
+const IN_WALL_M = 0.35;
+
+/**
+ * The windows and doors as they are once a room has other sides: what is in an outer wall of its own
+ * goes with that wall. What is in another room's wall too stays, as that wall has not moved.
+ */
+export function withRoomSides(
+	rooms: Room[],
+	i: number,
+	next: Room,
+	windows: Line[],
+	doors: Point[],
+	drawing: Drawing
+): { windows: Line[]; doors: Point[] } {
+	const m = { x: drawing.drawingCm / 100, y: drawing.drawingCm / 100 / drawing.ratio };
+	const sides = [
+		['x', 'x1', 'y', 'y1', 'y2'],
+		['x', 'x2', 'y', 'y1', 'y2'],
+		['y', 'y1', 'x', 'x1', 'x2'],
+		['y', 'y2', 'x', 'x1', 'x2']
+	] as const;
+	const offOf = (room: Room, at: Point, [across, side, along, from, to]: (typeof sides)[number]) =>
+		at[along] >= room[from] && at[along] <= room[to]
+			? Math.abs(at[across] - room[side]) * m[across]
+			: Infinity;
+	const shiftOf = (at: Point, line: Line = { x1: at.x, y1: at.y, x2: at.x, y2: at.y }): Point => {
+		const still = { x: 0, y: 0 };
+		const isElsewhere = rooms.some(
+			(room, n) => n !== i && sides.some((side) => offOf(room, at, side) < IN_WALL_M)
+		);
+		if (isElsewhere) return still;
+		const near = sides
+			.map((side) => ({ side, off: offOf(rooms[i], at, side) }))
+			.reduce((a, b) => (b.off < a.off ? b : a));
+		if (near.off >= IN_WALL_M) return still;
+		const [across, side, along, from, to] = near.side;
+		const [low, high] = [line[from], line[to]].toSorted((a, b) => a - b);
+		const [start, end] = [next[from] - rooms[i][from], next[to] - rooms[i][to]];
+		// A room that is moved takes them along; one that is shortened keeps them inside its wall.
+		const moved = Math.abs(start - end) < 1e-6 ? start : 0;
+		const inside = Math.max(
+			start - moved > 1e-6 ? next[from] - low - moved : -Infinity,
+			Math.min(0, end - moved < -1e-6 ? next[to] - high - moved : 0)
+		);
+		return { ...still, [across]: next[side] - rooms[i][side], [along]: moved + inside };
+	};
+	return {
+		windows: windows.map((line) => {
+			const by = shiftOf(middleOf(line), line);
+			const [a, b] = [
+				onDrawing({ x: line.x1 + by.x, y: line.y1 + by.y }),
+				onDrawing({ x: line.x2 + by.x, y: line.y2 + by.y })
+			];
+			return by.x === 0 && by.y === 0 ? line : { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+		}),
+		doors: doors.map((at) => {
+			const by = shiftOf(at);
+			return by.x === 0 && by.y === 0 ? at : onDrawing({ x: at.x + by.x, y: at.y + by.y });
+		})
+	};
+}
+
+/** The home with one more balcony, to be moved to a wall with `movedBalcony()`. */
+export function withNewBalcony(
+	rooms: Room[],
+	home: HomeModel,
+	name: string,
+	{ drawingCm, ratio }: Drawing
+): { rooms: Room[]; home: HomeModel; balcony: number } {
+	const { long, deep } = NEW_BALCONY_M;
+	const share = 100 / drawingCm;
+	return {
+		rooms: [...rooms, { name, x1: 0, y1: 0, x2: long * share, y2: deep * share * ratio }],
+		home: {
+			...home,
+			floors: [
+				...home.floors,
+				{
+					name,
+					outside: true,
+					glazed: false,
+					x1: NOWHERE_M,
+					x2: NOWHERE_M + long,
+					z1: NOWHERE_M,
+					z2: NOWHERE_M + deep
+				}
+			]
+		},
+		balcony: rooms.length
+	};
+}
+
+/**
+ * Where a new balcony most likely is: outside a door that leads out of the home and is not the
+ * front one, else on the longest wall. Null when no wall has space outside it.
+ */
+export function balconySpot(
+	home: HomeModel,
+	walls: Wall[],
+	front: number | null,
+	drawing: Drawing
+): { wall: Wall; at: Point } | null {
+	for (const { door, rooms, x1, x2, z1, z2 } of home.passages) {
+		if (door === front || !rooms.includes(null)) continue;
+		const spot = { x: (x1 + x2) / 2, z: (z1 + z2) / 2 };
+		const wall = nearestWall(walls, spot);
+		if (wall && distanceTo(wall, spot) <= WALL_MAX_M) return { wall, at: sharesAt(spot, drawing) };
+	}
+	return freeSpot(walls, [], NEW_BALCONY_M.long * 100, drawing);
+}
+
+/** Whether a wall is no farther than this from a point on the drawing. */
+export const isNearWall = (wall: Wall, at: Point, m: number, drawing: Drawing) =>
+	distanceTo(wall, metresAt(at, drawing)) <= m;
+
 /** Where on a wall something this wide is, as near a spot as the wall lets it. */
 function centreOn(wall: Wall, at: number, wide: number): { centre: number; wide: number } {
 	const size = Math.min(wide, wall.to - wall.from);
@@ -605,8 +726,10 @@ export function marksOf(
 	const boxOf = ({ x1, y1, x2, y2 }: Room): Line => ({ x1, y1, x2, y2 });
 	const old = read.rooms.filter(({ name }) => isBalcony(name));
 	const balconies = now.rooms.flatMap((room, i): Mark[] =>
-		// One that AI did not read is on the drawing, as far as anyone knows.
-		isBalcony(room.name) && old.length > 0 && old.every((one) => shared(one, room) < 0.7)
+		// A room that AI read under another name is on the drawing already.
+		isBalcony(room.name) &&
+		read.rooms.length > 0 &&
+		read.rooms.every((one) => shared(one, room) < 0.7)
 			? [{ kind: 'balcony', box: boxOf(room), gone: false, room: i }]
 			: []
 	);

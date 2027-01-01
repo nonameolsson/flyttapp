@@ -68,6 +68,8 @@
 		onmove,
 		onroom,
 		onthing,
+		onstretch,
+		note = '',
 		onstep,
 		canstep
 	}: {
@@ -108,7 +110,7 @@
 		 * reads backwards, so the rooms' names are shown in place of their sizes.
 		 */
 		mirrored?: boolean;
-		/** Windows, doors and the balcony while they are corrected; the furniture is put aside. */
+		/** Rooms, windows, doors and the balcony while they are corrected; the furniture is put aside. */
 		things?: Thing[] | null;
 		/** Which of them is chosen, by its id. */
 		thing?: string | null;
@@ -140,8 +142,12 @@
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
 		tools: Snippet;
 		onroom?: (index: number, room: Room) => void;
-		/** Goes to the wall nearest `to`. */
+		/** Goes to the wall nearest `to`; a room goes to `to` itself. */
 		onthing?: (id: string, to: Point, done: boolean) => void;
+		/** A corner of a room or a balcony is somewhere else. */
+		onstretch?: (id: string, corner: 0 | 1, to: Point, done: boolean) => void;
+		/** What is the matter with the chosen thing, said right under the drawing. */
+		note?: string;
 		/** One press on an arrow: along its wall, or to the next one. */
 		onstep?: (id: string, way: Step, cm: number, done: boolean) => void;
 		/** Whether an arrow leads anywhere. */
@@ -175,13 +181,14 @@
 	const THICK_PX = 8;
 	const FRAME_PX = 2;
 	const CROSS_PX = 14;
-	/** Each window, door and balcony with its size, and how far a finger may miss it. */
+	const isArea = ({ kind }: Thing) => kind === 'room' || kind === 'balcony';
+	/** Each room, window, door and balcony with its size, and how far a finger may miss it. */
 	const marked = $derived.by(() => {
 		if (!things || !ratio) return [];
 		const shape = ratio;
 		const all = things.map((one) => {
 			const { x1, y1, x2, y2 } = one.box;
-			const least = one.kind === 'balcony' ? 0 : THICK_PX;
+			const least = isArea(one) ? 0 : THICK_PX;
 			return {
 				one,
 				x: ((x1 + x2) / 2) * boardPx,
@@ -191,8 +198,9 @@
 			};
 		});
 		return all.map((it) => {
+			if (isArea(it.one)) return { ...it, across: 0, down: 0 };
 			const gaps = all
-				.filter((other) => other !== it && other.one.kind !== 'balcony')
+				.filter((other) => other !== it && !isArea(other.one))
 				.map((other) =>
 					Math.max(
 						Math.abs(other.x - it.x) - (other.w + it.w) / 2,
@@ -492,12 +500,13 @@
 	const key = $derived.by(() => {
 		const has = (
 			kind: Mark['kind'],
-			of: { kind: Mark['kind']; gone?: boolean; left?: boolean }[]
+			of: { kind: Thing['kind']; gone?: boolean; left?: boolean }[]
 		) => of.some((one) => one.kind === kind && !one.gone && !one.left);
 		const rows = things
 			? [
 					has('window', things) && { sign: 'window', text: m.opening_key_window() },
 					has('door', things) && { sign: 'door', text: m.opening_key_door() },
+					has('balcony', things) && { sign: 'balcony', text: m.opening_add_balcony() },
 					things.some(({ left }) => left) && { sign: 'left', text: m.opening_key_left() }
 				]
 			: [
@@ -510,6 +519,8 @@
 			marks.some(({ gone }) => gone) && { sign: 'gone', text: m.opening_key_gone() }
 		].filter((row) => row !== false);
 	});
+	const cornerName = (name: string, corner: 0 | 1) =>
+		corner === 0 ? m.fit_room_corner_start({ name }) : m.fit_room_corner_end({ name });
 	const cornerOf = (of: Room, corner: 0 | 1): Point =>
 		corner === 0 ? { x: of.x1, y: of.y1 } : { x: of.x2, y: of.y2 };
 	const chosenRoom = $derived(correcting && room !== null ? (rooms[room] ?? null) : null);
@@ -519,10 +530,14 @@
 	/** Which end of the line the arrows move. */
 	let end = $state<0 | 1>(0);
 	/** The corner that was chosen, and of which room; the whole room otherwise. */
-	let grip = $state<{ room: number; corner: 0 | 1 } | null>(null);
-	const chosenCorner = $derived(grip && grip.room === room ? grip.corner : null);
+	let grip = $state<{ of: number | string; corner: 0 | 1 } | null>(null);
+	const chosenCorner = $derived(grip && grip.of === (things ? thing : room) ? grip.corner : null);
 	const chosenPiece = $derived(pieces.find(({ piece }) => piece.id === selected) ?? null);
 
+	function pickThing(id: string | null) {
+		thing = id;
+		grip = null;
+	}
 	function pickRoom(index: number | null) {
 		room = index;
 		grip = null;
@@ -609,12 +624,7 @@
 			const [w, h] = [area.x2 - area.x1, area.y2 - area.y1];
 			const at =
 				corner === null ? { x: area.x1 + w / 2, y: area.y1 + h / 2 } : cornerOf(area, corner);
-			const name =
-				corner === null
-					? area.name
-					: corner === 0
-						? m.fit_room_corner_start({ name: area.name })
-						: m.fit_room_corner_end({ name: area.name });
+			const name = corner === null ? area.name : cornerName(area.name, corner);
 			return {
 				key: `room-${i}-${corner}`,
 				caption: name,
@@ -631,6 +641,31 @@
 			};
 		}
 		const opening = things?.find(({ id }) => id === thing);
+		if (opening && chosenCorner !== null && isArea(opening)) {
+			const [{ id, label, box }, corner] = [opening, chosenCorner];
+			const area = { ...box, name: label };
+			const name = cornerName(label, corner);
+			return {
+				key: `${id}-${corner}`,
+				caption: name,
+				name,
+				at: cornerOf(area, corner),
+				put: (to, done = true) => onstretch?.(id, corner, to, done),
+				now: () => `${m.fit_room_label({ name, size: sizeOf(area) })}. ${whereIs(held!.at)}`
+			};
+		}
+		if (opening?.kind === 'room') {
+			const { id, label, box, at } = opening;
+			return {
+				key: id,
+				caption: label,
+				name: label,
+				at,
+				put: (to, done = true) => onthing?.(id, to, done),
+				now: () =>
+					`${m.fit_room_label({ name: label, size: sizeOf({ ...box, name: label }) })}. ${whereIs(at)}`
+			};
+		}
 		if (opening) {
 			const { id, label, moves, aimed, at } = opening;
 			return {
@@ -720,7 +755,7 @@
 	function release() {
 		selected = null;
 		if (correcting) pickRoom(null);
-		thing = null;
+		pickThing(null);
 	}
 	const releases = (node: HTMLElement) => {
 		const onclick = (event: MouseEvent) => {
@@ -863,15 +898,19 @@
 		return `${-top}px ${-right}px ${-bottom}px ${-left}px`;
 	}
 
-	/** What the next tap on the drawing moves; choosing something else ends it. */
+	/** What the next tap on the drawing moves; choosing something else, or moving it, ends it. */
 	let aim = $state<string | null>(null);
 	/** A piece is moved by a drag, and by the rest only when that is asked for. */
 	const moves = $derived(more || measuring || correcting || things !== null);
-	const aiming = $derived(moves && held !== null && aim === held.key);
+	const aimAt = $derived(held && `${held.key} ${held.at.x} ${held.at.y}`);
+	const aiming = $derived(moves && held !== null && aim === aimAt);
+	$effect(() => {
+		if (aim !== aimAt) aim = null;
+	});
 	/** The next tap says where what is chosen goes; the keyboard's place goes to the arrows. */
 	export async function startAim() {
 		await tick();
-		aim = held?.key ?? null;
+		aim = aimAt;
 		aimButton?.focus({ preventScroll: true });
 		if (view && view.getBoundingClientRect().top < 0) view.scrollIntoView({ block: 'start' });
 	}
@@ -898,6 +937,42 @@
 			<path class={layer} d="M0 0L10 10M10 0L0 10" />
 		{/each}
 	</svg>
+{/snippet}
+
+{#snippet corners(
+	of: number | string,
+	area: Room,
+	stretch: (corner: 0 | 1, to: Point, done: boolean) => void
+)}
+	{#each [0, 1] as const as corner (corner)}
+		{@const at = cornerOf(area, corner)}
+		<button
+			type="button"
+			class="corner"
+			class:selected={chosenCorner === corner}
+			style:left="{at.x * 100}%"
+			style:top="{at.y * 100}%"
+			style:--reach={cornerReach(at, corner)}
+			aria-label={cornerName(area.name, corner)}
+			aria-pressed={chosenCorner === corner}
+			aria-describedby="fit-keys"
+			onclick={() => (grip = { of, corner })}
+			onpointerdown={(event) => {
+				grip = { of, corner };
+				drag(
+					() => cornerOf(area, corner),
+					(to, done) => stretch(corner, to, done)
+				)(event);
+			}}
+			onkeydown={(event) => {
+				const to = step(event, at, 0.002);
+				if (!to) return;
+				grip = { of, corner };
+				stretch(corner, to, true);
+				tell();
+			}}
+		></button>
+	{/each}
 {/snippet}
 
 {#snippet mover()}
@@ -937,12 +1012,12 @@
 					class="secondary"
 					aria-pressed={aiming}
 					bind:this={aimButton}
-					onclick={() => (aim = aiming ? null : (held?.key ?? null))}
+					onclick={() => (aim = aiming ? null : aimAt)}
 				>
 					{m.fit_aim()}
 				</button>
 			</div>
-			<p class="hint" role="status">
+			<p class="hint" class:visually-hidden={things} role="status">
 				{aiming ? (held.aimed ?? m.fit_aim_how({ name: held.name })) : ''}
 			</p>
 		</div>
@@ -1083,37 +1158,7 @@
 						{/each}
 						{#if chosenRoom && room !== null}
 							{@const [area, i] = [chosenRoom, room]}
-							{#each [0, 1] as const as corner (corner)}
-								{@const at = cornerOf(area, corner)}
-								<button
-									type="button"
-									class="corner"
-									class:selected={chosenCorner === corner}
-									style:left="{at.x * 100}%"
-									style:top="{at.y * 100}%"
-									style:--reach={cornerReach(at, corner)}
-									aria-label={corner === 0
-										? m.fit_room_corner_start({ name: area.name })
-										: m.fit_room_corner_end({ name: area.name })}
-									aria-pressed={chosenCorner === corner}
-									aria-describedby="fit-keys"
-									onclick={() => (grip = { room: i, corner })}
-									onpointerdown={(event) => {
-										grip = { room: i, corner };
-										drag(
-											() => cornerOf(area, corner),
-											(to) => onroom?.(i, resizedRoom(area, corner, to))
-										)(event);
-									}}
-									onkeydown={(event) => {
-										const to = step(event, at, 0.002);
-										if (!to) return;
-										grip = { room: i, corner };
-										onroom?.(i, resizedRoom(area, corner, to));
-										tell();
-									}}
-								></button>
-							{/each}
+							{@render corners(i, area, (corner, to) => onroom?.(i, resizedRoom(area, corner, to)))}
 						{/if}
 					{:else if ratio && drawingCm}
 						{#each showRooms ? rooms : [] as area, i (i)}
@@ -1246,6 +1291,7 @@
 					{#if ratio && drawingCm && things}
 						{#each marked as { one, w, h, across, down } (one.id)}
 							{@const { id, kind, label, at, box, left, n } = one}
+							{@const size = isArea(one) ? sizeOf({ ...box, name: label }) : ''}
 							<button
 								type="button"
 								class="thing {kind}"
@@ -1258,14 +1304,14 @@
 								style:height="{h}px"
 								style:--reach-x="{across}px"
 								style:--reach-y="{down}px"
-								aria-label={label}
+								aria-label={size ? m.fit_room_label({ name: label, size }) : label}
 								aria-pressed={thing === id}
 								aria-describedby="fit-keys"
-								onclick={() => (thing = id)}
+								onclick={() => pickThing(id)}
 								onpointerdown={(event) => {
 									// A finger scrolls over them until it has chosen one.
 									if (event.pointerType !== 'mouse' && thing !== id) return;
-									thing = id;
+									pickThing(id);
 									drag(
 										() => at,
 										(to, done) => onthing?.(id, to, done)
@@ -1274,17 +1320,27 @@
 								onkeydown={(event) => {
 									const way = ARROWS[event.key];
 									if (!way) return;
+									const to = kind === 'room' && step(event, at, 0.002);
 									event.preventDefault();
-									thing = id;
-									onstep?.(id, way, ARROW_CM * (event.shiftKey ? 5 : 1), true);
+									pickThing(id);
+									if (to) onthing?.(id, to, true);
+									else onstep?.(id, way, ARROW_CM * (event.shiftKey ? 5 : 1), true);
 									tell();
 								}}
 							>
 								{#if n}<span class="n">{n}</span>{/if}
-								{#if kind === 'balcony' && w >= nameWidth(label)}<span class="name">
-										{label}
-									</span>{/if}
+								<!-- A room's own name is on the drawing, where it can be read. -->
+								{#if thing === id && size && w >= 34 * text}
+									<span class="name">{label}<br />{size}</span>
+								{:else if (kind === 'balcony' || (mirrored && size)) && w >= nameWidth(label)}
+									<span class="name">{label}</span>
+								{/if}
 							</button>
+						{/each}
+						{#each marked.filter(({ one }) => one.id === thing && isArea(one)) as { one } (one.id)}
+							{@render corners(one.id, { ...one.box, name: one.label }, (corner, to, done) =>
+								onstretch?.(one.id, corner, to, done)
+							)}
 						{/each}
 					{/if}
 					{#if ratio && way && !measuring && !correcting}
@@ -1339,7 +1395,12 @@
 					{/if}
 				</div>
 			</div>
-			{#if ratio && drawingCm && !measuring && !correcting && !way && key.length > 0}
+			{#if things && aiming && held}
+				<!-- Right under the drawing, where the tap is to go: the tools may be below the screen. -->
+				<p class="key aimed" aria-hidden="true">
+					{held.aimed ?? m.fit_aim_how({ name: held.name })}
+				</p>
+			{:else if ratio && drawingCm && !measuring && !correcting && !way && key.length > 0}
 				<ul class="key">
 					{#each key as { sign, text } (sign)}
 						<li>
@@ -1351,6 +1412,7 @@
 					{/each}
 				</ul>
 			{/if}
+			{#if things}<p class="note" role="status">{note}</p>{/if}
 			{#if ratio}
 				<div class="under">
 					<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
@@ -1858,6 +1920,14 @@
 	}
 
 	/* On no wall: drawn where it was read, as what is missing. */
+	/* Its walls are on the drawing: only enough to show that it can be tapped. */
+	.thing.room {
+		z-index: 0;
+		display: block;
+		border-width: 1px;
+		background: color-mix(in srgb, var(--color-drawing-room) 6%, transparent);
+	}
+
 	.thing.left {
 		border-color: var(--color-drawing-line);
 		border-style: dashed;
@@ -1884,7 +1954,12 @@
 		position: absolute;
 		top: 2px;
 		left: 2px;
+		/* Whole in large text too, outside what it names. */
+		width: max-content;
+		max-width: none;
+		overflow: visible;
 		color: var(--color-drawing-room-text);
+		text-align: left;
 	}
 
 	/* As the things above, but only to look at. */
@@ -1949,6 +2024,14 @@
 		list-style: none;
 	}
 
+	.note:empty {
+		display: none;
+	}
+
+	.key.aimed {
+		font-weight: 700;
+	}
+
 	.key li {
 		display: flex;
 		align-items: center;
@@ -1994,7 +2077,7 @@
 		box-shadow: 0 0 0 5px var(--color-shell);
 	}
 
-	.thing.balcony.selected {
+	.thing:is(.room, .balcony).selected {
 		z-index: 1;
 		background: color-mix(in srgb, var(--color-light) 45%, transparent);
 	}
@@ -2020,9 +2103,10 @@
 	}
 
 	/* Outside the room, so that a small one still has a middle to drag. */
+	/* Also over the next tap's target, so that it can be dragged at once. */
 	.corner {
 		position: absolute;
-		z-index: 2;
+		z-index: 5;
 		width: 1rem;
 		height: 1rem;
 		min-height: 0;

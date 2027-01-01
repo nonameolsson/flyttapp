@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Point, Room } from '#lib/furniture.ts';
 import { homeModel, type HomeModel, type Line } from '#lib/plan-model.ts';
 import {
+	balconySpot,
 	balconyWalls,
 	doorOn,
 	doorWalls,
@@ -22,7 +23,9 @@ import {
 	windowCm,
 	windowOn,
 	windowWalls,
-	withBalcony
+	withBalcony,
+	withNewBalcony,
+	withRoomSides
 } from './plan-openings.ts';
 
 // A drawing of 10 × 10 metres, so that a share of 0.1 is a metre.
@@ -99,6 +102,31 @@ describe('a window on a wall', () => {
 		const spot = freeSpot(walls, [], 120, drawing)!;
 		const next = freeSpot(walls, [spot.at], 120, drawing)!;
 		expect(Math.hypot(next.at.x - spot.at.x, next.at.y - spot.at.y)).toBeGreaterThan(0.12);
+	});
+});
+
+describe('a new balcony', () => {
+	const rooms = ROOMS.slice(0, 2);
+	const added = (doors: Point[], front: number | null, own = rooms) => {
+		const home = model(own, doors);
+		const made = withNewBalcony(own, home, 'Balkong', drawing);
+		const spot = balconySpot(home, balconyWalls(made.home, made.balcony, drawing), front, drawing)!;
+		return movedBalcony(made.rooms, made.home, made.balcony, spot.wall, spot.at, drawing);
+	};
+
+	it('comes outside the door that nothing is outside, and not the front one', () => {
+		const made = added([point(7, 7.05), point(2.95, 5)], 0);
+		expect(made.slice(0, 2)).toEqual(rooms);
+		expect(made[2]).toMatchObject({ name: 'Balkong', x1: 0.14, y1: 0.35, x2: 0.29, y2: 0.65 });
+	});
+
+	it('comes on the longest free wall without such a door', () => {
+		expect(added([point(7, 7.05)], 0)[2].name).toBe('Balkong');
+	});
+
+	it('is as deep as the drawing has space for', () => {
+		const atEdge = [room('Vardagsrum', 1, 3, 6, 7)];
+		expect(added([point(0.95, 5)], null, atEdge)[1]).toEqual(room('Balkong', 0, 3.5, 0.9, 6.5));
 	});
 });
 
@@ -271,10 +299,39 @@ describe('marksOf', () => {
 		expect(marks({ rooms })).toEqual(['balcony gone', 'balcony']);
 		expect(marksOf(read, { ...read, rooms }, [], drawing).at(-1)).toMatchObject({ room: 2 });
 	});
-	it('leaves a balcony that AI did not read alone', () => {
-		expect(marks({}, { ...read, rooms: ROOMS.slice(0, 2) })).toEqual([]);
+	it('shows a balcony that AI did not read', () => {
+		expect(marks({}, { ...read, rooms: ROOMS.slice(0, 2) })).toEqual(['balcony']);
+	});
+	it('leaves one alone that AI read under another name', () => {
+		const rooms = ROOMS.with(2, { ...ROOMS[2], name: 'Uterum' });
+		expect(marks({}, { ...read, rooms })).toEqual([]);
 	});
 	it('counts everything as the household’s without a reading', () => {
 		expect(marks({}, { windows: [], doors: [], rooms: [] })).toEqual(['window', 'door']);
+	});
+});
+
+describe('withRoomSides', () => {
+	// Two rooms side by side with a door between them.
+	const rooms = [room('Kök', 2, 2, 4.9, 5), room('Sovrum', 5.1, 2, 8, 5)];
+	const windows = [line(8, 3, 8, 4), line(3, 2, 4, 2)];
+	const doors = [point(5, 3), point(7, 5)];
+	const after = (next: Room) => withRoomSides(rooms, 1, next, windows, doors, drawing);
+
+	it('takes what is in an outer wall along with the wall', () => {
+		const { windows: moved, doors: ways } = after(room('Sovrum', 5.1, 2, 7.5, 4));
+		expect(moved[0]).toEqual(line(7.5, 3, 7.5, 4));
+		expect(ways[1]).toEqual(point(7, 4));
+	});
+	it('leaves another room’s wall alone, and a door that two rooms share', () => {
+		const { windows: moved, doors: ways } = after(room('Sovrum', 5.4, 2, 8, 5));
+		expect(moved[1]).toBe(windows[1]);
+		expect(ways[0]).toBe(doors[0]);
+	});
+	it('keeps a window inside a wall that is shortened', () => {
+		expect(after(room('Sovrum', 5.1, 2, 8, 3.5)).windows[0]).toEqual(line(8, 2.5, 8, 3.5));
+	});
+	it('takes everything along with a room that is moved', () => {
+		expect(after(room('Sovrum', 5.6, 3, 8.5, 6)).windows[0]).toEqual(line(8.5, 4, 8.5, 5));
 	});
 });
