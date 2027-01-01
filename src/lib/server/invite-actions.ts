@@ -1,4 +1,5 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
+import { parseAsksForm, parseBringForm, type BringProblem } from '#lib/bring.ts';
 import { formText } from '#lib/form.ts';
 import {
 	parseAnswerForm,
@@ -16,7 +17,46 @@ import { getLocale } from '#lib/paraglide/runtime.js';
  * the household. `about` says which form an answer belongs to.
  */
 type Event = RequestEvent<{ id: string }>;
-type PersonProblem = 'name' | 'note' | 'parts' | 'stay' | 'many' | 'failed';
+type PersonProblem =
+	'name' | 'note' | 'parts' | 'stay' | 'many' | 'failed' | 'taken' | BringProblem;
+
+/**
+ * What a member writes down that someone brings: only what was changed on the form, as the
+ * friend may have answered meanwhile. False when another one got to a thing first.
+ */
+async function saveBrings(supabase: App.Locals['supabase'], id: string, form: FormData) {
+	const { things, own, food, take, leave } = parseBringForm(form).values;
+	const had = form.getAll('had-thing');
+	const fields = {
+		...(had.length !== things.length || things.some((one) => !had.includes(one))
+			? { brings: things }
+			: {}),
+		...(own !== formText(form, 'had-own') ? { brings_own: own || null } : {}),
+		...(food !== formText(form, 'had-food') ? { food: food || null } : {})
+	};
+	if (Object.keys(fields).length > 0) {
+		const { error } = await supabase.from('move_helper').update(fields).eq('id', id);
+		if (error) throw error;
+	}
+	if (leave.length > 0) {
+		const { error } = await supabase
+			.from('move_item')
+			.update({ brought_by: null })
+			.in('id', leave)
+			.eq('brought_by', id);
+		if (error) throw error;
+	}
+	if (take.length === 0) return true;
+	const { data, error } = await supabase
+		.from('move_item')
+		.update({ brought_by: id })
+		.in('id', take)
+		.eq('from_friends', true)
+		.is('brought_by', null)
+		.select('id');
+	if (error) throw error;
+	return data.length === take.length;
+}
 
 function failed(
 	what: string,
@@ -77,6 +117,9 @@ export const inviteActions = {
 		const about = id ?? 'new-person';
 		const { values, error: wrong } = parseAnswerForm(form);
 		if (wrong) return fail(400, { about, personProblem: wrong });
+		const brings = form.get('brings') === 'yes';
+		const wrongBring = brings && parseBringForm(form).error;
+		if (wrongBring) return fail(400, { about, personProblem: wrongBring });
 		const { data, error } = await locals.supabase.rpc('save_move_helper', {
 			p_listing_id: params.id,
 			p_id: id,
@@ -89,6 +132,14 @@ export const inviteActions = {
 		if (error?.message === 'too_many_helpers')
 			return fail(400, { about, personProblem: 'many' as const });
 		if (error) return failed('Saving a person who helps', about, error);
+		if (brings) {
+			try {
+				if (!(await saveBrings(locals.supabase, data, form)))
+					return fail(400, { about, personProblem: 'taken' as const });
+			} catch (error) {
+				return failed('Saving what a person brings', about, error as { message: string });
+			}
+		}
 		return { about, savedPerson: data };
 	},
 
@@ -196,6 +247,20 @@ export const inviteActions = {
 		return { about: id };
 	},
 
+	/** What friends are asked to bring, and about food. */
+	asks: async ({ request, locals, params }: Event) => {
+		const about = 'asks';
+		const parsed = parseAsksForm(await request.formData());
+		if (!parsed.ok) return fail(400, { about, asksProblem: true });
+		const { error } = await locals.supabase.rpc('set_move_asks', {
+			p_listing_id: params.id,
+			p_asks: parsed.asks,
+			p_food_question: parsed.question
+		});
+		if (error) return failed('Saving what friends are asked to bring', about, error);
+		return { about };
+	},
+
 	/** Whether who answered on the link is the one on the list with the same name. */
 	same: async ({ request, locals }: Event) => {
 		const form = await request.formData();
@@ -236,6 +301,7 @@ export type InviteForm = {
 	personProblem?: PersonProblem;
 	heavyProblem?: 'many' | 'wrong';
 	jobProblem?: JobProblem;
+	asksProblem?: boolean;
 	savedPart?: string;
 	savedPerson?: string;
 	/** The link that opening the invite made; null when one worked already. */

@@ -6,6 +6,8 @@
 	import { resolve } from '$app/paths';
 	import { linkState } from '#lib/finance/finance.ts';
 	import { hasBoxes, helperPage, LABEL_MAX } from '#lib/helper-link.ts';
+	import { lacking } from '#lib/bring.ts';
+	import BringCard from '#lib/helpers/BringCard.svelte';
 	import HeavyThings from '#lib/helpers/HeavyThings.svelte';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
 	import InviteMessages from '#lib/helpers/InviteMessages.svelte';
@@ -259,10 +261,24 @@
 		people={data.people}
 		parts={data.parts}
 		jobs={data.jobs}
+		items={data.items}
+		asks={data.asks}
+		foodQuestion={data.foodQuestion}
 		today={data.today}
 		form={answers}
 		onsaid={(text: string) => (said = text)}
 	/>
+	{#if data.parts.length > 0}
+		<BringCard
+			asks={data.asks}
+			question={data.foodQuestion}
+			items={data.items}
+			people={data.people}
+			listingId={data.listing.id}
+			form={answers}
+			onsaid={(text: string) => (said = text)}
+		/>
+	{/if}
 </div>
 
 {#snippet invite()}
@@ -303,6 +319,8 @@
 				changed={data.changed}
 				{cancelled}
 				jobs={openJobs(data.jobs, data.people, data.parts)}
+				missing={(language: Language) =>
+					lacking(data.people, data.items, data.asks, language).needed}
 				onlanguage={(language: Language) => {
 					draft.language = language;
 					void newLinkIn();
@@ -671,13 +689,13 @@
 		.columns {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			grid-template-rows: auto 1fr;
+			grid-template-rows: auto auto 1fr;
 			align-items: start;
 			gap: 0 1.5rem;
 		}
 
 		.invite {
-			grid-row: span 2;
+			grid-row: span 3;
 		}
 	}
 

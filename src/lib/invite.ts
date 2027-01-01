@@ -1,5 +1,6 @@
 /** The invite to friends who help with the move (spec 7.19, issue #452). Pure, so it is tested. */
 import type { Notice } from '#lib/alerts.ts';
+import { broughtBy } from '#lib/bring.ts';
 import { formText } from '#lib/form.ts';
 import { endsTooEarly } from '#lib/helper-link.ts';
 import { addDays } from '#lib/move-plan.ts';
@@ -419,7 +420,7 @@ export const looksLikeAddress = (text: string): boolean =>
 	);
 
 /** As `private.has_personnummer()`. */
-const hasPersonnummer = (text: string) =>
+export const hasPersonnummer = (text: string) =>
 	/(?:^|\D)(?:19|20)?\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]|[6-8]\d|9[01])[-+]\d{4}(?:\D|$)/.test(
 		text
 	);
@@ -803,8 +804,26 @@ export function answersNotice({
 		kind: 'helper_answer',
 		listingId: null
 	} as const;
-	// Nobody's answer is new, only who does what.
-	if (answers.every(({ jobs_only }) => jobs_only))
+	/** What they do and bring, beside coming. */
+	const extras = ({ jobs, things, own, items }: (typeof answers)[number]) => {
+		const brings = broughtBy({ things, own, items }, language);
+		return [
+			jobs.length > 0 && m.invite_jobs_of({ jobs: list.format(jobs) }, options),
+			brings.length > 0 && m.bring_notice_body({ things: list.format(brings) }, options)
+		]
+			.filter(Boolean)
+			.join('. ');
+	};
+	// Nobody's answer is new, only who does or brings what.
+	if (answers.every(({ jobs_only }) => jobs_only)) {
+		if (answers.some(({ bring_new }) => bring_new))
+			return {
+				title: one
+					? m.bring_notice_title({ name: first.name }, options)
+					: m.bring_notice_title_many({ count: answers.length }, options),
+				body: (one && extras(first)) || m.bring_notice_see({}, options),
+				...rest
+			};
 		return {
 			title: !one
 				? m.invite_notice_jobs_title({ count: answers.length }, options)
@@ -817,10 +836,8 @@ export function answersNotice({
 					: m.invite_notice_jobs_see({}, options),
 			...rest
 		};
-	const doing =
-		one && first.jobs.length > 0
-			? `. ${m.invite_jobs_of({ jobs: list.format(first.jobs) }, options)}`
-			: '';
+	}
+	const more = one ? extras(first) : '';
 	return {
 		title: !one
 			? m.invite_notice_title({ count: answers.length }, options)
@@ -842,7 +859,7 @@ export function answersNotice({
 								? `${partName(part, language)} (${staySays(stay, language)})`
 								: partName(part, language);
 						})
-					) + doing
+					) + (more && `. ${more}`)
 				: m.invite_notice_see({}, options),
 		...rest
 	};

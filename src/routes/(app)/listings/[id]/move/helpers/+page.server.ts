@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
+import { VEHICLES } from '#lib/bring.ts';
 import { formText } from '#lib/form.ts';
 import {
 	endsTooEarly,
@@ -52,7 +53,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 	const { id: planId, move_in_on: moveOn } = plan.data;
 
-	const [links, parts, invite, people, heavy, furniture, jobs] = await Promise.all([
+	const [links, parts, invite, people, heavy, furniture, jobs, items] = await Promise.all([
 		locals.supabase
 			.from('helper_link')
 			.select('id, token, label, language, created_at, expires_at, revoked_at')
@@ -65,13 +66,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.order('created_at'),
 		locals.supabase
 			.from('move_invite')
-			.select('open, show_times, show_addresses, addresses_to, show_names, keep_days')
+			.select(
+				'open, show_times, show_addresses, addresses_to, show_names, keep_days, asks, food_question'
+			)
 			.eq('plan_id', planId)
 			.maybeSingle(),
 		locals.supabase
 			.from('move_helper')
 			.select(
-				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, move_helper_part (part_id, day, starts_at, time_known, stays_from, stays_until)'
+				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, brings, brings_own, food, move_helper_part (part_id, day, starts_at, time_known, stays_from, stays_until)'
 			)
 			.eq('plan_id', planId)
 			.order('created_at'),
@@ -86,6 +89,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.select('id, part_id, name, note, needed, move_helper_job (helper_id)')
 			.eq('plan_id', planId)
 			.order('created_at')
+			.order('id'),
+		locals.supabase
+			.from('move_item')
+			.select('id, name, quantity, brought_by')
+			.eq('plan_id', planId)
+			.eq('from_friends', true)
+			// What is bought is nothing to ask for; what someone brings still is theirs.
+			.or('done_at.is.null,brought_by.not.is.null')
+			.order('created_at')
 			.order('id')
 	]);
 	if (
@@ -95,7 +107,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		people.error ||
 		heavy.error ||
 		furniture.error ||
-		jobs.error
+		jobs.error ||
+		items.error
 	)
 		error(500, 'The helpers could not be loaded');
 	// Counted by the database, one link at a time: rows fetched to be counted
@@ -112,7 +125,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	);
 	if (views.some((view) => view.error)) error(500, 'The links could not be loaded');
 
-	const settings = invite.data ?? INVITE_DEFAULTS;
+	const { asks, food_question, ...settings } = invite.data ?? {
+		...INVITE_DEFAULTS,
+		asks: [...VEHICLES],
+		food_question: null
+	};
 	/** When the move is done, which the links are to last until. */
 	const lastDay = lastDayOf(moveOn, parts.data);
 	return {
@@ -125,6 +142,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** The invite as it is today to who just looks. */
 		asSeen: asSeen.data,
 		settings,
+		/** What friends are asked to bring and eat, and what is on the list "To buy". */
+		asks,
+		foodQuestion: food_question,
+		items: items.data,
 		today: from,
 		lastDay,
 		parts: withRoute(parts.data),

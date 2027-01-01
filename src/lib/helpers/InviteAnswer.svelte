@@ -25,6 +25,8 @@
 		type AnswerValues,
 		type InvitePart
 	} from '#lib/invite.ts';
+	import { iBring } from '#lib/bring.ts';
+	import FriendBrings from '#lib/helpers/FriendBrings.svelte';
 	import FriendJobs from '#lib/helpers/FriendJobs.svelte';
 	import AddToCalendar from '#lib/helpers/AddToCalendar.svelte';
 	import { forCalendar } from '#lib/invite-calendar.ts';
@@ -93,6 +95,7 @@
 	/** Theirs to answer again, first on the page; once the invite is closed nobody can. */
 	const again = $derived(closed ? [] : going.filter(newDay));
 	const settled = $derived(going.filter((part) => !again.includes(part)));
+	const brings = $derived(mine?.bring ? iBring(mine.bring, locale) : []);
 	const calendar = $derived(own ? [] : forCalendar(going, today));
 
 	const asking = $derived(!closed && (!mine || changing));
@@ -401,6 +404,9 @@
 				{@render comingTo(settled)}
 			{/if}
 			<FriendJobs parts={own ? [] : settled} {locale} fixed={closed} {onsent} {onrefused} />
+			{#if mine.bring && settled.length > 0 && !own}
+				<FriendBrings bring={mine.bring} {locale} fixed={closed} {onsent} {onrefused} />
+			{/if}
 			{#if heavy.length > 0 && going.some(({ kind }) => kind === 'out' || kind === 'in')}
 				<p>{m.invite_first_heavy({ things: heavy.join(' · ') }, options)}</p>
 			{/if}
@@ -577,6 +583,9 @@
 					{#if looksLikeCode(note)}{m.invite_code_warning({}, options)}{/if}
 				</p>
 			</div>
+			{#if brings.length > 0}
+				<p>{m.bring_page_held({ things: list.format(brings) }, options)}</p>
+			{/if}
 			{#if lost || (stopped && !(stopped === 'changed' && gone.length > 0))}
 				<p class="error" id="answer-error" role="alert" tabindex="-1">
 					{lost ? m.invite_error_lost({}, options) : stopped && messages[stopped]({}, options)}
