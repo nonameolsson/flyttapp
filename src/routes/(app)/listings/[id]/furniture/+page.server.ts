@@ -8,6 +8,20 @@ import {
 	parseRooms,
 	parseScaleForm
 } from '#lib/furniture.ts';
+import {
+	mirrorBox,
+	mirrorLine,
+	mirrorMaterials,
+	mirrorMeasure,
+	mirrorPlace,
+	mirrorPoint,
+	mirrorScale,
+	mirrorTurn,
+	turnIf,
+	turnMaterials,
+	turnState
+} from '#lib/plan-mirror.ts';
+import { ownOpenings, parseDoorChanges, parseWindows } from '#lib/plan-openings.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { mergeMaterials, parseMaterials } from '#lib/plan-materials.ts';
 import { savedReading } from '#lib/plan-reading.ts';
@@ -20,6 +34,24 @@ import { roomsOf } from '#lib/server/plan-print.ts';
 import { detectFacing, isFacing } from '#lib/sun.ts';
 import type { Json } from '#lib/supabase/database.types.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+/**
+ * Which drawing a form is about, and how what it sends is turned to how it is saved: a page that
+ * shows the plan mirrored sends its places mirrored too (`PlanInput.svelte`).
+ */
+const drawingOf = (form: FormData) => ({
+	plan: formText(form, 'plan'),
+	turn: turnIf(form.get('mirrored') === '1')
+});
+
+/** A form's field with JSON in it; null when it is none. */
+function jsonOf(form: FormData, field: string): unknown {
+	try {
+		return JSON.parse(formText(form, field));
+	} catch {
+		return null;
+	}
+}
 
 /**
  * "Does our furniture fit?" (spec 7.21): the household's furniture on a home's
@@ -35,6 +67,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		places,
 		readings,
 		rooms,
+		corrections,
 		photos,
 		cleared,
 		looks,
@@ -71,6 +104,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.eq('listing_id', params.id),
 		locals.supabase.from('plan_rooms').select('plan_url, rooms').eq('listing_id', params.id),
 		locals.supabase
+			.from('plan_correction')
+			.select('plan_url, windows, doors, mirrored')
+			.eq('listing_id', params.id),
+		locals.supabase
 			.from('viewing_photo')
 			.select('id')
 			.eq('listing_id', params.id)
@@ -101,6 +138,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		scales.error ??
 		places.error ??
 		rooms.error ??
+		// Mirrored, what is moved here would otherwise be saved on the wrong side.
+		corrections.error ??
 		// A measured door that is left out would change an answer without a word.
 		doors.error;
 	if (failed || !measures) {
@@ -121,6 +160,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const wanted = Number(url.searchParams.get('plan') ?? 1) - 1;
 	const open = plans[wanted] ? wanted : 0;
 	const plan = plans[open]?.url ?? null;
+	const of = <T extends { plan_url: string }>(rows: T[] | null) =>
+		rows?.find((row) => row.plan_url === plan) ?? null;
+	const correction = of(corrections.data);
+	const mirrored = correction?.mirrored ?? false;
+	const turn = turnIf(mirrored);
+	const own = ownOpenings(correction);
+	const scale = of(scales.data);
 	const adPhotos = listing_image.toSorted((a, b) => a.position - b.position).map(({ url }) => url);
 	return {
 		listing: home,
@@ -134,8 +180,18 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			ad: adPhotos
 		},
 		furniture: furniture.data ?? [],
-		scale: scales.data?.find((scale) => scale.plan_url === plan) ?? null,
-		places: (places.data ?? []).filter((place) => place.plan_url === plan),
+		/**
+		 * The plan is shown left to right. Everything about it here is turned already, and what
+		 * the page saves is turned back.
+		 */
+		mirrored,
+		scale: scale && {
+			...turn(scale, mirrorScale),
+			north: turn(scale.north, mirrorTurn)
+		},
+		places: (places.data ?? [])
+			.filter((place) => place.plan_url === plan)
+			.map((place) => turn(place, mirrorPlace)),
 		/** The home's other drawings, which are printed together with this one. */
 		others: plans
 			.filter(({ url }) => url !== plan)
@@ -147,25 +203,31 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 					.map(({ furniture_id }) => furniture_id)
 			})),
 		/** What AI read off this plan, and whether it can be asked. */
-		reading: readingState(readings.data?.find((row) => row.plan_url === plan) ?? null),
+		reading: turn(readingState(of(readings.data)), turnState),
 		ai,
 		/** The rooms as a member corrected them; null while the AI's stand. */
-		rooms: parseRooms(rooms.data?.find((row) => row.plan_url === plan)?.rooms),
+		rooms: turn(parseRooms(of(rooms.data)?.rooms), (all) => all.map(mirrorBox)),
+		/** The windows and doors as a member corrected them; null while the AI's stand. */
+		own: {
+			windows: turn(own.windows, (all) => all.map(mirrorLine)),
+			doors: turn(own.doors, (all) => all.map(mirrorPoint))
+		},
 		/** What the household measured in the rooms on this plan, which corrects it (7.15). */
-		measures: measures.filter(({ plan_url }) => plan_url === plan),
+		measures: measures
+			.filter(({ plan_url }) => plan_url === plan)
+			.map((measure) => turn(measure, mirrorMeasure)),
 		/** How high the ceiling is, in cm, when it is measured. */
 		ceiling: ceilingOf(measures),
 		/** The doors that the household has measured or said is the front one. */
-		doors: (doors.data ?? []).filter((door) => door.plan_url === plan),
+		doors: (doors.data ?? [])
+			.filter((door) => door.plan_url === plan)
+			.map((door) => turn(door, mirrorPoint)),
 		/** The drawing's own furniture as a member marked it; null while the AI's stands. */
-		cleared: parseRooms(cleared.data?.find((row) => row.plan_url === plan)?.pieces),
+		cleared: turn(parseRooms(of(cleared.data)?.pieces), (all) => all.map(mirrorBox)),
 		/** What AI read off the ad's photos about floors, walls and kitchen, for the 3D view. */
-		materialsRead: materialsState(
-			looksRead.data?.find((row) => row.plan_url === plan) ?? null,
-			photosHash(adPhotos)
-		),
+		materialsRead: turn(materialsState(of(looksRead.data), photosHash(adPhotos)), turnMaterials),
 		/** The rooms and the kitchen that a member has corrected, which count before the AI's. */
-		materials: parseMaterials(looks.data?.find((row) => row.plan_url === plan)?.materials)
+		materials: turn(parseMaterials(of(looks.data)?.materials), mirrorMaterials)
 	};
 };
 
@@ -173,7 +235,7 @@ export const actions: Actions = {
 	/** How long the member's line is; everything on the plan follows from it. */
 	scale: async ({ request, locals, params }) => {
 		const form = await request.formData();
-		const plan = formText(form, 'plan');
+		const { plan, turn } = drawingOf(form);
 		const parsed = parseScaleForm(form);
 		const ratio = parseRatio(formText(form, 'ratio'));
 		if (!parsed.ok || !plan) {
@@ -182,7 +244,7 @@ export const actions: Actions = {
 		const { error: saveError } = await locals.supabase.from('plan_scale').upsert({
 			listing_id: params.id,
 			plan_url: plan,
-			...parsed.value,
+			...turn(parsed.value, mirrorScale),
 			// Without it the feed's estimate waits for the hourly run to look it up.
 			...(ratio !== null && { ratio })
 		});
@@ -196,15 +258,16 @@ export const actions: Actions = {
 	/** Where north is on the plan; empty for what AI read. The scale's row is there by then. */
 	north: async ({ request, locals, params }) => {
 		const form = await request.formData();
+		const { plan, turn } = drawingOf(form);
 		const typed = formText(form, 'north');
 		const north = typed === '' ? null : Number(typed);
 		if (north !== null && !(Number.isInteger(north) && north >= 0 && north < 360))
 			return fail(400, { northProblem: true });
 		const { data, error: saveError } = await locals.supabase
 			.from('plan_scale')
-			.update({ north })
+			.update({ north: turn(north, mirrorTurn) })
 			.eq('listing_id', params.id)
-			.eq('plan_url', formText(form, 'plan'))
+			.eq('plan_url', plan)
 			.select('plan_url');
 		if (saveError || data.length === 0) {
 			if (saveError) console.error('Saving north failed', saveError.code, saveError.message);
@@ -216,7 +279,8 @@ export const actions: Actions = {
 	/** How wide a door is; empty takes the measurement back. */
 	door: async ({ request, locals, params }) => {
 		const form = await request.formData();
-		const [plan, at] = [formText(form, 'plan'), parseDoorPlace(form)];
+		const { plan, turn } = drawingOf(form);
+		const at = turn(parseDoorPlace(form), mirrorPoint);
 		const width_cm = parseDoorWidth(formText(form, 'width'));
 		if (!plan || !at || width_cm === undefined) return fail(400, { doorProblem: true });
 		const { error: saveError } = await locals.supabase
@@ -249,7 +313,8 @@ export const actions: Actions = {
 	/** Which door is the front one; the database lets go of the one before. */
 	front: async ({ request, locals, params }) => {
 		const form = await request.formData();
-		const [plan, at] = [formText(form, 'plan'), parseDoorPlace(form)];
+		const { plan, turn } = drawingOf(form);
+		const at = turn(parseDoorPlace(form), mirrorPoint);
 		if (!plan || !at) return fail(400, { doorProblem: true });
 		const { error: saveError } = await locals.supabase
 			.from('plan_door')
@@ -264,13 +329,8 @@ export const actions: Actions = {
 	/** Every room on the plan at once, as the member left them. */
 	rooms: async ({ request, locals, params }) => {
 		const form = await request.formData();
-		const plan = formText(form, 'plan');
-		let rooms: ReturnType<typeof parseRooms> = null;
-		try {
-			rooms = parseRooms(JSON.parse(formText(form, 'rooms')));
-		} catch {
-			// Not JSON, so not rooms.
-		}
+		const { plan, turn } = drawingOf(form);
+		const rooms = turn(parseRooms(jsonOf(form, 'rooms')), (all) => all.map(mirrorBox));
 		if (!rooms || !plan) return fail(400, { roomsProblem: 'invalid' as const });
 		const { error: saveError } = await locals.supabase
 			.from('plan_rooms')
@@ -282,16 +342,64 @@ export const actions: Actions = {
 		return { roomed: true };
 	},
 
+	/**
+	 * The windows, the doors and a moved balcony, all at once. What the form leaves out is not
+	 * changed, so that the AI's stand until a member has said otherwise.
+	 */
+	openings: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const { plan, turn } = drawingOf(form);
+		const sent = (field: string) => formText(form, field) !== '';
+		const windows = turn(parseWindows(jsonOf(form, 'windows')), (all) => all.map(mirrorLine));
+		const rooms = turn(parseRooms(jsonOf(form, 'rooms')), (all) => all.map(mirrorBox));
+		const doors = parseDoorChanges(jsonOf(form, 'doors'));
+		if (
+			!plan ||
+			(sent('windows') && !windows) ||
+			(sent('doors') && !doors) ||
+			(sent('rooms') && !rooms)
+		)
+			return fail(400, { openingsProblem: true });
+		const { error: saveError } = await locals.supabase.rpc('save_plan_openings', {
+			p_listing_id: params.id,
+			p_plan_url: plan,
+			p_windows: windows as unknown as Json,
+			p_doors:
+				doors?.map((door) => {
+					const { x, y, was, ...width } = turn(door, mirrorPoint);
+					const before = turn(was, mirrorPoint);
+					return { x, y, was_x: before?.x ?? null, was_y: before?.y ?? null, ...width };
+				}) ?? null,
+			p_rooms: rooms as unknown as Json
+		});
+		if (saveError) {
+			console.error('Saving windows and doors failed', saveError.code, saveError.message);
+			return fail(500, { openingsProblem: true });
+		}
+		return { opened: true };
+	},
+
+	/** The plan is drawn the wrong way round, or is not after all. */
+	mirror: async ({ request, locals, params }) => {
+		const form = await request.formData();
+		const plan = formText(form, 'plan');
+		if (!plan) return fail(400, { mirrorProblem: true });
+		const mirrored = form.get('mirror') === '1';
+		const { error: saveError } = await locals.supabase
+			.from('plan_correction')
+			.upsert({ listing_id: params.id, plan_url: plan, mirrored });
+		if (saveError) {
+			console.error('Mirroring a floor plan failed', saveError.code, saveError.message);
+			return fail(500, { mirrorProblem: true });
+		}
+		return { mirrored };
+	},
+
 	/** The furniture that is drawn on the plan and is to be cleared away, all of it at once. */
 	cleared: async ({ request, locals, params }) => {
 		const form = await request.formData();
-		const plan = formText(form, 'plan');
-		let pieces: ReturnType<typeof parseRooms> = null;
-		try {
-			pieces = parseRooms(JSON.parse(formText(form, 'pieces')));
-		} catch {
-			// Not JSON, so not furniture.
-		}
+		const { plan, turn } = drawingOf(form);
+		const pieces = turn(parseRooms(jsonOf(form, 'pieces')), (all) => all.map(mirrorBox));
 		if (!pieces || !plan) return fail(400, { clearedProblem: 'invalid' as const });
 		const { error: saveError } = await locals.supabase
 			.from('plan_cleared')
@@ -309,13 +417,8 @@ export const actions: Actions = {
 	 */
 	materials: async ({ request, locals, params }) => {
 		const form = await request.formData();
-		const plan = formText(form, 'plan');
-		let materials: ReturnType<typeof parseMaterials> = null;
-		try {
-			materials = parseMaterials(JSON.parse(formText(form, 'materials')));
-		} catch {
-			// Not JSON, so not materials.
-		}
+		const { plan, turn } = drawingOf(form);
+		const materials = turn(parseMaterials(jsonOf(form, 'materials')), mirrorMaterials);
 		if (!materials || !plan) return fail(400, { materialsProblem: 'invalid' as const });
 		const key = { listing_id: params.id, plan_url: plan };
 		const [{ data: corrected }, { data: read }] = await Promise.all([

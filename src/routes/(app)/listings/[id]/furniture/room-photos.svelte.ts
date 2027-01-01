@@ -118,6 +118,8 @@ export class RoomPhotos {
 		plan: string;
 		/** Where the drawing is shown from. */
 		picture: string;
+		/** The drawing is shown left to right. */
+		mirrored: boolean;
 		photos: () => { own: string[]; ad: string[] };
 		rooms: () => Room[];
 		drawingCm: () => number | null;
@@ -136,6 +138,9 @@ export class RoomPhotos {
 	/** The page where photos are taken during a viewing. */
 	get viewing() {
 		return resolve('/(app)/listings/[id]/viewing', { id: this.#from.listing });
+	}
+	get mirrored() {
+		return this.#from.mirrored;
 	}
 	get picture() {
 		return this.#from.picture;

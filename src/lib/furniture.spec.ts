@@ -139,8 +139,12 @@ describe('placing', () => {
 		expect(parsePlaceChange({ plan: 'https://a', furniture, place })).toEqual({
 			plan: 'https://a',
 			furniture,
-			place
+			place,
+			mirrored: false
 		});
+		expect(
+			parsePlaceChange({ plan: 'https://a', furniture, place, mirrored: true })?.mirrored
+		).toBe(true);
 		expect(parsePlaceChange({ plan: 'https://a', furniture, place: null })?.place).toBeNull();
 	});
 

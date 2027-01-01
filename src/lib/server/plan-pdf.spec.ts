@@ -42,6 +42,7 @@ const numbered = (count: number, placed: number, inRooms = rooms) =>
 				scale: { ax: 0.1, ay: 0.95, bx: 0.6, by: 0.95, length_cm: 500 },
 				measures: [],
 				rooms: inRooms,
+				mirrored: false,
 				drawn: [],
 				places: new Map(
 					pieces(placed).map(({ id }, i): [string, Place] => [
@@ -66,7 +67,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('printPicture', () => {
 	const scale = { ax: 0.1, ay: 0.5, bx: 0.6, by: 0.5, length_cm: 500 };
-	const bare = { scale, measures: [], rooms: [], drawn: [], pieces: [] };
+	const bare = { scale, measures: [], rooms: [], mirrored: false, drawn: [], pieces: [] };
 	it('is grey, without its empty edges and without the furniture drawn on it', async () => {
 		const file = await drawing(600, 400).gif().toBuffer();
 		const drawn = [{ name: 'Säng', x1: 98 / 600, y1: 98 / 400, x2: 142 / 600, y2: 142 / 400 }];
@@ -106,6 +107,33 @@ describe('printPicture', () => {
 	it('is the right way up when the picture says how it was held', async () => {
 		const file = await drawing(600, 400).jpeg().withMetadata({ orientation: 6 }).toBuffer();
 		expect((await printPicture(file, bare)).ratio).toBeCloseTo(2 / 3);
+	});
+
+	it('is turned left to right when the app shows it mirrored, also when it was held on its side', async () => {
+		const marked = sharp({ create: { width: 600, height: 400, channels: 3, background: '#fff' } })
+			.composite([
+				{
+					input: Buffer.from(
+						'<svg width="600" height="400"><path d="M5 5H595V395H5Z" fill="none" stroke="#000" stroke-width="6"/><rect x="60" y="60" width="60" height="60"/></svg>'
+					)
+				}
+			])
+			.jpeg();
+		const darkIn = async (file: Buffer, at: { x: number; y: number }) => {
+			const { jpeg, part } = await printPicture(file, { ...bare, mirrored: true });
+			const { data, info } = await sharp(jpeg).raw().toBuffer({ resolveWithObject: true });
+			const [x, y] = [
+				Math.round(((at.x - part.x1) / (part.x2 - part.x1)) * info.width),
+				Math.round(((at.y - part.y1) / (part.y2 - part.y1)) * info.height)
+			];
+			return data[(y * info.width + x) * info.channels] < 120;
+		};
+		const upright = await marked.toBuffer();
+		expect(await darkIn(upright, { x: 1 - 90 / 600, y: 90 / 400 })).toBe(true);
+		expect(await darkIn(upright, { x: 90 / 600, y: 90 / 400 })).toBe(false);
+		// Turned a quarter clockwise the mark is at the top right, and mirrored at the top left.
+		const held = await sharp(upright).withMetadata({ orientation: 6 }).toBuffer();
+		expect(await darkIn(held, { x: 90 / 400, y: 90 / 600 })).toBe(true);
 	});
 
 	it('has the scale that was measured in the home, also without a line', async () => {

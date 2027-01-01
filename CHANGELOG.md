@@ -11,6 +11,13 @@ Korten i Hitta och raderna på en bostads sida är kortare, och raderna under Vi
 På korten står nu bara de datum som avgör: när bostaden är ledig och sista dagen att söka. Inkomsten jämfört med hyran, vad ni bör fråga om, när annonsen publicerades och var den finns står på bostadens sida.
 
 Spec: 7.2, 9. Page: /us.
+## 2027-01-01 — Added — Rätta fönster, dörrar och balkong på planlösningen
+
+Saknas ett fönster eller sitter balkongen på fel sida kan ni nu rätta planlösningen, och 3D-vyn följer med.
+
+Under Rätta ritningen lägger ni till, flyttar och tar bort fönster och dörrar. När ni flyttar balkongen följer dörren och fönstren mot den med. Ritningen visar det ni har rättat i blått och kryssar över det som inte stämmer. Är hela ritningen spegelvänd mot hemmet vänder ni den med ett tryck, och möblerna och måtten vänds också. Appen säger också till om ett fönster på ritningen inte kunde placeras i 3D.
+
+Spec: 7.21.
 
 ## 2027-01-01 — Improved — Appen är lättare att gå runt i på telefonen
 

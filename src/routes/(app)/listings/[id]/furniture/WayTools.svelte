@@ -17,6 +17,7 @@
 	import { DOOR_M, heightOf, type Passage } from '#lib/plan-model.ts';
 	import { leastSide, type Carried, type Narrow, type Pose } from '#lib/plan-way.ts';
 	import type { NoAnswer, WayIn } from './way-in.svelte.ts';
+	import PlanInput from './PlanInput.svelte';
 
 	/** Under the drawing: whether the chosen piece looks able to be carried in (spec 7.21). */
 	let {
@@ -272,7 +273,7 @@
 									return setWidth(door)(input);
 								}}
 							>
-								<input type="hidden" name="plan" value={plan} />
+								<PlanInput {plan} />
 								<input type="hidden" name="x" value={door.x} />
 								<input type="hidden" name="y" value={door.y} />
 								<label>
@@ -350,7 +351,7 @@
 					onchange={pickFront}
 					use:enhance={(input) => (picked ? setFront(input) : input.cancel())}
 				>
-					<input type="hidden" name="plan" value={plan} />
+					<PlanInput {plan} />
 					<input type="hidden" name="x" value={picked?.x ?? ''} />
 					<input type="hidden" name="y" value={picked?.y ?? ''} />
 					<label

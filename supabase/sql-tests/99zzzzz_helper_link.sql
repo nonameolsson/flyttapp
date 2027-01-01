@@ -169,6 +169,7 @@ select test.assert(
 		"rooms": [{"name": "Kök", "letter": "K", "tape": "red"}],
 		"plans": [{
 			"ratio": null,
+			"mirrored": false,
 			"rooms": [{"name": "Kök", "x1": 0.1, "y1": 0.1, "x2": 0.5, "y2": 0.5}],
 			"furniture": [{"name": "Matbord", "x": 0.25, "y": 0.25}]
 		}]

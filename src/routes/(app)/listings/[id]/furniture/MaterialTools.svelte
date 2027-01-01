@@ -18,6 +18,7 @@
 		type WallKind
 	} from '#lib/plan-materials.ts';
 	import type { RoomLooks } from './room-looks.svelte.ts';
+	import PlanInput from './PlanInput.svelte';
 
 	/**
 	 * What the home in 3D is made of, corrected under the picture. Where it comes from is said
@@ -245,7 +246,7 @@
 	<div class="materials">
 		<h3 tabindex="-1" bind:this={title}>{name}</h3>
 		<form method="POST" action="?/materials" use:enhance={save}>
-			<input type="hidden" name="plan" value={plan} />
+			<PlanInput {plan} />
 			<input type="hidden" name="materials" value={looks.sent} />
 			{#if looks.draft.fresh}<input type="hidden" name="fresh" value="1" />{/if}
 			<label>
