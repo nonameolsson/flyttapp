@@ -176,6 +176,15 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 						label: m.move_title()
 					}
 	}),
+	'/(app)/listings/[id]/move/helpers': ({ listing }) => ({
+		title: m.helpers_title(),
+		back: {
+			href: listing
+				? resolve('/(app)/listings/[id]/move/boxes', { id: listing.id })
+				: resolve('/(app)'),
+			label: m.boxes_title()
+		}
+	}),
 	'/(app)/listings/[id]/viewing': ({ listing }) => ({
 		title: listing ? listingName(listing) : '',
 		back: toListing(listing?.id, m.viewing_back())
