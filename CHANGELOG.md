@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Introduktionen passar den som redan hittat bostad
+
+Den som är ny i appen säger först om ni letar bostad eller redan har hittat en.
+
+Har ni hittat en skriver ni adressen och inflyttningsdagen, och kommer direkt till flyttplanen. Letar ni får ni också svara på om andrahand går bra.
+
+Den som bjuds in slipper frågorna om önskemål när ni redan har bostäder på gång, och kommer direkt dit ni är.
+
+Spec: 7.1, 7.13.
+
 ## 2027-01-01 — Improved — Bostadens sida visar vad den mer kan svara på
 
 En bostads sida säger nu vad den mer kan svara på, och vad ni behöver lägga in för det.
