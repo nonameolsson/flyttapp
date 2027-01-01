@@ -29,6 +29,7 @@ function alertForm(overrides: Record<string, string | null> = {}): FormData {
 		quiet_hours_start: '22:00',
 		quiet_hours_end: '07:00',
 		reminder_saved_days: '3',
+		reminder_follow_up_days: '7',
 		digest_mode: 'off',
 		digest_time: '08:00',
 		notify_status_changes: 'all',
@@ -187,6 +188,7 @@ describe('parseAlertForm', () => {
 				quiet_hours_end: '07:00',
 				reminder_hours_before: [24, 2],
 				reminder_saved_days: 3,
+				reminder_follow_up_days: 7,
 				digest_mode: 'off',
 				digest_time: '08:00',
 				notify_status_changes: 'all',
@@ -243,6 +245,16 @@ describe('parseAlertForm', () => {
 		expect(result.ok && 'include_utilities' in result.value).toBe(false);
 	});
 
+	it('reads the days before an application is followed up, 0 as never', () => {
+		const off = parseAlertForm(alertForm({ reminder_follow_up_days: '0' }));
+		expect(off.ok && off.value.reminder_follow_up_days).toBe(0);
+		for (const odd of ['', '4', '-7'])
+			expect(parseAlertForm(alertForm({ reminder_follow_up_days: odd }))).toMatchObject({
+				ok: false,
+				errors: { reminder_follow_up_days: 'invalid' }
+			});
+	});
+
 	it('reads reminder settings, with none ticked as off', () => {
 		const off = parseAlertForm(
 			alertForm({ reminder_hours_before: null, reminder_saved_days: '0' })
@@ -284,6 +296,7 @@ describe('parseAlertForm', () => {
 				quiet_hours_end: '07:00',
 				reminder_hours_before: [24, 2],
 				reminder_saved_days: 3,
+				reminder_follow_up_days: 7,
 				digest_mode: 'off',
 				digest_time: '08:00',
 				notify_status_changes: 'all',

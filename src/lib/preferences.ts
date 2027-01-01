@@ -1,3 +1,4 @@
+import { FOLLOW_UP_DAY_OPTIONS } from '#lib/follow-up.ts';
 import { formText as text } from '#lib/form.ts';
 import type {
 	DigestMode,
@@ -41,6 +42,7 @@ export type AlertInput = Pick<
 	| 'quiet_hours_end'
 	| 'reminder_hours_before'
 	| 'reminder_saved_days'
+	| 'reminder_follow_up_days'
 	| 'digest_mode'
 	| 'digest_time'
 	| 'notify_status_changes'
@@ -247,6 +249,9 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 		/^\d+$/.test(savedDays)
 			? Number(savedDays)
 			: null;
+	const followUpDays = text(form, 'reminder_follow_up_days');
+	const reminder_follow_up_days =
+		FOLLOW_UP_DAY_OPTIONS.find((days) => String(days) === followUpDays) ?? null;
 	const modeValue = text(form, 'digest_mode');
 	const digest_mode = (DIGEST_MODES as readonly string[]).includes(modeValue)
 		? (modeValue as DigestMode)
@@ -263,6 +268,7 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 	if (quiet_hours_end === null) errors.quiet_hours_end = 'invalid';
 	if (hourValues.length !== reminder_hours_before.length) errors.reminder_hours_before = 'invalid';
 	if (reminder_saved_days === null) errors.reminder_saved_days = 'invalid';
+	if (reminder_follow_up_days === null) errors.reminder_follow_up_days = 'invalid';
 	if (digest_mode === null) errors.digest_mode = 'invalid';
 	if (digest_time === null) errors.digest_time = 'invalid';
 	if (notify_status_changes === null) errors.notify_status_changes = 'invalid';
@@ -274,6 +280,7 @@ export function parseAlertForm(form: FormData): ParsedAlerts {
 		quiet_hours_end: quiet_hours_end!,
 		reminder_hours_before: [...reminder_hours_before],
 		reminder_saved_days: reminder_saved_days!,
+		reminder_follow_up_days: reminder_follow_up_days!,
 		digest_mode: digest_mode!,
 		digest_time: digest_time!,
 		notify_status_changes: notify_status_changes!,

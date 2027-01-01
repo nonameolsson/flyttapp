@@ -12,6 +12,16 @@ Den egna sidan Flyttplan är borta, men gamla notiser och länkar leder rätt. N
 
 Spec: 7.19, 9.
 
+## 2027-01-01 — Added — Påminnelse om att följa upp en ansökan
+
+En vecka efter att ni har sökt en bostad frågar appen om hyresvärden har svarat.
+
+På bostadens sida kan ni skriva igen med ett kort färdigt brev, säga vad ni fick för svar eller vänta lite till. Har inget hänt får ni frågan en gång till. På gång frågar från samma dag, och slutar fråga när ni har skrivit igen.
+
+Du väljer själv antalet dagar, eller stänger av påminnelsen, under Vi > Notiser. Bostäder som går efter kötid frågar appen inte om.
+
+Spec: 7.7, 7.6, 7.3. Page: /settings.
+
 ## 2027-01-01 — Improved — Mindre text och fler ikoner
 
 Korten i Hitta och raderna på en bostads sida är kortare, och raderna under Vi och Flytten och på bostadens sida har fått ikoner.

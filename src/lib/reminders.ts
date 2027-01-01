@@ -1,4 +1,6 @@
 import { isQuietTime, isValidTimeZone, listingSummary, type Notice } from '#lib/alerts.ts';
+import { addDays, countedFrom } from '#lib/follow-up.ts';
+import { queueLandlordOf } from '#lib/letting.ts';
 import { localToInstant } from '#lib/listings/status.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type {
@@ -20,6 +22,9 @@ import type {
  *   member's hours, else on the day itself.
  * - saved: a saved listing with no known last day, after the member's chosen
  *   number of days in Saved.
+ * - follow_up: an application, after the member's chosen number of days and once
+ *   more as many days later: has the landlord answered? Never for a home let by
+ *   queue time, where silence is how it works.
  * - removed: the source stopped listing a home the household saved or
  *   applied to, so its status can be updated.
  *
@@ -33,13 +38,13 @@ const FALLBACK_TIME_ZONE = 'Europe/Stockholm';
 /** More reminders than this at once become one summary notification. */
 export const MAX_SINGLE_REMINDERS = 3;
 
-/** How long after it was due a "still only saved" reminder is still worth sending. */
-const SAVED_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+/** How long after it was due a "still only saved" or follow-up reminder is still worth sending. */
+const GRACE_MS = 3 * 24 * 60 * 60 * 1000;
 
 const HOUR_MS = 60 * 60 * 1000;
 
-/** When a reminder about an answer day goes, in the member's time zone. */
-const ANSWER_HOUR = 9;
+/** When a reminder that a landlord must be reached for goes, in the member's time zone. */
+const MORNING_HOUR = 9;
 
 type Preferences = PendingReminderRecipient['preferences'];
 export type ReminderListing = PendingReminderRecipient['listings'][number];
@@ -93,14 +98,14 @@ export function sendTime(at: number, preferences: Preferences): number {
  * or when the quiet hours end if they last longer.
  */
 export function answerSendTime(day: string, lead: number, preferences: Preferences): number {
-	const date = new Date(`${day}T12:00:00Z`);
-	date.setUTCDate(date.getUTCDate() - Math.floor(lead / 24));
+	return morningOf(addDays(day, -Math.floor(lead / 24)), preferences);
+}
+
+/** Nine in the morning of a day, or when the quiet hours end if they last longer. */
+function morningOf(day: string, preferences: Preferences): number {
 	const timeZone = memberTimeZone(preferences);
 	const morning = Date.parse(
-		localToInstant(
-			`${date.toISOString().slice(0, 10)}T${String(ANSWER_HOUR).padStart(2, '0')}:00`,
-			timeZone
-		)!
+		localToInstant(`${day}T${String(MORNING_HOUR).padStart(2, '0')}:00`, timeZone)!
 	);
 	const { quiet_hours_start: start, quiet_hours_end: end } = preferences;
 	const step = 15 * 60 * 1000;
@@ -133,6 +138,46 @@ function beforeTarget(
 		.filter((claim) => !sent.has(claimKey(claim)))
 		.filter((claim) => now >= at(claim.lead_hours));
 	return claims.length > 0 ? { listing, kind, targetAt, claims } : null;
+}
+
+/**
+ * The question whether the landlord has answered: on the day the pages begin
+ * to ask it, and once more as many days later. After "we keep waiting" it
+ * comes once.
+ */
+function followUp(
+	listing: ReminderListing,
+	preferences: Preferences,
+	sent: Set<string>,
+	now: number
+): DueReminder | null {
+	const days = preferences.reminder_follow_up_days;
+	if (days <= 0 || queueLandlordOf(listing.sources)) return null;
+	const { since, day, waited } = countedFrom(
+		{
+			appliedAt: listing.status_at,
+			letterAt: listing.letter_at,
+			closesAt: listing.closes_at,
+			keptWaitingAt: listing.kept_waiting_at
+		},
+		memberTimeZone(preferences)
+	);
+	const times = waited ? [1] : [1, 2];
+	// Counted, not only looked up: the member may have changed the days since.
+	const asked = listing.sent.filter(
+		(claim) => claim.kind === 'follow_up' && Date.parse(claim.target_at) === Date.parse(since)
+	).length;
+	if (asked >= times.length) return null;
+	const claims = times
+		.map((nth) => ({
+			claim: { kind: 'follow_up' as const, target_at: since, lead_hours: nth * days * 24 },
+			dueAt: morningOf(addDays(day, nth * days), preferences)
+		}))
+		.filter(
+			({ claim, dueAt }) => now >= dueAt && now < dueAt + GRACE_MS && !sent.has(claimKey(claim))
+		)
+		.map(({ claim }) => claim);
+	return claims.length > 0 ? { listing, kind: 'follow_up', targetAt: since, claims } : null;
 }
 
 /** The member's reminders that are due now, one per listing at most. */
@@ -186,6 +231,12 @@ export function dueReminders(
 			continue;
 		}
 
+		if (listing.status === 'applied') {
+			const reminder = followUp(listing, preferences, sent, time);
+			if (reminder) due.push(reminder);
+			continue;
+		}
+
 		if (listing.status !== 'saved') continue;
 
 		if (listing.closes_at) {
@@ -203,7 +254,7 @@ export function dueReminders(
 			target_at: listing.status_at,
 			lead_hours: days * 24
 		};
-		if (time >= dueAt && time < dueAt + SAVED_GRACE_MS && !sent.has(claimKey(claim))) {
+		if (time >= dueAt && time < dueAt + GRACE_MS && !sent.has(claimKey(claim))) {
 			due.push({ listing, kind: 'saved', targetAt: listing.status_at, claims: [claim] });
 		}
 	}
@@ -322,6 +373,8 @@ function title(
 			return savedDays === 1
 				? m.reminder_saved_title_one({}, locale)
 				: m.reminder_saved_title({ days: savedDays }, locale);
+		case 'follow_up':
+			return m.follow_up_title({}, locale);
 		case 'removed':
 			return m.reminder_removed_title({}, locale);
 	}
@@ -371,7 +424,9 @@ export function reminderPayloads(
 					? m.reminder_removed_body({ place }, locale)
 					: reminder.kind === 'saved'
 						? m.reminder_saved_body({ place }, locale)
-						: place,
+						: reminder.kind === 'follow_up'
+							? m.reminder_follow_up_body({ place }, locale)
+							: place,
 			url: reminderUrl(reminder, now, timeZone),
 			tag: `reminder-${reminder.listing.id}`,
 			kind: reminder.kind,
