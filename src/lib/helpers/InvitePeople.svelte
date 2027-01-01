@@ -7,9 +7,12 @@
 	import {
 		byTime,
 		countPeople,
+		notThen,
 		partName,
+		partStay,
 		samePeople,
 		standing,
+		staySays,
 		type InvitePerson
 	} from '#lib/invite.ts';
 	import { formatShortDate } from '#lib/listings/labels.ts';
@@ -24,11 +27,13 @@
 	let {
 		people,
 		parts,
+		today,
 		form,
 		onsaid
 	}: {
 		people: readonly Person[];
 		parts: readonly (MovePartFields & { id: string })[];
+		today: string;
 		form: InviteForm | null;
 		/** What was done, said aloud by the page. */
 		onsaid: (text: string) => void;
@@ -63,12 +68,17 @@
 			.join(', ')
 	);
 	let settling = $state(false);
-	const named = (ids: readonly string[]) =>
+	const named = (ids: readonly string[], stays: InvitePerson['stays'] = {}) =>
 		list.format(
 			parts
 				.filter(({ id }) => ids.includes(id))
 				.sort(byTime)
-				.map((part) => partName(part, locale))
+				.map((part) => {
+					const said = stays[part.id];
+					const stay = notThen(part, said) ? said : partStay(part, said);
+					const name = partName(part, locale);
+					return stay ? `${name} (${staySays(stay, locale)})` : name;
+				})
 		);
 
 	/** The person being changed, or 'new'. */
@@ -147,6 +157,7 @@
 						<PersonForm
 							{person}
 							{parts}
+							{today}
 							bind:dirty
 							{form}
 							onsaved={(name: string) => saved(name, `person-${person.id}`)}
@@ -189,7 +200,7 @@
 						<p>
 							<strong>
 								{is === 'waiting' && person.answered_at ? m.invite_person_left() : label[is]()}
-							</strong>{#if is === 'coming'}: {named(person.parts)}{/if}
+							</strong>{#if is === 'coming'}: {named(person.parts, person.stays)}{/if}
 						</p>
 						{#if person.moved.length > 0}
 							<p>{m.invite_person_moved({ parts: named(person.moved) })}</p>
@@ -212,6 +223,7 @@
 		<h3>{m.invite_person_add()}</h3>
 		<PersonForm
 			{parts}
+			{today}
 			bind:dirty
 			{form}
 			onsaved={(name: string) => saved(name, 'add-person')}

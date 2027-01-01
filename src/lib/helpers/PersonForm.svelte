@@ -2,23 +2,29 @@
 	// Someone who helps with the move, written down by a member (spec 7.19).
 	import { tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { focusStay } from '#lib/helpers/focus-stay.ts';
+	import StayFields from '#lib/helpers/StayFields.svelte';
 	import {
 		byTime,
 		INVITE_LIMITS,
 		looksLikeCode,
 		partName,
+		partWhen,
 		standing,
+		stayProblem,
+		wrongEnd,
 		type InvitePerson
 	} from '#lib/invite.ts';
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { InviteForm } from '#lib/server/invite-actions.ts';
-	import type { MovePartFields } from '#lib/supabase/database.types.ts';
+	import type { MovePartFields, MoveStay } from '#lib/supabase/database.types.ts';
 
 	let {
 		person,
 		parts,
+		today,
 		form,
 		dirty = $bindable(false),
 		onsaved,
@@ -27,6 +33,7 @@
 		/** Someone to change; none for someone new. */
 		person?: InvitePerson;
 		parts: readonly (MovePartFields & { id: string })[];
+		today: string;
 		form: InviteForm | null;
 		/** Something is typed that is not saved. */
 		dirty?: boolean;
@@ -43,7 +50,15 @@
 	let note = $state(first?.note ?? '');
 	let answer = $state<'coming' | 'waiting' | 'declined'>(first ? standing(first) : 'waiting');
 	let ticked = $state<string[]>([...(first?.parts ?? [])]);
-	const typed = $derived(JSON.stringify([name, note, answer, [...ticked].sort()]));
+	let stays = $state<Record<string, MoveStay>>({ ...first?.stays });
+	const typed = $derived(
+		JSON.stringify([
+			name,
+			note,
+			answer,
+			[...ticked].sort().map((id) => [id, stays[id]?.from ?? null, stays[id]?.until ?? null])
+		])
+	);
 	const before = untrack(() => typed);
 	$effect(() => {
 		dirty = typed !== before;
@@ -51,6 +66,15 @@
 	});
 	let sending = $state(false);
 	const sorted = $derived([...parts].sort(byTime));
+	/** Said once it is to be saved. What they said before the part was moved is left as it was. */
+	let checked = $state(false);
+	function wrongStay(part: (typeof parts)[number]) {
+		const stay = stays[part.id];
+		const was = first?.stays[part.id];
+		if (!checked || !stay || !ticked.includes(part.id)) return null;
+		if (was && was.from === stay.from && was.until === stay.until) return null;
+		return stayProblem(part, stay);
+	}
 </script>
 
 <form
@@ -60,6 +84,13 @@
 	novalidate
 	aria-label={person?.name ?? m.invite_person_add()}
 	use:enhance={(input) => {
+		checked = true;
+		const off = answer === 'coming' ? sorted.find(wrongStay) : undefined;
+		if (off) {
+			input.cancel();
+			void tick().then(() => focusStay(off.id, wrongEnd(off, stays[off.id])));
+			return;
+		}
 		sending = true;
 		const saved = name.trim();
 		return kept({
@@ -128,12 +159,27 @@
 					{m.invite_person_error_parts()}
 				</p>
 			{/if}
-			<div class="choices">
+			<div class="choices parts">
 				{#each sorted as part (part.id)}
-					<label>
-						<input type="checkbox" name="part" value={part.id} bind:group={ticked} />
-						{partName(part, getLocale())}
-					</label>
+					<div class="to">
+						<label>
+							<input type="checkbox" name="part" value={part.id} bind:group={ticked} />
+							<span>
+								{partName(part, getLocale())}
+								<span class="muted small">{partWhen(part, today, getLocale())}</span>
+							</span>
+						</label>
+						{#if ticked.includes(part.id)}
+							<StayFields
+								{part}
+								name={partName(part, getLocale())}
+								label={m.invite_stay_member()}
+								bind:stay={stays[part.id]}
+								wrong={wrongStay(part)}
+								locale={getLocale()}
+							/>
+						{/if}
+					</div>
 				{/each}
 			</div>
 			{#if person && person.moved.length > 0}
@@ -217,7 +263,25 @@
 		font-weight: 400;
 	}
 
+	.parts {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.parts label > span {
+		display: grid;
+		padding-block: 0.25rem;
+	}
+
+	.to :global(.stay) {
+		margin: 0 0 0.5rem;
+		padding-left: min(1.85rem, 8%);
+	}
+
 	.choices input {
+		flex: none;
+		width: 1.35rem;
+		height: 1.35rem;
 		margin: 0;
 	}
 

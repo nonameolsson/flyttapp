@@ -82,6 +82,19 @@
 	{:else if name === 'eye'}
 		<path d="M2.75 12S6 6.25 12 6.25 21.25 12 21.25 12 18 17.75 12 17.75 2.75 12 2.75 12z" />
 		<circle cx="12" cy="12" r="2.5" />
+	{:else if name === 'map'}
+		<path d="M3.5 6.5 9 4l6 2.5L20.5 4v13.5L15 20l-6-2.5L3.5 20zM9 4v13.5M15 6.5V20" />
+	{:else if name === 'columns'}
+		<!-- Two homes side by side. -->
+		<path
+			d="M3.5 4.5h7v15h-7zM13.5 4.5h7v15h-7zM5.75 8.5h2.5M5.75 12h2.5M15.75 8.5h2.5M15.75 12h2.5"
+		/>
+	{:else if name === 'chat'}
+		<path d="M4 5h16v11h-8.5L7 19.75V16H4zM8 9h8M8 12.25h5" />
+	{:else if name === 'letter'}
+		<path d="M3.5 6h17v12.5h-17zM3.5 7l8.5 6.5L20.5 7" />
+	{:else if name === 'grid'}
+		<path d="M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z" />
 	{/if}
 </svg>
 

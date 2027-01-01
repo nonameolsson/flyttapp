@@ -372,8 +372,13 @@ export type InvitePayload = {
 	/** Whether those who have agreed to it are named to everyone with the link. */
 	names: boolean;
 	keep_days: number;
-	parts: (MovePartPayload & { coming: number; who: string[] })[];
+	/** What is heavy to carry, as the household calls it. */
+	heavy: string[];
+	/** `stays`: of those who come only part of the time, while the times show. */
+	parts: (MovePartPayload & { coming: number; who: string[]; stays: MoveStay[] })[];
 };
+/** When a friend can help with a part, as HH:MM; null for its own start or end. */
+export type MoveStay = { from: string | null; until: string | null };
 export type MovePartAddress = { street: string; town: string | null; parking: string | null };
 type MovePartPayload = MovePartFields & {
 	id: string;
@@ -402,7 +407,11 @@ export type MoveAnswer = {
 	/** How many days after the last part this answer is kept. */
 	keep_days: number;
 	/** `was` is when it was as they said yes, if it has been moved since. */
-	parts: (MovePartPayload & { was: Pick<MovePartFields, 'day' | 'starts_at'> | null })[];
+	parts: (MovePartPayload & {
+		was: Pick<MovePartFields, 'day' | 'starts_at'> | null;
+		/** Only when it is not the whole part. */
+		stay: MoveStay | null;
+	})[];
 };
 
 /** One entry of public.pending_helper_answers(): a member, and the answers they have not been told about. */
@@ -416,7 +425,13 @@ export type PendingHelperAnswers = {
 	told_until: string | null;
 	/** When the newest of the answers came. */
 	until: string;
-	answers: { name: string; declined: boolean; parts: Pick<MovePartFields, 'kind' | 'name'>[] }[];
+	answers: {
+		name: string;
+		declined: boolean;
+		parts: (Pick<MovePartFields, 'kind' | 'name' | 'starts_at' | 'ends_at'> & {
+			stay: MoveStay | null;
+		})[];
+	}[];
 };
 
 /** One entry of public.pending_address_notices(): friends can see the addresses since that day. */
@@ -1995,6 +2010,28 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			/** What is heavy to carry: a piece of furniture or the household's own words. */
+			move_heavy: {
+				Row: {
+					id: string;
+					household_id: string;
+					plan_id: string;
+					furniture_id: string | null;
+					name: string | null;
+					created_at: string;
+				};
+				Insert: { plan_id: string } & ({ furniture_id: string } | { name: string });
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'move_heavy_furniture_id_household_id_fkey';
+						columns: ['furniture_id', 'household_id'];
+						isOneToOne: false;
+						referencedRelation: 'furniture';
+						referencedColumns: ['id', 'household_id'];
+					}
+				];
+			};
 			/** Friends and their answers; saved by functions, and deleted 14 days after the move. */
 			move_helper: {
 				Row: {
@@ -2035,6 +2072,9 @@ export type Database = {
 					starts_at: string | null;
 					/** False when the page showed no time then. */
 					time_known: boolean;
+					/** When they can; null is from its start, or to its end. */
+					stays_from: string | null;
+					stays_until: string | null;
 				};
 				Insert: never;
 				Update: never;
@@ -2988,6 +3028,8 @@ export type Database = {
 					p_parts: string[];
 					p_declined: boolean;
 					p_note: string | null;
+					/** By part; null leaves what was said before. */
+					p_stays?: Record<string, MoveStay> | null;
 				};
 				Returns: string;
 			};
@@ -3003,6 +3045,8 @@ export type Database = {
 					p_note: string | null;
 					/** The page said that others see the name. */
 					p_named?: boolean;
+					/** By part; null leaves what was said before. */
+					p_stays?: Record<string, MoveStay> | null;
 				};
 				Returns: undefined;
 			};
@@ -3476,7 +3520,7 @@ export type NotificationKind =
 	| 'vacancy_page'
 	/** The daily digest of new listings (spec 7.4). */
 	| 'digest'
-	/** The other member's replay of the setup steps renamed the household or changed its town (spec 7.1). */
+	/** The person was invited or added to a household (spec 7.1). */
 	| 'household_changed'
 	/** A moving-plan task whose date is near (spec 7.19). */
 	| 'move'

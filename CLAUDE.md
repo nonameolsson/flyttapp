@@ -520,7 +520,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `note` the members', which the friend must never see. `move_helper_part` keeps the day and time of the yes: compare
   it with the part's (`was`, `moved`). What shows from when (`move_invite`, issue #453) is decided in
   `private.move_part_payload()` and never in the page: what does not show yet is not sent. It is set on
-  `helpers/shows/`, whose previews come from `preview_move_invite()`. `src/lib/server/helper-answers.ts` tells the members hourly and deletes the
+  `helpers/shows/`, whose previews come from `preview_move_invite()`. A friend's own times (`stays`, issue #454) are saved as said: what is left of them inside the part is always `partStay()`, and `handsOver()` counts the hands; `notThen()` says that none is left, and then they are not counted. `src/lib/server/helper-answers.ts` tells the members hourly and deletes the
   people 14 days after the last part (stage `helper_answers`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
@@ -731,6 +731,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   shared by `/listings/new` and `/listings/[id]/edit` ("Ändra uppgifter", only homes with
   `created_by`; a fetched home is its source's). A new field goes there, in `form.ts`
   (`parseListingForm()` and `listingFormValues()`) and in the edit page's `select`.
+- `src/lib/app-can.ts`: the lines of Vi > Det här kan appen (`src/routes/(app)/us/features/`, spec 7.13), in place
+  of a tour: a new feature joins or replaces a line there, at most six to a group, and its link opens the feature
+  itself. An `AnswerRow` without `href` is only said, not linked; give it `later`, when it opens.
 - `src/routes/(app)/us/furniture/`: Vi > Era möbler, the household's furniture list (spec 7.21), the only
   place where furniture is added, changed or removed. `?home=<id>&plan=n` is the drawing it was opened from.
   What becomes of a piece (issue #358) is `furniture.choice` (`src/lib/furniture-choice.ts`); `coming` follows it by

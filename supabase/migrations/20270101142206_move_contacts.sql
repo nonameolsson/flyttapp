@@ -815,6 +815,16 @@ begin
 						from public.move_part pt
 						where pt.plan_id = mp.id and pt.household_id = v_household_id
 					),
+					-- What they told friends is heavy.
+					'move_heavy', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(hv), v_user_id, array['household_id', 'plan_id']
+								) order by hv.created_at, hv.id
+							), '[]')
+						from public.move_heavy hv
+						where hv.plan_id = mp.id and hv.household_id = v_household_id
+					),
 					'move_invite', (
 						select jsonb_build_object(
 								'open', i.open, 'opened_at', i.opened_at, 'show_times', i.show_times,
@@ -835,6 +845,15 @@ begin
 										select coalesce(jsonb_agg(hp.part_id order by hp.part_id), '[]')
 										from public.move_helper_part hp
 										where hp.helper_id = mh.id and hp.household_id = v_household_id
+									),
+									-- When they can, for those they come to only part of the time.
+									'stays', (
+										select coalesce(jsonb_object_agg(
+												hp.part_id, private.stay_payload(hp.stays_from, hp.stays_until)
+											), '{}')
+										from public.move_helper_part hp
+										where hp.helper_id = mh.id and hp.household_id = v_household_id
+											and (hp.stays_from is not null or hp.stays_until is not null)
 									)
 								) order by mh.created_at, mh.id
 							), '[]')

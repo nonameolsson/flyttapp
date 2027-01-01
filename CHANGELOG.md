@@ -12,6 +12,26 @@ Lägg till vem ni ska ringa på en uppgift på Flytten, och tryck efter samtalet
 
 Spec: 7.19, 7.7, 8, 10.
 
+## 2027-01-01 — Added — Det här kan appen
+
+En sida under Vi visar vad appen kan, från första sökningen till inflyttningen.
+
+Tryck på en rad för att öppna den. Det som gäller en bostad öppnas på den av era bostäder som har kommit längst. Har ni skrivit på för ett hem står flytten först.
+
+Sidan ersätter Visa introduktionen igen, som låg under Konto.
+
+Page: /us/features
+
+Spec: 7.13.
+
+## 2027-01-01 — Added — Vänner kan hjälpa till en del av tiden
+
+Den som bara kan en del av tiden kan säga det i inbjudan, och alla ser vad som är tungt innan de svarar.
+
+Vännen fyller i från och till vid det de kommer till. Under Medhjälpare ser ni hur många som är på plats vid olika tider, och när ni behöver fler. Där väljer ni också vad som är tungt, bland möblerna som följer med eller med egna ord. Det står överst i inbjudan, tillsammans med trappor utan hiss.
+
+Spec: 7.19, 8, 10.
+
 ## 2027-01-01 — Added — Välj vad vännerna ser i inbjudan
 
 Ni väljer själva när tider och gatuadresser visas för vännerna som hjälper er att flytta.

@@ -60,7 +60,8 @@ const REFUSED = {
 	invite_closed: 'closed',
 	invite_own: 'closed',
 	invite_full: 'full',
-	invite_busy: 'busy'
+	invite_busy: 'busy',
+	invalid_stay: 'stay'
 } as const;
 
 export const actions: Actions = {
@@ -77,7 +78,8 @@ export const actions: Actions = {
 			p_parts: values.parts,
 			p_declined: values.declined,
 			p_note: values.note || null,
-			p_named: form.get('named') === 'yes'
+			p_named: form.get('named') === 'yes',
+			p_stays: values.stays
 		});
 		if (refused) {
 			const known = REFUSED[refused.message as keyof typeof REFUSED];

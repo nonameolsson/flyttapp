@@ -117,6 +117,7 @@ const MENUS: Record<Menu, readonly string[]> = {
 		'/(app)/settings',
 		'/(app)/settings/device',
 		'/(app)/settings/account',
+		'/(app)/us/features',
 		'/(app)/settings/changelog'
 	],
 	admin: [
