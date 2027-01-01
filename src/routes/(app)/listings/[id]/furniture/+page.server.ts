@@ -25,6 +25,7 @@ import { ownOpenings, parseDoorChanges, parseWindows } from '#lib/plan-openings.
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { mergeMaterials, parseMaterials } from '#lib/plan-materials.ts';
 import { savedReading } from '#lib/plan-reading.ts';
+import { floorInText, parseFloor } from '#lib/outside.ts';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
 import { materialsState, photosHash } from '#lib/server/plan-materials.ts';
 import { ceilingOf } from '#lib/plan-measure.ts';
@@ -79,7 +80,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		locals.supabase
 			.from('listing')
 			.select(
-				'id, title, description, address, area, lat, lng, position_looked_up, facing, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
+				'id, title, description, address, area, lat, lng, position_looked_up, facing, floor, type, size_m2, listing_source (floor_plans:raw_payload->floorPlans), listing_image (url, position)'
 			)
 			.eq('id', params.id)
 			.maybeSingle(),
@@ -172,6 +173,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		listing: home,
 		/** The way the balcony faces, as a member picked or the ad says (7.18). */
 		facing: isFacing(facing) ? facing : detectFacing(`${home.title ?? ''}\n${description ?? ''}`),
+		/** What the ad says about the floor, in its own words. */
+		floorInAd: floorInText(`${home.title ?? ''}\n${description ?? ''}`),
 		plans,
 		open,
 		/** Photos that furniture can be drawn on: the household's own from a viewing, and the ad's. */
@@ -274,6 +277,21 @@ export const actions: Actions = {
 			return fail(saveError ? 500 : 404, { northProblem: true });
 		}
 		return { northed: true };
+	},
+
+	/** How many stairs up the home is, which decides what its windows look out over. */
+	floor: async ({ request, locals, params }) => {
+		const floor = parseFloor(formText(await request.formData(), 'floor'));
+		if (floor === null) return fail(400, { floorProblem: true });
+		const { error: saveError } = await locals.supabase.rpc('set_listing_floor', {
+			p_listing: params.id,
+			p_floor: floor
+		});
+		if (saveError) {
+			console.error('Saving the floor failed', saveError.code, saveError.message);
+			return fail(500, { floorProblem: true });
+		}
+		return { floored: true };
 	},
 
 	/** How wide a door is; empty takes the measurement back. */

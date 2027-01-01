@@ -744,6 +744,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Which outer walls stand whole from above is `splitWalls()` in `src/lib/plan-windows.ts` (pure, also a window's
   parts); `PlanModel.svelte` builds those walls twice, low and whole, and shows one by the heading. The sky and trees
   outside are drawn by `src/lib/plan-outdoors.ts` (three.js too), never the home's real view, and the picture says so.
+  The real surroundings (when the house, floor and north are known: `HomeOutside` in `home-outside.svelte.ts`, asked for in
+  `ViewTools.svelte`) are `src/lib/outside.ts` (pure: the Overpass question, what is kept, `viewFrom()` one home), `src/lib/server/outside.ts`
+  (looked up once per place through `furniture/outside/+server.ts`, table `outside_view`) and `src/lib/plan-surroundings.ts` (three.js too;
+  a scene of its own, drawn before the home by `draw()` in `PlanModel.svelte`). The shared link never gets them: they show where the home is.
   A photo of the household's own is never sent.
   Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
   `ViewingSync`, table `plan_measure`, `src/lib/server/plan-measures.ts`) and correct the plan in

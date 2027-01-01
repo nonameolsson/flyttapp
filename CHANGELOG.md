@@ -13,6 +13,15 @@ Listor är en egen rad på Flytten. Skriv en sak i taget, och säg om ni vill n�
 Ni ser vem som har bockat av vad, vad som är kvar att köpa för och vad ni har sålt för. Det ni bockar av utan täckning sparas när anslutningen är tillbaka.
 
 Spec: 7.19, 8, 10.
+## 2027-01-01 — Added — Se den verkliga utsikten i 3D
+
+Inne i ett rum i 3D kan ni nu se husen, gatorna, träden och vattnet som finns utanför fönstren på riktigt.
+
+Öppna Utsikten under 3D-vyn och välj hur många trappor upp bostaden ligger. Saknas något annat, som var norr är på ritningen, säger appen det. Tills allt är känt visas den påhittade utsikten som förut.
+
+Utsikten är ungefärlig: grå hus har gissad höjd och träd kan saknas. Titta själva på plats innan ni bestämmer er.
+
+Spec: 7.21.
 
 ## 2027-01-01 — Improved — Hela fönster i 3D
 

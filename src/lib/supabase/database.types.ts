@@ -6,6 +6,7 @@ import type { AiSign } from '#lib/listings/ai-signs.ts';
 import type { JobRunRow } from '#lib/job-runs.ts';
 import type { Tape } from '#lib/moving-day.ts';
 import type { Facing } from '#lib/sun.ts';
+import type { Outside } from '#lib/outside.ts';
 import type { MapFeature } from '#lib/surroundings.ts';
 
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
@@ -676,6 +677,8 @@ export type Database = {
 					closes_at_confirmed_at: string | null;
 					/** The way the balcony or windows face, picked by a member (spec 7.18). */
 					facing: Facing | null;
+					/** How many stairs up the home is, as a member said (spec 7.21). */
+					floor: number | null;
 					/** When a member last said that they keep waiting for an answer (spec 7.7). */
 					kept_waiting_at: string | null;
 					/** Who said it; null after an undo, or once that account is gone. */
@@ -907,6 +910,25 @@ export type Database = {
 					changes?: number | null;
 					departures?: number | null;
 					computed_at?: string;
+				};
+				Update: never;
+				Relationships: [];
+			};
+			/** Server only (secret key); members read it through listing_outside(). */
+			outside_view: {
+				Row: {
+					cell_lat: number;
+					cell_lng: number;
+					outside: Outside | null;
+					fetched_at: string | null;
+					attempted_at: string;
+				};
+				Insert: {
+					cell_lat: number;
+					cell_lng: number;
+					outside?: Outside | null;
+					fetched_at?: string | null;
+					attempted_at?: string;
 				};
 				Update: never;
 				Relationships: [];
@@ -2416,6 +2438,11 @@ export type Database = {
 				Args: { p_listing: string; p_facing: Facing | null };
 				Returns: undefined;
 			};
+			/** Sets or clears how many stairs up a home is (spec 7.21). */
+			set_listing_floor: {
+				Args: { p_listing: string; p_floor: number | null };
+				Returns: undefined;
+			};
 			/** Removes a home's looked-up position, or takes it back (spec 7.8). */
 			set_listing_position_rejected: {
 				Args: { p_listing: string; p_rejected: boolean };
@@ -2882,6 +2909,17 @@ export type Database = {
 					cell_lat: number;
 					cell_lng: number;
 					features: MapFeature[] | null;
+					fetched_at: string | null;
+					attempted_at: string | null;
+				}[];
+			};
+			/** What is saved outside one of the household's homes (spec 7.21); nulls before the first lookup. */
+			listing_outside: {
+				Args: { p_listing: string };
+				Returns: {
+					cell_lat: number;
+					cell_lng: number;
+					outside: Outside | null;
 					fetched_at: string | null;
 					attempted_at: string | null;
 				}[];

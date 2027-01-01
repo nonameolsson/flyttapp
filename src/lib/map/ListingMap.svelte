@@ -609,7 +609,7 @@
 				/** A distance in pixels as the ems a layer's text offset is given in. */
 				const ems = (pixels: number, size: number) => pixels / (size * scale);
 
-				const empty = { type: 'FeatureCollection', features: [] } as const;
+				const empty = { type: 'FeatureCollection' as const, features: [] };
 				instance.addSource('area-rings', { type: 'geojson', data: empty });
 				instance.addSource('area-centers', { type: 'geojson', data: empty });
 				instance.addSource('places', { type: 'geojson', data: empty });
