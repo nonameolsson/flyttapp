@@ -2622,7 +2622,7 @@
 	"queue_login": "Log in",
 	"queue_login_label": "Log in to {queue} (opens in a new tab)",
 	"queue_renewed_button": "I've renewed / logged in",
-	"queue_renewed_label": "I renewed or logged in to {queue} today",
+	"queue_renewed_label": "I've renewed / logged in to {queue} today",
 	"queue_renewed": "Good! The next renewal is {date}.",
 	"queue_edit": "Edit",
 	"queue_edit_label": "Edit {queue}",

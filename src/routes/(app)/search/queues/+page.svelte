@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import { confirmed, Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -80,6 +81,8 @@
 	/** The form that came back with errors or a failed save: "new" or a queue's id. */
 	const formId = $derived(form && 'id' in form ? form.id : null);
 	const formErrors = $derived<QueueErrors>((form && 'errors' in form && form.errors) || {});
+	/** Queues whose form has been opened: each holds the whole landlord list, so the rest wait. */
+	const opened = new SvelteSet<string>();
 	const formValues = $derived((form && 'values' in form && form.values) || null);
 
 	/** Queues in the household's areas that someone is not in yet. */
@@ -256,30 +259,37 @@
 						</div>
 
 						<details class="queue-edit" open={formId === queue.id}>
-							<summary aria-label={m.queue_edit_label({ queue: name })}>{m.queue_edit()}</summary>
+							<summary
+								aria-label={m.queue_edit_label({ queue: name })}
+								onclick={() => opened.add(queue.id)}
+							>
+								{m.queue_edit()}
+							</summary>
 							{#if form && 'saveError' in form && formId === queue.id}
 								<p class="error" role="alert">{m.error_generic()}</p>
 							{/if}
-							<QueueForm
-								{queue}
-								{members}
-								landlords={data.landlords}
-								{areaLandlords}
-								defaultMember={me}
-								today={data.today}
-								values={formId === queue.id ? formValues : null}
-								errors={formId === queue.id ? formErrors : {}}
-							/>
-							<form method="POST" action="?/remove" use:enhance={remove(queue.id)}>
-								<input type="hidden" name="id" value={queue.id} />
-								<button
-									type="submit"
-									class="link"
-									aria-label={m.queue_remove_label({ queue: name })}
-								>
-									{m.queue_remove()}
-								</button>
-							</form>
+							{#if opened.has(queue.id) || formId === queue.id}
+								<QueueForm
+									{queue}
+									{members}
+									landlords={data.landlords}
+									{areaLandlords}
+									defaultMember={me}
+									today={data.today}
+									values={formId === queue.id ? formValues : null}
+									errors={formId === queue.id ? formErrors : {}}
+								/>
+								<form method="POST" action="?/remove" use:enhance={remove(queue.id)}>
+									<input type="hidden" name="id" value={queue.id} />
+									<button
+										type="submit"
+										class="link tap"
+										aria-label={m.queue_remove_label({ queue: name })}
+									>
+										{m.queue_remove()}
+									</button>
+								</form>
+							{/if}
 						</details>
 					</li>
 				{:else}
@@ -296,7 +306,8 @@
 			{alone ? m.queue_suggest_title_alone() : m.queue_suggest_title()}
 		</h2>
 		{#if hidden}
-			<p class="success" role="status" tabindex="-1" bind:this={hiddenNote}>
+			<!-- No live region on a text that gets focus: it would be read out twice. -->
+			<p class="success" tabindex="-1" bind:this={hiddenNote}>
 				{m.queue_suggest_hidden({ queue: hidden })}
 			</p>
 		{/if}
@@ -395,12 +406,12 @@
 		{m.queue_add_title()}
 	</h2>
 	{#if form && 'added' in form && form.added}
-		<p class="success" role="status" tabindex="-1" bind:this={addAnswer}>
+		<p class="success" tabindex="-1" bind:this={addAnswer}>
 			{m.queue_added({ queue: form.added })}
 		</p>
 	{/if}
 	{#if form && 'saveError' in form && formId === 'new'}
-		<p class="error" role="alert" tabindex="-1" bind:this={addAnswer}>
+		<p class="error" tabindex="-1" bind:this={addAnswer}>
 			{form.saveError === 'queue_member_not_in_household'
 				? m.error_queue_member_not_in_household()
 				: m.error_generic()}
@@ -529,8 +540,9 @@
 		margin-bottom: 0.5rem;
 	}
 
+	/* Room for a thumb on "Remove", clear of "Save" above it. */
 	.queue-edit > form {
-		margin-top: 0.75rem;
+		margin-block: 1.25rem 0.5rem;
 	}
 
 	.queue-none {

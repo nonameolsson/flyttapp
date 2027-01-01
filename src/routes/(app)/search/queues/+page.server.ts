@@ -31,20 +31,14 @@ const today = async (locals: App.Locals) => (await preferences(locals)).day;
  * has no suggestions.
  */
 async function municipalities(locals: App.Locals): Promise<string[]> {
-	const areas = await locals.supabase.from('search_area').select('name, town_id');
-	if (areas.error) {
-		console.error('Loading areas for queues failed', areas.error.message);
+	const { data, error: failed } = await locals.supabase
+		.from('search_area')
+		.select('name, town(municipality)');
+	if (failed) {
+		console.error('Loading areas for queues failed', failed.message);
 		return [];
 	}
-	const ids = areas.data.flatMap(({ town_id }) => (town_id === null ? [] : [town_id]));
-	const towns =
-		ids.length > 0
-			? await locals.supabase.from('town').select('id, municipality').in('id', ids)
-			: { data: [], error: null };
-	if (towns.error) console.error('Loading towns for queues failed', towns.error.message);
-	const names = areas.data.map(
-		(area) => towns.data?.find(({ id }) => id === area.town_id)?.municipality ?? area.name
-	);
+	const names = data.map((area) => area.town?.municipality ?? area.name);
 	return [...new Set(names)];
 }
 

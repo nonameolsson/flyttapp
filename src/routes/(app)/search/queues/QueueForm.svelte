@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { keptOpen } from '#lib/kept-open.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -86,6 +87,23 @@
 		});
 	}
 
+	/** What a field is described by: its hint, and its error while there is one. */
+	const about = (error: unknown, name: string, hint?: string) =>
+		[hint && `queue-${hint}-hint-${key}`, error && `queue-${name}-error-${key}`]
+			.filter(Boolean)
+			.join(' ') || undefined;
+
+	let element = $state<HTMLFormElement>();
+	$effect(() => {
+		// The form came back: go to the first field that is wrong, which can be above the screen.
+		if (!Object.values(errors).some(Boolean)) return;
+		void tick().then(() => {
+			const field = element?.querySelector<HTMLElement>('[aria-invalid="true"]');
+			field?.focus({ preventScroll: true });
+			field?.scrollIntoView({ block: 'center' });
+		});
+	});
+
 	const local = $derived(landlords.filter((l) => areaLandlords.includes(l.id)));
 	const others = $derived(landlords.filter((l) => !areaLandlords.includes(l.id)));
 
@@ -95,13 +113,24 @@
 	}
 </script>
 
-<form method="POST" action={queue ? '?/save' : '?/add'} use:enhance class="queue-form">
+<form
+	method="POST"
+	action={queue ? '?/save' : '?/add'}
+	use:enhance
+	class="queue-form"
+	bind:this={element}
+>
 	{#if queue}<input type="hidden" name="id" value={queue.id} />{/if}
 
 	{#if members.length > 1}
 		<label>
 			{m.queue_form_member()}
-			<select name="member" value={start.member}>
+			<select
+				name="member"
+				value={start.member}
+				aria-invalid={errors.member ? true : undefined}
+				aria-describedby={about(errors.member, 'member')}
+			>
 				{#each members as member (member.id)}
 					<option value={member.id}>{member.label}</option>
 				{/each}
@@ -110,11 +139,18 @@
 	{:else}
 		<input type="hidden" name="member" value={start.member} />
 	{/if}
-	{#if errors.member}<p class="error" role="alert">{m.queue_error_member()}</p>{/if}
+	{#if errors.member}<p class="error" role="alert" id="queue-member-error-{key}">
+			{m.queue_error_member()}
+		</p>{/if}
 
 	<label>
 		{m.queue_form_landlord()}
-		<select name="landlord_id" bind:value={landlordId}>
+		<select
+			name="landlord_id"
+			bind:value={landlordId}
+			aria-invalid={errors.queue ? true : undefined}
+			aria-describedby={about(errors.queue, 'queue')}
+		>
 			<option value="">{m.queue_form_landlord_other()}</option>
 			{#if local.length > 0}
 				<optgroup label={m.queue_form_landlord_areas()}>
@@ -144,43 +180,60 @@
 				maxlength={MAX_QUEUE_NAME}
 				autocomplete="off"
 				aria-invalid={errors.queue || errors.name ? true : undefined}
-				aria-describedby="queue-name-hint-{key}"
+				aria-describedby={about(
+					errors.queue || errors.name,
+					errors.queue ? 'queue' : 'name',
+					'name'
+				)}
 			/>
 		</label>
 		<p class="hint" id="queue-name-hint-{key}">{m.queue_form_name_hint()}</p>
 	{/if}
-	{#if errors.queue}<p class="error" role="alert">{m.queue_error_queue()}</p>{/if}
-	{#if errors.name}<p class="error" role="alert">{m.queue_error_name()}</p>{/if}
+	{#if errors.queue}<p class="error" role="alert" id="queue-queue-error-{key}">
+			{m.queue_error_queue()}
+		</p>{/if}
+	{#if errors.name}<p class="error" role="alert" id="queue-name-error-{key}">
+			{m.queue_error_name()}
+		</p>{/if}
 
 	<div class="queue-row">
-		<label>
-			{m.queue_form_joined()}
-			<input
-				type="date"
-				name="joined_on"
-				value={start.joined_on}
-				max={today}
-				required
-				aria-invalid={errors.joined_on ? true : undefined}
-			/>
-		</label>
-		<label>
-			{m.queue_form_renew()}
-			<input
-				type="number"
-				name="renew_every_months"
-				value={start.renew_every_months}
-				min="1"
-				max={MAX_RENEW_MONTHS}
-				inputmode="numeric"
-				aria-invalid={errors.renew_every_months ? true : undefined}
-				aria-describedby="queue-renew-hint-{key}"
-			/>
-		</label>
+		<div class="field">
+			<label>
+				{m.queue_form_joined()}
+				<input
+					type="date"
+					name="joined_on"
+					value={start.joined_on}
+					max={today}
+					required
+					aria-invalid={errors.joined_on ? true : undefined}
+					aria-describedby={about(errors.joined_on, 'joined')}
+				/>
+			</label>
+			{#if errors.joined_on}
+				<p class="error" role="alert" id="queue-joined-error-{key}">{dateText(errors.joined_on)}</p>
+			{/if}
+		</div>
+		<div class="field">
+			<label>
+				{m.queue_form_renew()}
+				<input
+					type="number"
+					name="renew_every_months"
+					value={start.renew_every_months}
+					min="1"
+					max={MAX_RENEW_MONTHS}
+					inputmode="numeric"
+					aria-invalid={errors.renew_every_months ? true : undefined}
+					aria-describedby={about(errors.renew_every_months, 'renew', 'renew')}
+				/>
+			</label>
+			<p class="hint" id="queue-renew-hint-{key}">{renewHint ?? m.queue_form_renew_hint()}</p>
+			{#if errors.renew_every_months}
+				<p class="error" role="alert" id="queue-renew-error-{key}">{m.queue_error_renew()}</p>
+			{/if}
+		</div>
 	</div>
-	<p class="hint" id="queue-renew-hint-{key}">{renewHint ?? m.queue_form_renew_hint()}</p>
-	{#if errors.joined_on}<p class="error" role="alert">{dateText(errors.joined_on)}</p>{/if}
-	{#if errors.renew_every_months}<p class="error" role="alert">{m.queue_error_renew()}</p>{/if}
 
 	<!-- Nobody needs these to add a queue, so they do not stand before the button. -->
 	<details class="more" open={stayOpen('more', hasMore)} oninvalidcapture={unfold}>
@@ -194,12 +247,12 @@
 					value={start.last_renewed_on}
 					max={today}
 					aria-invalid={errors.last_renewed_on ? true : undefined}
-					aria-describedby="queue-renewed-hint-{key}"
+					aria-describedby={about(errors.last_renewed_on, 'renewed', 'renewed')}
 				/>
 			</label>
 			<p class="hint" id="queue-renewed-hint-{key}">{m.queue_form_renewed_hint()}</p>
 			{#if errors.last_renewed_on}
-				<p class="error" role="alert">
+				<p class="error" role="alert" id="queue-renewed-error-{key}">
 					{errors.last_renewed_on === 'future' ? m.queue_error_future() : m.queue_error_renewed()}
 				</p>
 			{/if}
@@ -215,11 +268,13 @@
 					autocomplete="url"
 					placeholder="https://"
 					aria-invalid={errors.url ? true : undefined}
-					aria-describedby="queue-url-hint-{key}"
+					aria-describedby={about(errors.url, 'url', 'url')}
 				/>
 			</label>
 			<p class="hint" id="queue-url-hint-{key}">{m.queue_form_url_hint()}</p>
-			{#if errors.url}<p class="error" role="alert">{m.queue_error_url()}</p>{/if}
+			{#if errors.url}<p class="error" role="alert" id="queue-url-error-{key}">
+					{m.queue_error_url()}
+				</p>{/if}
 
 			<label>
 				{m.queue_form_note()}
@@ -229,11 +284,11 @@
 					maxlength={MAX_QUEUE_NOTE}
 					value={start.note}
 					aria-invalid={errors.note ? true : undefined}
-					aria-describedby="queue-note-hint-{key}"></textarea>
+					aria-describedby={about(errors.note, 'note', 'note')}></textarea>
 			</label>
 			<p class="hint" id="queue-note-hint-{key}">{m.queue_form_note_hint()}</p>
 			{#if errors.note}
-				<p class="error" role="alert">
+				<p class="error" role="alert" id="queue-note-error-{key}">
 					{errors.note === 'personnummer' ? m.queue_error_personnummer() : m.queue_error_note()}
 				</p>
 			{/if}
@@ -276,8 +331,11 @@
 		gap: 0.5rem 0.75rem;
 	}
 
-	.queue-row label {
+	.field {
 		flex: 1 1 12rem;
+		display: grid;
+		gap: 0.5rem;
+		align-content: start;
 	}
 
 	.hint {

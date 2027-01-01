@@ -116,7 +116,14 @@
 	<div class="row">
 		<label>
 			{m.landlord_name_label()}
-			<input name="name" value={values.name} maxlength="100" required aria-invalid={errors.name} />
+			<input
+				name="name"
+				value={values.name}
+				maxlength="100"
+				required
+				aria-invalid={errors.name}
+				aria-describedby={errors.name ? `name-error-${key}` : undefined}
+			/>
 		</label>
 		<label>
 			{m.landlord_municipality_label()}
@@ -126,11 +133,16 @@
 				maxlength="100"
 				required
 				aria-invalid={errors.municipality}
+				aria-describedby={errors.municipality ? `municipality-error-${key}` : undefined}
 			/>
 		</label>
 	</div>
-	{#if errors.name}<p class="error" role="alert">{m.landlord_error_name()}</p>{/if}
-	{#if errors.municipality}<p class="error" role="alert">{m.landlord_error_municipality()}</p>{/if}
+	{#if errors.name}<p class="error" role="alert" id="name-error-{key}">
+			{m.landlord_error_name()}
+		</p>{/if}
+	{#if errors.municipality}<p class="error" role="alert" id="municipality-error-{key}">
+			{m.landlord_error_municipality()}
+		</p>{/if}
 	<label>
 		{m.landlord_website_label()}
 		<input
@@ -141,9 +153,12 @@
 			spellcheck="false"
 			placeholder="example.se"
 			aria-invalid={errors.website}
+			aria-describedby={errors.website ? `website-error-${key}` : undefined}
 		/>
 	</label>
-	{#if errors.website}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
+	{#if errors.website}<p class="error" role="alert" id="website-error-{key}">
+			{m.landlord_error_website()}
+		</p>{/if}
 	{#if saved.vacancy_url !== undefined}
 		<label>
 			{m.admin_landlord_vacancy_label()}
@@ -155,11 +170,13 @@
 				spellcheck="false"
 				placeholder="example.se/lediga-lagenheter"
 				aria-invalid={errors.vacancy_url}
-				aria-describedby="vacancy-hint-{key}"
+				aria-describedby="vacancy-hint-{key}{errors.vacancy_url ? ` vacancy_url-error-${key}` : ''}"
 			/>
 		</label>
 		<p class="muted small" id="vacancy-hint-{key}">{m.admin_landlord_vacancy_hint()}</p>
-		{#if errors.vacancy_url}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
+		{#if errors.vacancy_url}<p class="error" role="alert" id="vacancy_url-error-{key}">
+				{m.landlord_error_website()}
+			</p>{/if}
 
 		<label>
 			{m.admin_landlord_queue_label()}
@@ -187,9 +204,12 @@
 					spellcheck="false"
 					placeholder="example.se/bostadsko"
 					aria-invalid={errors.queue_url}
+					aria-describedby={errors.queue_url ? `queue_url-error-${key}` : undefined}
 				/>
 			</label>
-			{#if errors.queue_url}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
+			{#if errors.queue_url}<p class="error" role="alert" id="queue_url-error-{key}">
+					{m.landlord_error_website()}
+				</p>{/if}
 			<label>
 				{m.admin_landlord_queue_renew_label()}
 				<input
@@ -198,10 +218,15 @@
 					inputmode="numeric"
 					autocomplete="off"
 					aria-invalid={errors.queue_renew_months}
+					aria-describedby={errors.queue_renew_months
+						? `queue_renew_months-error-${key}`
+						: undefined}
 				/>
 			</label>
 			{#if errors.queue_renew_months}
-				<p class="error" role="alert">{m.queue_error_renew()}</p>
+				<p class="error" role="alert" id="queue_renew_months-error-{key}">
+					{m.queue_error_renew()}
+				</p>
 			{/if}
 			<label class="checkbox">
 				<input type="checkbox" name="queue_costs" checked={!!values.queue_costs} />
@@ -519,6 +544,12 @@
 	summary {
 		cursor: pointer;
 		flex-wrap: wrap;
+	}
+
+	/* With large text it takes two lines rather than widen the page. */
+	summary .stamp {
+		max-width: 100%;
+		white-space: normal;
 	}
 
 	.entry-title {

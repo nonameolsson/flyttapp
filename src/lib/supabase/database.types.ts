@@ -826,7 +826,15 @@ export type Database = {
 					/** Server only (secret key). */
 					places_fetched_at?: string | null;
 				};
-				Relationships: [];
+				Relationships: [
+					{
+						foreignKeyName: 'search_area_town_id_fkey';
+						columns: ['town_id'];
+						isOneToOne: false;
+						referencedRelation: 'town';
+						referencedColumns: ['id'];
+					}
+				];
 			};
 			place: {
 				Row: {

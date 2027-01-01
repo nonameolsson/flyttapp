@@ -2622,7 +2622,7 @@
 	"queue_login": "Logga in",
 	"queue_login_label": "Logga in hos {queue} (öppnas i en ny flik)",
 	"queue_renewed_button": "Jag har förnyat / loggat in",
-	"queue_renewed_label": "Jag har förnyat eller loggat in hos {queue} i dag",
+	"queue_renewed_label": "Jag har förnyat / loggat in hos {queue} i dag",
 	"queue_renewed": "Bra! Nästa förnyelse är {date}.",
 	"queue_edit": "Ändra",
 	"queue_edit_label": "Ändra {queue}",
