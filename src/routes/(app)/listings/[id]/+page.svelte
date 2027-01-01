@@ -2027,13 +2027,14 @@
 				: m.floor_plan_answer_many({ n: drawings.length })
 	);
 	let homeAnswer = $derived.by(() => {
-		if (offers.furniture) return m.row_home_offer();
 		const toAsk =
 			askCount === 0
 				? null
 				: askCount === 1
 					? m.row_home_question()
 					: m.row_home_questions({ count: askCount });
+		// What there is to ask decides before an application, so it stays beside the offer.
+		if (offers.furniture) return [toAsk, m.row_home_offer()].filter(Boolean).join('. ');
 		// One fact makes room for what there is to ask.
 		const facts = [tellingFacts(told, toAsk ? 1 : 2), toAsk].filter(Boolean).join(' · ');
 		return [
@@ -2736,7 +2737,7 @@
 					class="button secondary"
 					href={resolve('/(app)/listings/[id]/furniture', { id: listing.id })}
 				>
-					{m.fit_title()}
+					{data.hasFurniture ? m.fit_title() : m.plan_open_drawing()}
 				</a>
 			</p>
 			<p class="muted small">{m.floor_plan_note()}</p>
@@ -2817,7 +2818,11 @@
 {#snippet placeParts()}
 	{#if offers.travel}
 		<div class="part">
-			<a class="button secondary" href={resolve('/(app)/search/places')}>{m.us_places_none()}</a>
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with a query -->
+			<a class="button secondary" href="{resolve('/(app)/search/places')}?home={listing.id}">
+				{m.us_places_none()}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</div>
 	{/if}
 	{#if listing.lat === null || listing.lng === null}
@@ -5202,10 +5207,11 @@
 	}
 
 	.plan-letters dl {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
-		gap: 0.25rem 1rem;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.75rem;
 		margin: 0.25rem 0 0.5rem;
+		font-size: 0.875rem;
 	}
 
 	.plan-letters h4 {
@@ -5215,12 +5221,11 @@
 
 	.plan-letters dl div {
 		display: flex;
-		gap: 0.5rem;
+		gap: 0.25rem;
 	}
 
 	.plan-letters dt {
 		flex: none;
-		width: 2rem;
 		font-family: var(--font-label);
 		font-weight: 600;
 		letter-spacing: 0.06em;

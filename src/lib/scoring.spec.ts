@@ -241,6 +241,19 @@ describe('commute factor', () => {
 		});
 	});
 
+	it('leaves the score as it was while no travel time is known yet', () => {
+		const home = listing({ commute: [undefined, undefined] });
+		const before = scoreListing(home, { ...prefs, weight_commute: 0 }, [], NOW);
+		const waiting = scoreListing(home, { ...prefs, weight_commute: 5 }, [], NOW);
+		expect(waiting.score).toBe(before.score);
+		expect(waiting.missing).toContain('commute');
+		expect(waiting.factors.find((f) => f.factor === 'commute')).toMatchObject({
+			leftOut: true,
+			unused: false,
+			waiting: 2
+		});
+	});
+
 	it('is 1 at or below the target, falling to 0 at the maximum, averaged over places', () => {
 		const limits = { commute_target_min: 15, commute_max_min: 45 };
 		expect(commuteScore([10], limits)).toBe(1);

@@ -10,7 +10,6 @@
 	import { kept, Optimistic, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
-		DEFAULT_ARRIVE_BY,
 		MATRIX_MODES,
 		OWN_CATEGORIES,
 		TRAVEL_MODES,
@@ -129,7 +128,7 @@
 	let values = $derived(
 		form && 'values' in form && form.values
 			? form.values
-			: { name: nameFor('work'), category: 'work', location: '', arrive_by: DEFAULT_ARRIVE_BY }
+			: { name: nameFor('work'), category: 'work', location: '' }
 	);
 	let errors = $derived((form && 'addErrors' in form && form.addErrors) || {});
 	let full = $derived(ownPlaces.length >= data.maxPlaces);
@@ -145,6 +144,7 @@
 			// A removal waiting for its undo still takes up one of the places.
 			await settleRemoval();
 			const answer = await kept()(input);
+			corrected = '';
 			return async (outcome) => {
 				await answer?.(outcome);
 				setBusy(false);
@@ -159,6 +159,9 @@
 		if (form && 'arriveSaved' in form && form.arriveSaved === id) return 'saved';
 		if (form && 'arriveError' in form && form.arriveError === id) return 'rejected';
 	}
+
+	/** The form whose address has been typed in since the answer: what was wrong with it is being corrected. */
+	let corrected = $state('');
 
 	/** True while a place is being added; looking up the address takes a moment. */
 	let adding = $state(false);
@@ -211,6 +214,10 @@
 	let opened = $state(false);
 	let weight = $derived(pickedWeight ?? data.commute?.weight_commute ?? 0);
 	let counts = $derived(opened || weight > 0);
+	/** Every own place counts, and the last one is gone: nothing is left to count. */
+	let noneLeft = $derived(
+		weight > 0 && ownPlaces.length === 0 && data.commute?.commute_place_ids.length === 0
+	);
 
 	async function countCommute(event: MouseEvent) {
 		if (!weightSlider) return;
@@ -277,8 +284,9 @@
 	lookup: string,
 	focus = false
 )}
+	{@const wrong = corrected !== key && Boolean(errors.location || lookup)}
 	<label>
-		{m.place_location_label()}
+		{data.travelTimes ? m.place_location_label() : m.place_location_label_off()}
 		<input
 			name="location"
 			{@attach focus ? focusFirst : undefined}
@@ -286,8 +294,9 @@
 			maxlength="300"
 			required
 			autocomplete="street-address"
-			aria-invalid={errors.location || lookup ? true : undefined}
-			aria-describedby={errors.location || lookup
+			oninput={() => (corrected = key)}
+			aria-invalid={wrong ? true : undefined}
+			aria-describedby={wrong
 				? `${key}-location-error ${key}-location-hint`
 				: `${key}-location-hint`}
 		/>
@@ -295,7 +304,7 @@
 	<p class="muted small hint" id="{key}-location-hint">
 		{data.travelTimes ? m.place_location_hint() : m.place_location_hint_off()}
 	</p>
-	{#if errors.location || lookup}
+	{#if wrong}
 		<p class="error" role="alert" id="{key}-location-error">
 			{lookup ? lookupText(lookup) : m.place_error_location()}
 		</p>
@@ -343,22 +352,7 @@
 		{#if form && 'addError' in form && form.addError}
 			<p class="error" role="alert">{addErrorText(form.addError)}</p>
 		{/if}
-		{#if data.transit}
-			<label class="arrive">
-				{m.place_arrive_label()}
-				<input
-					name="arrive_by"
-					type="time"
-					defaultValue={values.arrive_by || DEFAULT_ARRIVE_BY}
-					required
-					aria-invalid={errors.arrive_by ? true : undefined}
-					aria-describedby={errors.arrive_by ? 'add-arrive-error' : undefined}
-				/>
-			</label>
-			{#if errors.arrive_by}
-				<p class="error" role="alert" id="add-arrive-error">{m.place_error_arrive()}</p>
-			{/if}
-		{/if}
+		<!-- When to arrive by bus and train begins at 08:30 and is changed on the place itself. -->
 		<button type="submit" disabled={adding}>
 			{adding ? m.place_adding() : m.place_add()}
 		</button>
@@ -386,7 +380,8 @@
 <section class="card" aria-labelledby="own-title">
 	<div class="section-head">
 		<h2 id="own-title" tabindex="-1" bind:this={ownTitle}>{m.places_own_title()}</h2>
-		{#if ownPlaces.length > 0}
+		<!-- Said only when there is soon no room for another. -->
+		{#if ownPlaces.length >= data.maxPlaces - 5}
 			<p class="feed-count">
 				{m.places_count({ count: ownPlaces.length, max: data.maxPlaces })}
 			</p>
@@ -475,7 +470,13 @@
 	{#if form && 'added' in form && form.added}
 		<p class="success" role="status">
 			{m.place_added({ name: form.added })}
-			<a href="{resolve('/(app)')}?layout=map">{m.place_added_map()}</a>
+			{#if data.home}
+				<a href={resolve('/(app)/listings/[id]', { id: data.home.id })}>
+					{m.place_added_home({ name: data.home.name })}
+				</a>
+			{:else}
+				<a href="{resolve('/(app)')}?layout=map">{m.place_added_map()}</a>
+			{/if}
 		</p>
 	{/if}
 
@@ -506,6 +507,7 @@
 			{@attach commuteSave.form}
 			onchangecapture={commuteChanged}
 		>
+			{#if noneLeft}<p>{m.commute_own_none()}</p>{/if}
 			{#if counts}<SaveState save={commuteSave} />{/if}
 			<div hidden={!counts}>
 				<label class="slider">
@@ -597,7 +599,7 @@
 				</p>
 			{/if}
 			{#if commuteChoices.length === 0 && counts}
-				<p class="muted">{m.commute_transit_none()}</p>
+				{#if !noneLeft}<p class="muted">{m.commute_transit_none()}</p>{/if}
 			{:else}
 				<fieldset
 					class="commute-places"
@@ -811,19 +813,6 @@
 	.arrival {
 		grid-area: arrive;
 		min-width: 0;
-	}
-
-	.arrive {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0 0.5rem;
-		font-size: 0.875rem;
-	}
-
-	.arrive input {
-		width: auto;
-		max-width: 100%;
 	}
 
 	.hidden-place .place-name {
