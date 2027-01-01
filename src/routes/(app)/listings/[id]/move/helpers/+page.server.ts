@@ -92,9 +92,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.order('id'),
 		locals.supabase
 			.from('move_item')
-			.select('id, name, quantity, brought_by')
+			.select('id, name, quantity, brought_by, from_friends, done_at')
 			.eq('plan_id', planId)
-			.eq('from_friends', true)
+			.eq('list', 'buy')
 			// What is bought is nothing to ask for; what someone brings still is theirs.
 			.or('done_at.is.null,brought_by.not.is.null')
 			.order('created_at')
@@ -145,7 +145,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** What friends are asked to bring and eat, and what is on the list "To buy". */
 		asks,
 		foodQuestion: food_question,
-		items: items.data,
+		items: items.data.filter((one) => one.from_friends),
+		/** All there is left to buy, to choose from. */
+		toBuy: items.data.filter((one) => one.done_at === null),
 		today: from,
 		lastDay,
 		parts: withRoute(parts.data),

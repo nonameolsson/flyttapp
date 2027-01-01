@@ -131,6 +131,21 @@ select test.assert((select r -> 'answers' from jsonb_array_elements(public.pendi
 	@> '[{"name": "Kim", "jobs_only": true, "jobs_new": false, "bring_new": true}]', 'a change is told too');
 reset role;
 
+-- Wanting nothing is an answer, and another question can ask everybody again.
+set role anon;
+select public.save_move_brings(:'token', :'kim', array['trailer'], null, '');
+select test.assert(public.my_move_answer(:'token', :'kim') -> 'bring' ->> 'food' = '', 'no food is an answer');
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000e4550a01"}', false);
+set role authenticated;
+select public.set_move_asks('00000000-0000-0000-0000-0000e4550b01', array['trailer', 'straps'], 'Vilken pizza? ');
+select test.assert((select food = '' from public.move_helper where name = 'Kim'), 'the answers are kept');
+select public.set_move_asks('00000000-0000-0000-0000-0000e4550b01', array['trailer', 'straps'], 'Vilken sushi?', true);
+select test.assert((select food is null from public.move_helper where name = 'Kim'), 'unless it is asked again');
+select public.set_move_asks('00000000-0000-0000-0000-0000e4550b01', array['trailer', 'straps'], 'Vilken pizza?');
+reset role;
+select set_config('request.jwt.claims', '{}', false);
+
 -- Other parts than before keep what they bring; no part at all gives it back.
 set role anon;
 select public.answer_move_invite(:'token', :'kim', 'Kim', array[:'in_id']::uuid[], false, null);

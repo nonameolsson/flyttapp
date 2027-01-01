@@ -22,9 +22,10 @@ alter table public.move_helper
 		char_length(btrim(brings_own)) between 1 and 60 and brings_own !~ '[[:cntrl:]]'
 		and not private.has_personnummer(brings_own)
 	),
-	-- What they want to eat. Allergies are never asked for.
+	-- What they want to eat, empty when they want nothing and null when they have not said.
+	-- Allergies are never asked for.
 	add column food text check (
-		char_length(btrim(food)) between 1 and 100 and food !~ '[[:cntrl:]]'
+		char_length(btrim(food)) <= 100 and food !~ '[[:cntrl:]]'
 		and not private.has_personnummer(food)
 	),
 	add column brought_at timestamptz;
@@ -300,7 +301,7 @@ begin
 		-- A page from before the question was taken away changes nothing about it.
 		food = case when exists (
 			select 1 from public.move_invite i where i.plan_id = h.plan_id and i.food_question is not null
-		) then nullif(btrim(p_food), '') else h.food end,
+		) then btrim(p_food) else h.food end,
 		brought_at = clock_timestamp()
 	where h.id = v_helper.id;
 end;
@@ -314,8 +315,11 @@ grant execute on function public.save_move_brings(text, uuid, text[], text, text
 -- For the members
 -- ---------------------------------------------------------------------------
 
--- What is asked for, which can be chosen before the invite is opened.
-create function public.set_move_asks(p_listing_id uuid, p_asks text[], p_food_question text)
+-- What is asked for, which can be chosen before the invite is opened. `p_again` takes away
+-- the answers about food, as they were to another question.
+create function public.set_move_asks(
+	p_listing_id uuid, p_asks text[], p_food_question text, p_again boolean default false
+)
 returns void
 language plpgsql
 volatile
@@ -336,11 +340,14 @@ begin
 	insert into public.move_invite (plan_id, household_id, asks, food_question)
 	values (v_plan.id, v_plan.household_id, coalesce(p_asks, '{}'), nullif(btrim(p_food_question), ''))
 	on conflict (plan_id) do update set asks = excluded.asks, food_question = excluded.food_question;
+	if p_again then
+		update public.move_helper set food = null where plan_id = v_plan.id and food is not null;
+	end if;
 end;
 $$;
 
-revoke all on function public.set_move_asks(uuid, text[], text) from public, anon;
-grant execute on function public.set_move_asks(uuid, text[], text) to authenticated;
+revoke all on function public.set_move_asks(uuid, text[], text, boolean) from public, anon;
+grant execute on function public.set_move_asks(uuid, text[], text, boolean) to authenticated;
 
 -- As before, plus what they were written down to bring.
 create or replace function public.merge_move_helpers(p_answer uuid, p_added uuid)

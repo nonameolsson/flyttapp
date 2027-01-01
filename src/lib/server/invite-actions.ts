@@ -17,12 +17,11 @@ import { getLocale } from '#lib/paraglide/runtime.js';
  * the household. `about` says which form an answer belongs to.
  */
 type Event = RequestEvent<{ id: string }>;
-type PersonProblem =
-	'name' | 'note' | 'parts' | 'stay' | 'many' | 'failed' | 'taken' | BringProblem;
+type PersonProblem = 'name' | 'note' | 'parts' | 'stay' | 'many' | 'failed' | BringProblem;
 
 /**
  * What a member writes down that someone brings: only what was changed on the form, as the
- * friend may have answered meanwhile. False when another one got to a thing first.
+ * friend may have answered meanwhile. Gives the things that another one got to first.
  */
 async function saveBrings(supabase: App.Locals['supabase'], id: string, form: FormData) {
 	const { things, own, food, take, leave } = parseBringForm(form).values;
@@ -46,7 +45,7 @@ async function saveBrings(supabase: App.Locals['supabase'], id: string, form: Fo
 			.eq('brought_by', id);
 		if (error) throw error;
 	}
-	if (take.length === 0) return true;
+	if (take.length === 0) return [];
 	const { data, error } = await supabase
 		.from('move_item')
 		.update({ brought_by: id })
@@ -55,7 +54,10 @@ async function saveBrings(supabase: App.Locals['supabase'], id: string, form: Fo
 		.is('brought_by', null)
 		.select('id');
 	if (error) throw error;
-	return data.length === take.length;
+	const lost = take.filter((one) => !data.some(({ id }) => id === one));
+	if (lost.length === 0) return [];
+	const { data: names } = await supabase.from('move_item').select('name').in('id', lost);
+	return names?.map(({ name }) => name) ?? [];
 }
 
 function failed(
@@ -133,11 +135,13 @@ export const inviteActions = {
 			return fail(400, { about, personProblem: 'many' as const });
 		if (error) return failed('Saving a person who helps', about, error);
 		if (brings) {
+			// The person is saved by now: said as such, or someone new would be added once more.
 			try {
-				if (!(await saveBrings(locals.supabase, data, form)))
-					return fail(400, { about, personProblem: 'taken' as const });
+				const lost = await saveBrings(locals.supabase, data, form);
+				if (lost.length > 0) return { about, savedPerson: data, lost };
 			} catch (error) {
-				return failed('Saving what a person brings', about, error as { message: string });
+				failed('Saving what a person brings', about, error as { message: string });
+				return { about, savedPerson: data, bringsFailed: true };
 			}
 		}
 		return { about, savedPerson: data };
@@ -252,12 +256,25 @@ export const inviteActions = {
 		const about = 'asks';
 		const parsed = parseAsksForm(await request.formData());
 		if (!parsed.ok) return fail(400, { about, asksProblem: true });
+		const { asks, question, again, take, leave } = parsed.values;
 		const { error } = await locals.supabase.rpc('set_move_asks', {
 			p_listing_id: params.id,
-			p_asks: parsed.asks,
-			p_food_question: parsed.question
+			p_asks: asks,
+			p_food_question: question,
+			p_again: again
 		});
 		if (error) return failed('Saving what friends are asked to bring', about, error);
+		for (const [ids, from_friends] of [
+			[take, true],
+			[leave, false]
+		] as const) {
+			if (ids.length === 0) continue;
+			const { error } = await locals.supabase
+				.from('move_item')
+				.update({ from_friends })
+				.in('id', ids);
+			if (error) return failed('Saving which things friends can bring', about, error);
+		}
 		return { about };
 	},
 
@@ -304,6 +321,9 @@ export type InviteForm = {
 	asksProblem?: boolean;
 	savedPart?: string;
 	savedPerson?: string;
+	/** What someone else brings already, and that the rest of it could not be saved. */
+	lost?: string[];
+	bringsFailed?: boolean;
 	/** The link that opening the invite made; null when one worked already. */
 	madeLink?: string | null;
 };

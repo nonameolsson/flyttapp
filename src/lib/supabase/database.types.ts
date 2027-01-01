@@ -3210,7 +3210,12 @@ export type Database = {
 				Returns: undefined;
 			};
 			set_move_asks: {
-				Args: { p_listing_id: string; p_asks: MoveThing[]; p_food_question: string | null };
+				Args: {
+					p_listing_id: string;
+					p_asks: MoveThing[];
+					p_food_question: string | null;
+					p_again?: boolean;
+				};
 				Returns: undefined;
 			};
 			name_move_helper: {

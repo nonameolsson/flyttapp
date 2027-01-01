@@ -83,7 +83,7 @@
 					item.from_friends &&
 						(broughtItem(item)
 							? m.lists_friends_by({ name: item.bringer!.name })
-							: m.lists_friends_asked()),
+							: m.lists_friends_ask()),
 					item.assignee_id && nameOf(item.assignee_id)
 				]
 	);

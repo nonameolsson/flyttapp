@@ -14,7 +14,7 @@
 	import InviteParts from '#lib/helpers/InviteParts.svelte';
 	import InvitePeople from '#lib/helpers/InvitePeople.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
-	import { openJobs } from '#lib/invite-messages.ts';
+	import { openJobs, type MessageKind } from '#lib/invite-messages.ts';
 	import { addressRule, boxesFirst, settingsSay } from '#lib/invite.ts';
 	import { formatShortDate, formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
@@ -43,6 +43,7 @@
 			data.today,
 			data.language
 		);
+	let messages = $state<{ open: (what: MessageKind) => void }>();
 	let changingInvite = $state(false);
 	/** Parts taken away while the page is open, which friends had said yes to. */
 	let cancelled = $state<(typeof data.parts)[number][]>([]);
@@ -256,7 +257,22 @@
 			/>
 		{/if}
 	</InviteParts>
-	{@render invite()}
+	<div class="side">
+		{@render invite()}
+		{#if data.parts.length > 0}
+			<BringCard
+				asks={data.asks}
+				question={data.foodQuestion}
+				items={data.items}
+				toBuy={data.toBuy}
+				people={data.people}
+				open={data.open}
+				form={answers}
+				onsaid={(text: string) => (said = text)}
+				onwrite={data.open && working && ahead ? () => messages?.open('jobs') : undefined}
+			/>
+		{/if}
+	</div>
 	<InvitePeople
 		people={data.people}
 		parts={data.parts}
@@ -268,17 +284,6 @@
 		form={answers}
 		onsaid={(text: string) => (said = text)}
 	/>
-	{#if data.parts.length > 0}
-		<BringCard
-			asks={data.asks}
-			question={data.foodQuestion}
-			items={data.items}
-			people={data.people}
-			listingId={data.listing.id}
-			form={answers}
-			onsaid={(text: string) => (said = text)}
-		/>
-	{/if}
 </div>
 
 {#snippet invite()}
@@ -315,6 +320,7 @@
 		{/if}
 		{#if data.open && working && (ahead || cancelled.length > 0)}
 			<InviteMessages
+				bind:this={messages}
 				parts={data.parts}
 				changed={data.changed}
 				{cancelled}
@@ -689,13 +695,13 @@
 		.columns {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-			grid-template-rows: auto auto 1fr;
+			grid-template-rows: auto 1fr;
 			align-items: start;
 			gap: 0 1.5rem;
 		}
 
-		.invite {
-			grid-row: span 3;
+		.side {
+			grid-row: span 2;
 		}
 	}
 

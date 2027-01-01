@@ -249,7 +249,18 @@
 								})}
 							</p>
 						{/if}
-						{#if person.food}<p>{m.bring_person_eats({ food: person.food })}</p>{/if}
+						{#if person.food}
+							<p>{m.bring_person_eats({ food: person.food })}</p>
+						{:else if person.food === '' && foodQuestion !== null}
+							<p>{m.bring_person_eats_nothing()}</p>
+						{/if}
+						{#if form?.savedPerson === person.id && (form.lost || form.bringsFailed)}
+							<p class="error" role="alert">
+								{form.lost
+									? m.bring_person_lost({ things: list.format(form.lost) })
+									: m.bring_person_failed()}
+							</p>
+						{/if}
 						{#if person.message}<p>”{person.message}”</p>{/if}
 						{#if person.note}<p>{m.invite_person_noted({ note: person.note })}</p>{/if}
 						{#if person.answered_at}

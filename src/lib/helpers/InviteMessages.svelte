@@ -87,6 +87,13 @@
 	let language = $state<Language>(
 		untrack(() => (links.some((link) => link.language === first) ? first : links[0].language))
 	);
+	/** Opens one of them, for a button elsewhere on the page. */
+	export function open(what: MessageKind) {
+		picked = what;
+		const title = document.getElementById('messages-title');
+		title?.focus({ preventScroll: true });
+		title?.scrollIntoView({ block: 'start' });
+	}
 	const other = $derived<Language>(language === 'sv' ? 'en' : 'sv');
 	const link = $derived(links.find((one) => one.language === language) ?? links[0]);
 	const made = $derived(makeMessage(kind, { ...about, url: link.url }, language));

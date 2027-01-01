@@ -25,7 +25,7 @@
 		type AnswerValues,
 		type InvitePart
 	} from '#lib/invite.ts';
-	import { iBring } from '#lib/bring.ts';
+	import { BRING_DRAFT, iBring } from '#lib/bring.ts';
 	import FriendBrings from '#lib/helpers/FriendBrings.svelte';
 	import FriendJobs from '#lib/helpers/FriendJobs.svelte';
 	import AddToCalendar from '#lib/helpers/AddToCalendar.svelte';
@@ -172,9 +172,9 @@
 			// Only a help.
 		}
 	});
-	function forget() {
+	function forget(key = KEY) {
 		try {
-			sessionStorage.removeItem(KEY + location.pathname);
+			sessionStorage.removeItem(key + location.pathname);
 		} catch {
 			// Only a help.
 		}
@@ -237,7 +237,8 @@
 	}
 
 	const send: SubmitFunction = ({ formData }) => {
-		sending = formData.get('answer') === 'no' ? 'no' : 'yes';
+		const no = formData.get('answer') === 'no';
+		sending = no ? 'no' : 'yes';
 		lost = false;
 		return async ({ result, update }) => {
 			// The error page would take what was typed.
@@ -251,6 +252,7 @@
 					onsent?.();
 					changing = false;
 					forget();
+					if (no) forget(BRING_DRAFT);
 				} else {
 					changing = true;
 					if (problem === 'changed' || problem === 'closed') await onrefused?.();
@@ -362,6 +364,9 @@
 							: m.invite_page_still({}, options)}
 				</strong>
 			</p>
+			{#if settled.length === 0 && brings.length > 0}
+				<p>{m.bring_page_held({ things: list.format(brings) }, options)}</p>
+			{/if}
 			<input type="hidden" name="name" value={mine.name} />
 			<input type="hidden" name="note" value={mine.note ?? ''} />
 			{#each going as { id, stay } (id)}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	askedFor,
+	bringRows,
 	foodOrder,
 	hasBring,
 	iBring,
@@ -68,13 +69,26 @@ describe('the forms', () => {
 	});
 
 	it('reads what the household asks for', () => {
-		expect(parseAsksForm(form(['ask', 'drill'], ['question', 'Pizza?']))).toEqual({
+		const none = { again: false, take: [], leave: [] };
+		expect(parseAsksForm(form(['ask', 'drill'], ['question', 'Pizza?'], ['again', 'yes']))).toEqual(
+			{
+				ok: true,
+				values: { ...none, asks: ['drill'], question: null }
+			}
+		);
+		expect(
+			parseAsksForm(
+				form(
+					['food', 'yes'],
+					['question', ' Pizza? '],
+					['again', 'yes'],
+					['had-item', 'a'],
+					['item', 'b']
+				)
+			)
+		).toEqual({
 			ok: true,
-			asks: ['drill'],
-			question: null
-		});
-		expect(parseAsksForm(form(['food', 'yes'], ['question', ' Pizza? ']))).toMatchObject({
-			question: 'Pizza?'
+			values: { asks: [], question: 'Pizza?', again: true, take: ['b'], leave: ['a'] }
 		});
 		expect(parseAsksForm(form(['food', 'yes'], ['question', ' ']))).toEqual({ ok: false });
 	});
@@ -115,15 +129,34 @@ describe('what the members see', () => {
 		expect(lacking(waiting, [ladder], ['car'], 'sv')).toEqual({ missing: [], needed: [] });
 	});
 
+	it('says who brings each thing, what is needed first', () => {
+		const people = [
+			{ ...person('Kim', { brings: ['van', 'drill'], own: 'Pirra' }), name: 'Kim' },
+			person('Lo', { brings: ['van'] })
+		];
+		const rows = bringRows(people, [boxes, ladder], ['car', 'van', 'straps'], 'sv');
+		expect(rows.map(({ thing, who, needed }) => [thing, who.join(), needed])).toEqual([
+			['Spännband', '', true],
+			['Stege', '', true],
+			['Bil', '', false],
+			['Skåpbil', 'Kim,Lo', false],
+			['Skruvdragare', 'Kim', false],
+			['Kartong × 20', 'Kim', false],
+			['Pirra', 'Kim', false]
+		]);
+	});
+
 	it('puts the same order together, of those who come', () => {
 		const order = foodOrder([
 			person('Bo', { food: 'Hawaii' }),
 			person('Kim', { food: 'Vesuvio' }),
 			person('Lo', { food: ' vesuvio ' }),
 			person('Ale'),
+			person('Mo', { food: '' }),
 			person('Sam', { food: 'Calzone', unconfirmed: ['out'] })
 		]);
 		expect(order.lines.map(orderLine)).toEqual(['2 × Vesuvio (Kim, Lo)', '1 × Hawaii (Bo)']);
 		expect(order.missing).toEqual(['Ale']);
+		expect(order.none).toEqual(['Mo']);
 	});
 });

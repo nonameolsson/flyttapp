@@ -535,7 +535,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   What friends bring and eat (issue #455) is `src/lib/bring.ts` (pure), `FriendBrings.svelte` for the friend and `BringCard.svelte`
   for the members: saved by `save_move_brings()`, all at once, and also only in `my_move_answer()`. A thing they can bring is a
   `move_item` with `from_friends` (never its price on the link); who no longer comes loses `brought_by` by trigger. Send only what was
-  changed on a form (`had-*`), as the other side may have answered meanwhile.
+  changed on a form (`had-*`), as the other side may have answered meanwhile. `food` is empty for "no food" and null for "not said".
   Jobs in a part (issue #412) are `PartJobs.svelte` for the members and `FriendJobs.svelte` for the friend, who takes one only through
   `take_move_job()`. They come with the friend's own answer (`my_move_answer()`), never in `shared_helper_page()`. Who counts
   is `private.helps_then()` in the database and `notThen()` with `unconfirmed` in the browser: change both together.

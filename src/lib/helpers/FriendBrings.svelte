@@ -3,6 +3,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import {
+		BRING_DRAFT,
 		BRING_LIMITS,
 		hasBring,
 		iBring,
@@ -42,9 +43,18 @@
 	);
 	const asked = $derived(things.length > 0 || bring.items.length > 0 || bring.own !== null);
 	const food = $derived(bring.food_question !== null);
+	/** On the list, for anyone to take: also what was added after they answered. */
+	const left = $derived(bring.items.filter(({ taken }) => !taken).map(itemName));
 
 	let changing = $state(untrack(() => !bring.said));
 	const open = $derived(changing && !fixed);
+	const title = $derived(
+		!asked
+			? m.bring_page_title_food({}, options)
+			: open
+				? m.bring_page_title({}, options)
+				: m.bring_title({}, options)
+	);
 	const chosen = () => ({
 		things: [...bring.things],
 		items: bring.items.filter((one) => one.mine).map(({ id }) => id),
@@ -74,11 +84,10 @@
 			: messages[why]({}, options);
 
 	// What is typed is there again when the phone has put the page away, as to look at a menu.
-	const KEY = 'helper-brings:';
 	let restored = $state(false);
 	onMount(() => {
 		try {
-			const saved = sessionStorage.getItem(KEY + location.pathname);
+			const saved = sessionStorage.getItem(BRING_DRAFT + location.pathname);
 			if (saved) {
 				draft = { ...draft, ...(JSON.parse(saved) as typeof draft) };
 				changing = true;
@@ -92,15 +101,16 @@
 		const typed = JSON.stringify(draft);
 		if (!restored || !open) return;
 		try {
-			if (typed === JSON.stringify(chosen())) sessionStorage.removeItem(KEY + location.pathname);
-			else sessionStorage.setItem(KEY + location.pathname, typed);
+			if (typed === JSON.stringify(chosen()))
+				sessionStorage.removeItem(BRING_DRAFT + location.pathname);
+			else sessionStorage.setItem(BRING_DRAFT + location.pathname, typed);
 		} catch {
 			// Only a help.
 		}
 	});
 	function forget() {
 		try {
-			sessionStorage.removeItem(KEY + location.pathname);
+			sessionStorage.removeItem(BRING_DRAFT + location.pathname);
 		} catch {
 			// Only a help.
 		}
@@ -158,9 +168,9 @@
 {#if problem || (fixed ? mine.length > 0 || bring.food : hasBring(bring, locale))}
 	<section class="bring" aria-labelledby="bring-title">
 		<h2 id="bring-title" tabindex="-1">
-			{asked ? m.bring_page_title({}, options) : m.bring_page_title_food({}, options)}
+			{title}
 		</h2>
-		<p class="visually-hidden" role="status">{said}</p>
+		<p class:visually-hidden={!said} class="said" role="status">{said}</p>
 		{#if open}
 			<form method="POST" action="?/bring" novalidate use:enhance={send}>
 				{#if asked}
@@ -192,6 +202,9 @@
 							</p>
 						{/each}
 					</fieldset>
+					{#if bring.items.some((one) => (one.quantity ?? 1) > 1 && (one.mine || !one.taken))}
+						<p class="muted small">{m.bring_page_some({}, options)}</p>
+					{/if}
 					{@render field('own', m.bring_page_own({}, options), m.bring_page_own_hint({}, options))}
 				{/if}
 				{#if food}
@@ -219,10 +232,22 @@
 			{:else if asked && !fixed}
 				<p>{m.bring_page_nothing({}, options)}</p>
 			{/if}
-			{#if bring.food}
+			{#if food && bring.food === null}
+				{#if !fixed}<p>
+						{m.bring_page_food_missing({ question: bring.food_question! }, options)}
+					</p>{/if}
+			{:else if food}
+				<p>
+					{bring.food_question}
+					{bring.food
+						? m.bring_page_food_said({ food: bring.food }, options)
+						: m.bring_page_food_none({}, options)}
+				</p>
+			{:else if bring.food}
 				<p>{m.bring_page_food({ food: bring.food }, options)}</p>
-			{:else if food && !fixed}
-				<p>{m.bring_page_food_missing({}, options)}</p>
+			{/if}
+			{#if left.length > 0 && !fixed}
+				<p>{m.bring_page_left({ things: list.format(left) }, options)}</p>
 			{/if}
 			{#if problem}
 				<p class="error" id="bring-error" role="alert" tabindex="-1">
@@ -230,7 +255,7 @@
 				</p>
 			{/if}
 			{#if !fixed}
-				<button type="button" class="secondary" id="bring-change" onclick={change}>
+				<button type="button" class="link" id="bring-change" onclick={change}>
 					{food ? m.bring_page_change_food({}, options) : m.bring_page_change({}, options)}
 				</button>
 			{/if}
@@ -291,7 +316,12 @@
 		outline: none;
 	}
 
+	.said {
+		font-weight: 700;
+	}
+
 	fieldset {
+		width: 100%;
 		min-width: 0;
 		margin: 0;
 		padding: 0;
@@ -299,9 +329,10 @@
 	}
 
 	.choices {
-		display: flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
 		gap: 0 1.25rem;
+		width: 100%;
 	}
 
 	.choices label {

@@ -20,6 +20,7 @@ export const TOOLS = [
 export const THINGS = [...VEHICLES, ...TOOLS] as const;
 export const BRING_LIMITS = { own: 60, food: 100, question: 120 } as const;
 
+const isTool = (thing: MoveThing) => (TOOLS as readonly MoveThing[]).includes(thing);
 const isThing = (value: unknown): value is MoveThing => THINGS.includes(value as MoveThing);
 const names: Record<MoveThing, (args: object, options: { locale: Language }) => string> = {
 	car: m.bring_car,
@@ -102,16 +103,33 @@ export function parseBringForm(form: FormData): {
 	};
 }
 
+/** Where a friend's browser keeps what is ticked and not sent, by the page's address. */
+export const BRING_DRAFT = 'helper-brings:';
+
 /** What the household asks for; the question is null when it does not ask about food. */
-export function parseAsksForm(
-	form: FormData
-): { ok: true; asks: MoveThing[]; question: string | null } | { ok: false } {
-	const asks = all(form, 'ask').filter(isThing);
-	if (form.get('food') !== 'yes') return { ok: true, asks, question: null };
+export type AsksValues = {
+	asks: MoveThing[];
+	question: string | null;
+	/** The answers were to another question: take them away. */
+	again: boolean;
+	/** On the list "To buy", now for friends to bring, or not any more. */
+	take: string[];
+	leave: string[];
+};
+export function parseAsksForm(form: FormData): { ok: true; values: AsksValues } | { ok: false } {
+	const [had, items] = [all(form, 'had-item'), all(form, 'item')];
+	const values = {
+		asks: all(form, 'ask').filter(isThing),
+		question: null,
+		again: false,
+		take: items.filter((id) => !had.includes(id)),
+		leave: had.filter((id) => !items.includes(id))
+	};
+	if (form.get('food') !== 'yes') return { ok: true, values };
 	const question = line(form, 'question');
 	if (!question || question.length > BRING_LIMITS.question || hasPersonnummer(question))
 		return { ok: false };
-	return { ok: true, asks, question };
+	return { ok: true, values: { ...values, question, again: form.get('again') === 'yes' } };
 }
 
 // ---------------------------------------------------------------------------
@@ -131,7 +149,8 @@ type Bringer = Pick<InvitePerson, 'id' | 'name' | 'parts' | 'unconfirmed' | 'dec
 	food: string | null;
 };
 
-const comes = (person: Bringer) => standing(person) === 'coming';
+/** Who counts: they come, also to the days that have been moved. */
+export const comes = (person: Bringer) => standing(person) === 'coming';
 
 /** What one of them brings, in words. */
 export const personBrings = (
@@ -172,6 +191,40 @@ export function lacking(
 	return { missing: of(THINGS), needed: of(TOOLS) };
 }
 
+export type BringRow = {
+	thing: string;
+	/** Who brings it; nobody yet when it is empty. */
+	who: string[];
+	/** Something the move needs. A car is good to know of, and no lack. */
+	needed: boolean;
+};
+/** Each thing and who brings it: what is still needed first, then the cars nobody has. */
+export function bringRows(
+	people: readonly Bringer[],
+	items: readonly AskedItem[],
+	asks: readonly MoveThing[],
+	locale: Language
+): BringRow[] {
+	const nameOf = (id: string | null) => people.filter((one) => one.id === id);
+	const row = (thing: string, by: readonly Bringer[], needed: boolean): BringRow => ({
+		thing,
+		who: by.map(({ name }) => name),
+		needed: needed && by.length === 0
+	});
+	const rows = [
+		...THINGS.map((thing) => ({
+			thing,
+			by: people.filter(({ brings }) => brings.includes(thing))
+		}))
+			.filter(({ thing, by }) => asks.includes(thing) || by.length > 0)
+			.map(({ thing, by }) => row(thingName(thing, locale), by, isTool(thing))),
+		...items.map((item) => row(itemName(item), nameOf(item.brought_by), true)),
+		...people.flatMap((one) => (one.brings_own ? [row(one.brings_own, [one], false)] : []))
+	];
+	const rank = ({ who, needed }: BringRow) => (needed ? 0 : who.length === 0 ? 1 : 2);
+	return rows.sort((a, b) => rank(a) - rank(b));
+}
+
 /** All that is asked for, in words. */
 export const askedFor = (
 	asks: readonly MoveThing[],
@@ -193,7 +246,8 @@ export function foodOrder(people: readonly Bringer[]) {
 	}
 	return {
 		lines: [...lines.values()].sort((a, b) => b.names.length - a.names.length),
-		missing: coming.filter(({ food }) => !food).map(({ name }) => name)
+		none: coming.filter(({ food }) => food === '').map(({ name }) => name),
+		missing: coming.filter(({ food }) => food === null).map(({ name }) => name)
 	};
 }
 

@@ -213,7 +213,7 @@
 				<p class="small">{m.invite_person_moved_hint()}</p>
 			{/if}
 		</fieldset>
-		<fieldset id="person-{key}-taken" tabindex="-1">
+		<fieldset>
 			<legend>{m.bring_person_things()}</legend>
 			<input type="hidden" name="brings" value="yes" />
 			{#each had.things as thing (thing)}<input
@@ -224,10 +224,7 @@
 			{#each had.items as id (id)}<input type="hidden" name="had-item" value={id} />{/each}
 			<input type="hidden" name="had-own" value={had.own} />
 			<input type="hidden" name="had-food" value={had.food} />
-			{#if problem === 'taken'}
-				<p class="field-error" role="alert">{m.bring_person_error_taken()}</p>
-			{/if}
-			<div class="choices">
+			<div class="choices things">
 				{#each things as thing (thing)}
 					<label>
 						<input type="checkbox" name="thing" value={thing} bind:group={brings.things} />
@@ -241,7 +238,7 @@
 					</label>
 				{/each}
 			</div>
-			{@render line('own', m.bring_person_own(), m.bring_error_own())}
+			{@render line('own', m.bring_page_own(), m.bring_error_own())}
 			{#if foodQuestion !== null || had.food}
 				{@render line('food', m.bring_person_food(), m.bring_error_food())}
 			{:else}
@@ -347,6 +344,12 @@
 	.parts {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.choices.things {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+		width: 100%;
 	}
 
 	.parts label > span {

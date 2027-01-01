@@ -135,7 +135,8 @@ export const actions: Actions = {
 			p_guest: guest,
 			p_things: values.things,
 			p_own: values.own || null,
-			p_food: values.food || null,
+			// Left empty is an answer too: no food.
+			p_food: values.food,
 			p_take: values.take,
 			p_leave: values.leave
 		});
