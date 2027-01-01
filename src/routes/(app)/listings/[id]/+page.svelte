@@ -68,6 +68,7 @@
 	import { textLanguage } from '#lib/listings/language.ts';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
 	import { pageRows } from '#lib/listings/page-rows.ts';
+	import { decisionIsDue } from '#lib/listings/ongoing.ts';
 	import { ownQuestions } from '#lib/listings/questions.ts';
 	import type { ShownSummary } from '#lib/listings/summary.ts';
 	import { isSentNote, type Question } from '#lib/messages.ts';
@@ -1728,6 +1729,12 @@
 	});
 	/** Straight after the viewing, rating it is the next step. */
 	let ratingNow = $derived(status === 'viewing_booked' && data.viewingPassed);
+	/** På gång then asks "go ahead or say no", so that question stands above the rating. */
+	let decideFirst = $derived(
+		ratingNow &&
+			!!current.status?.viewing_at &&
+			decisionIsDue(current.status.viewing_at, new Date())
+	);
 	/** Booked and not been to yet: the scale waits. */
 	let tooEarly = $derived(
 		status === 'viewing_booked' && !data.viewingPassed && !seenIt && !ratings.mine && !ratings.other
@@ -3230,6 +3237,36 @@
 	</div>
 {/snippet}
 
+{#snippet goingOn()}
+	{#if !current.hidden}
+		<!-- What the rating is for: do they still want it? After a week it is asked first, rated or not. -->
+		<div class="going-on" class:leads={decideFirst}>
+			<svelte:element this={decideFirst ? 'h2' : 'h3'} tabindex={decideFirst ? -1 : undefined}>
+				{saidYes ? m.now_waiting() : m.going_on_title()}
+			</svelte:element>
+			{#if saidYes}
+				<p>
+					{m.going_on_written({
+						date: shortDate(saidYes.created_at),
+						who: memberName(saidYes.author_id)
+					})}
+				</p>
+			{/if}
+			<div class="now-actions">
+				{#if !saidYes}
+					<button type="button" onclick={sayYes}>{m.going_on_yes()}</button>
+				{/if}
+				<button type="button" class="link" onclick={() => void answerWith('declined')}>
+					{m.going_on_no()}
+				</button>
+				<button type="button" class="link" onclick={() => void answerWith('offered')}>
+					{m.now_got_it()}
+				</button>
+			</div>
+		</div>
+	{/if}
+{/snippet}
+
 <!-- One next step for the stage the home is in (spec 7.2). A home that is not applied for
      has it on the key tag, and a signed one in the moving plan's slip. -->
 {#snippet now()}
@@ -3261,6 +3298,7 @@
 					{/if}
 				</div>
 			{:else if ratingNow}
+				{#if decideFirst}{@render goingOn()}{/if}
 				{#key listing.id}
 					<RatingCard
 						name={listingName(listing)}
@@ -3273,34 +3311,11 @@
 						aiAvailable={data.replyAvailable}
 						bind:telling
 						prompt={!ratings.mine}
+						quiet={decideFirst}
 						headingLevel={2}
 					/>
 				{/key}
-				{#if ratings.mine && !current.hidden}
-					<!-- What the rating is for: do they still want it? -->
-					<div class="going-on">
-						<h3>{saidYes ? m.now_waiting() : m.going_on_title()}</h3>
-						{#if saidYes}
-							<p>
-								{m.going_on_written({
-									date: shortDate(saidYes.created_at),
-									who: memberName(saidYes.author_id)
-								})}
-							</p>
-						{/if}
-						<div class="now-actions">
-							{#if !saidYes}
-								<button type="button" onclick={sayYes}>{m.going_on_yes()}</button>
-							{/if}
-							<button type="button" class="link" onclick={() => void answerWith('declined')}>
-								{m.going_on_no()}
-							</button>
-							<button type="button" class="link" onclick={() => void answerWith('offered')}>
-								{m.now_got_it()}
-							</button>
-						</div>
-					</div>
-				{/if}
+				{#if ratings.mine && !decideFirst}{@render goingOn()}{/if}
 				{@render viewingDay()}
 				{#if data.viewingNow}
 					<p class="status-link">
@@ -5218,6 +5233,13 @@
 		margin-top: 0.75rem;
 		padding-top: 0.75rem;
 		border-top: 2px dashed var(--color-keyline);
+	}
+
+	.going-on.leads {
+		margin: 0 0 0.75rem;
+		padding: 0 0 0.75rem;
+		border-top: 0;
+		border-bottom: 2px dashed var(--color-keyline);
 	}
 
 	/* Its own row, or the message is squeezed on a small phone. */

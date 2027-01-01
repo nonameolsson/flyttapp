@@ -1,6 +1,6 @@
 // The unread count this tab shows, in the header and on the app's icon, and how
-// many homes have something to do today, for the mark on På gång, and the move
-// that Flytten is about. In the browser only: on the server it would be shared by everyone.
+// many homes have something to do today, for the mark on På gång, how many queues
+// are overdue, for the one on Vi, and the move that Flytten is about. In the browser only: on the server it would be shared by everyone.
 import { resolve } from '$app/paths';
 import type { MoveTab } from '#lib/server/move-plan.ts';
 import { showAppBadge } from './app-badge.ts';
@@ -12,6 +12,8 @@ class Unread {
 	count = $state(0);
 	/** Homes with something to do today (spec 7.3): another day, another number. */
 	dueToday = $state(0);
+	/** The member's own queues that should have been renewed already (spec 7.14). */
+	lateQueues = $state(0);
 	/** The move there is a tab for (spec 7.19): the other member may just have signed. */
 	move = $state.raw<MoveTab | null>(null);
 	/** Counts what the pages' data said, so a slower answer never replaces it. */
@@ -20,11 +22,17 @@ class Unread {
 	#at = 0;
 
 	/** The counts that came with a page's data. */
-	follow(count: number, dueToday: number, move: MoveTab | null | undefined): void {
+	follow(
+		count: number,
+		dueToday: number,
+		lateQueues: number,
+		move: MoveTab | null | undefined
+	): void {
 		this.#follows++;
 		this.#at = Date.now();
 		this.#show(count);
 		this.dueToday = dueToday;
+		this.lateQueues = lateQueues;
 		if (move !== undefined) this.move = move;
 		// It could not be read: the tab shown stays, and the server is asked once more.
 		else void this.refresh();
@@ -42,15 +50,17 @@ class Unread {
 		try {
 			const response = await fetch(resolve('/api/notifications/unread'));
 			if (!response.ok) return;
-			const { unread, dueToday, move } = (await response.json()) as {
+			const { unread, dueToday, lateQueues, move } = (await response.json()) as {
 				unread: number;
 				dueToday: number;
+				lateQueues: number;
 				/** Left out when it could not be read. */
 				move?: MoveTab | null;
 			};
 			if (follows !== this.#follows) return;
 			this.#show(unread);
 			this.dueToday = dueToday;
+			this.lateQueues = lateQueues;
 			if (move !== undefined) this.move = move;
 		} catch {
 			// Offline or signed out: what is shown stays.

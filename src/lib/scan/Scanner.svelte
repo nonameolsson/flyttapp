@@ -5,6 +5,7 @@
 	// can always be typed instead: a label may be torn, or the cellar dark.
 	import { onDestroy, tick } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { keepScreenOn } from '#lib/screen-on.ts';
 	import type { ScanAnswer } from './answer.ts';
 	import { codeReader, type ReadCode } from './code-reader.ts';
 
@@ -13,7 +14,8 @@
 		aim,
 		goLabel,
 		onread,
-		onnumber
+		onnumber,
+		onclosed
 	}: {
 		title: string;
 		/** What to do, until something has been read. */
@@ -22,6 +24,7 @@
 		goLabel: string;
 		onread: (text: string) => ScanAnswer;
 		onnumber: (typed: string) => ScanAnswer;
+		onclosed?: () => void;
 	} = $props();
 
 	/** Between two looks at the picture. */
@@ -46,6 +49,12 @@
 	let answers = $state(0);
 	let answeredAt = -Infinity;
 	let typed = $state('');
+
+	/** The phone's lamp, for a cellar or a van; null when the camera has none. */
+	let lamp = $state<boolean | null>(null);
+	$effect(() => {
+		if (opened) return keepScreenOn();
+	});
 
 	let stream: MediaStream | null = null;
 	let read: ReadCode | null = null;
@@ -77,6 +86,7 @@
 		for (const track of stream?.getTracks() ?? []) track.stop();
 		stream = null;
 		running = false;
+		lamp = null;
 		if (video) video.srcObject = null;
 	}
 
@@ -111,6 +121,9 @@
 		} catch {
 			// Interrupted by a stop, or it starts by itself.
 		}
+		if (mine !== run) return;
+		// Known only once the picture runs.
+		if (hasLamp(found)) lamp = false;
 		try {
 			read ??= await codeReader();
 		} catch {
@@ -122,6 +135,26 @@
 		if (mine !== run) return;
 		running = true;
 		void look(mine);
+	}
+
+	/** `torch` is not among TypeScript's own names for a camera. */
+	const hasLamp = (from: MediaStream) => {
+		const can = from.getVideoTracks()[0]?.getCapabilities?.();
+		return Boolean(can && 'torch' in can && can.torch);
+	};
+
+	async function switchLamp() {
+		const track = stream?.getVideoTracks()[0];
+		if (!track || lamp === null) return;
+		const on = !lamp;
+		const mine = run;
+		try {
+			await track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] });
+			if (mine === run) lamp = on;
+		} catch {
+			// It says it has one and will not light it: no button that does nothing.
+			if (mine === run) lamp = null;
+		}
 	}
 
 	async function look(mine: number) {
@@ -179,6 +212,7 @@
 		const closed = answer?.close;
 		stop();
 		opened = false;
+		onclosed?.();
 		// Unless the page has moved the focus to what was found.
 		if (!closed && opener instanceof HTMLElement) opener.focus();
 	}
@@ -205,6 +239,11 @@
 			<div class="picture">
 				<video bind:this={video} muted playsinline aria-hidden="true"></video>
 				{#if running}<div class="aim" aria-hidden="true"></div>{/if}
+				{#if lamp !== null}
+					<button type="button" class="secondary lamp" aria-pressed={lamp} onclick={switchLamp}>
+						{m.boxes_scan_lamp()}
+					</button>
+				{/if}
 			</div>
 		{/if}
 		<div class="bottom">
@@ -351,6 +390,28 @@
 		max-height: 80%;
 		border: 3px solid var(--color-light);
 		border-radius: var(--radius);
+	}
+
+	.lamp {
+		position: absolute;
+		right: max(0.75rem, env(safe-area-inset-right));
+		bottom: 0.75rem;
+		background: var(--color-surface);
+		color: var(--color-text);
+	}
+
+	.lamp[aria-pressed='true'] {
+		background: var(--color-light);
+		border-color: var(--color-light);
+		color: var(--color-light-ink);
+	}
+
+	@media (forced-colors: active) {
+		.lamp[aria-pressed='true'] {
+			forced-color-adjust: none;
+			background: Highlight;
+			color: HighlightText;
+		}
 	}
 
 	.problem {

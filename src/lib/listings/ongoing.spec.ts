@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { seenHomes, sortOngoing, type OngoingHome } from './ongoing.ts';
+import {
+	decisionIsDue,
+	isPressing,
+	isSilent,
+	seenHomes,
+	sortOngoing,
+	type OngoingHome
+} from './ongoing.ts';
 
 const zone = 'Europe/Stockholm';
 const now = new Date('2027-01-15T09:00:00Z');
@@ -124,6 +131,52 @@ describe('sortOngoing', () => {
 		expect(waiting.map(({ id }) => id)).toEqual(['b', 'a']);
 		expect(signed.map(({ id }) => id)).toEqual(['c']);
 		expect(ended.map(({ id }) => id)).toEqual(['d', 'e']);
+	});
+});
+
+describe('isPressing', () => {
+	it('is today, tomorrow and an offer without a known day, which stand first', () => {
+		const { todo } = sorted(
+			home('later', { closes_at: '2027-01-17' }),
+			home('tomorrow', { closes_at: '2027-01-16' }),
+			home('noday', { status: 'offered' }),
+			home('today', { closes_at: '2027-01-15' }),
+			home('decide', { status: 'viewing_booked', viewingAt: '2027-01-05T12:00:00Z' })
+		);
+		expect(todo.map((step) => [step.home.id, isPressing(step, zone, now)])).toEqual([
+			['today', true],
+			['noday', true],
+			['tomorrow', true],
+			['later', false],
+			['decide', false]
+		]);
+	});
+});
+
+describe('isSilent', () => {
+	const applied = (changedAt: string, fields: Partial<OngoingHome> = {}) =>
+		home('a', { status: 'applied', changedAt, ...fields });
+
+	it('is an application without an answer for two weeks, but not a place in a queue', () => {
+		expect(isSilent(applied('2027-01-01T20:00:00Z'), zone, now)).toBe(true);
+		expect(isSilent(applied('2027-01-02T09:00:00Z'), zone, now)).toBe(false);
+		expect(isSilent(applied('2026-12-01T09:00:00Z', { byQueue: true }), zone, now)).toBe(false);
+		expect(isSilent(home('a', { changedAt: '2026-12-01T09:00:00Z' }), zone, now)).toBe(false);
+	});
+
+	it('puts the silent ones first', () => {
+		const { waiting } = sorted(
+			home('new', { status: 'applied' }),
+			home('old', { status: 'applied', changedAt: '2026-12-20T09:00:00Z' })
+		);
+		expect(waiting.map(({ id }) => id)).toEqual(['old', 'new']);
+	});
+});
+
+describe('decisionIsDue', () => {
+	it('is a week after the viewing', () => {
+		expect(decisionIsDue('2027-01-08T09:00:00Z', now)).toBe(true);
+		expect(decisionIsDue('2027-01-08T10:00:00Z', now)).toBe(false);
 	});
 });
 

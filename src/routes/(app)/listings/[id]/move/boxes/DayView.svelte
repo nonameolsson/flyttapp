@@ -1,13 +1,13 @@
 <script lang="ts">
 	// Moving day (issue #355, spec 7.19): the boxes and the furniture to tick off,
-	// at the old home as they are carried out or at the new one as they come in,
-	// with what is left at the top. Which end is in the address (`?day=`), so
-	// changing it asks the server nothing.
-	import { flushSync, untrack, type Snippet } from 'svelte';
+	// at the old home as they are carried out or at the new one as they come in.
+	// Only what is left is in the list. Which end is in the address (`?day=`), so
+	// changing it asks the server nothing. A number is typed or scanned in the bar.
+	import { untrack, type Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { isBoxNumber } from '#lib/moving-boxes.ts';
 	import { ENDS, ticksOut, type End, type Ticks } from '#lib/moving-day.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ProgressBar from '#lib/ProgressBar.svelte';
 	import type { DayItem } from './day-item.ts';
 
 	let {
@@ -15,11 +15,10 @@
 		here,
 		boxes,
 		pieces,
-		onlyLeft,
+		tidied,
 		kept,
 		stamp,
 		ontick,
-		onmake,
 		papers
 	}: {
 		end: End;
@@ -27,111 +26,67 @@
 		here: string;
 		boxes: DayItem[];
 		pieces: DayItem[];
-		/** Opens with only what is left. */
-		onlyLeft: boolean;
+		/** Counts the times the thumb was elsewhere, so that what is ticked can leave the list. */
+		tidied: number;
 		/** The boxes are on this phone too, for a place without reception. */
 		kept: boolean;
 		/** When and by whom something was ticked. */
 		stamp: (tick: NonNullable<Ticks[End]>) => string;
 		ontick: (item: DayItem, end: End) => void;
-		/** Makes the box of a label printed in advance, and ticks it off. */
-		onmake: (number: number) => void;
 		/** Lists and signs to print. */
 		papers: Snippet;
 	} = $props();
 
 	const endLabel = { out: () => m.boxes_day_out(), in: () => m.boxes_day_in() };
-	let left = $derived(boxes.filter((item) => !item.ticks[end]));
-	let piecesLeft = $derived(pieces.filter((item) => !item.ticks[end]));
+	let all = $derived([...boxes, ...pieces]);
+	let left = $derived(boxes.filter((item) => !item.ticks[end]).length);
+	let piecesLeft = $derived(pieces.filter((item) => !item.ticks[end]).length);
 	/** Whether to say what has not been carried out, at the new home. */
-	let saysOut = $derived(end === 'in' && ticksOut([...boxes, ...pieces]));
+	let saysOut = $derived(end === 'in' && ticksOut(all));
 
-	const boxesLeft = (count: number) => {
-		if (end === 'out')
-			return count === 0
+	let boxesText = $derived(
+		left === 0
+			? end === 'out'
 				? m.boxes_left_out_none()
-				: count === 1
-					? m.boxes_left_out_one()
-					: m.boxes_left_out({ count });
-		return count === 0
-			? m.boxes_left_in_none()
-			: count === 1
-				? m.boxes_left_in_one()
-				: m.boxes_left_in({ count });
-	};
-	const furnitureLeft = (count: number) => {
-		if (end === 'out')
-			return count === 0
+				: m.boxes_left_in_none()
+			: end === 'out'
+				? m.boxes_day_left_out({ left, count: boxes.length })
+				: m.boxes_day_left_in({ left, count: boxes.length })
+	);
+	let piecesText = $derived(
+		piecesLeft === 0
+			? end === 'out'
 				? m.boxes_pieces_left_out_none()
-				: count === 1
-					? m.boxes_pieces_left_out_one()
-					: m.boxes_pieces_left_out({ count });
-		return count === 0
-			? m.boxes_pieces_left_in_none()
-			: count === 1
-				? m.boxes_pieces_left_in_one()
-				: m.boxes_pieces_left_in({ count });
-	};
+				: m.boxes_pieces_left_in_none()
+			: piecesLeft === 1
+				? m.boxes_day_pieces_left_one()
+				: m.boxes_day_pieces_left({ count: piecesLeft })
+	);
 
-	const tickedHere = () =>
-		new Set([...boxes, ...pieces].filter((item) => item.ticks[end]).map(({ id }) => id));
 	let digits = $derived(String(Math.max(10, ...boxes.map((item) => item.number ?? 0))).length);
-	let filtering = $state(untrack(() => onlyLeft));
-	/** Ticked when the choice was made. What is ticked after that keeps its place under the thumb. */
+
+	/**
+	 * Ticked when the list was last tidied, and folded at its foot. What is ticked
+	 * after that keeps its place under the thumb.
+	 */
+	const tickedHere = () => new Set(all.filter((item) => item.ticks[end]).map(({ id }) => id));
 	let away = $state.raw(untrack(tickedHere));
-	let awayAt = untrack(() => end);
+	const tidy = () => (away = untrack(tickedHere));
 	$effect.pre(() => {
-		if (end === awayAt) return;
-		awayAt = end;
-		away = untrack(tickedHere);
+		void [end, tidied];
+		tidy();
 	});
-	const shown = (items: DayItem[]) =>
-		filtering ? items.filter((item) => !item.ticks[end] || !away.has(item.id)) : items;
-	let shownBoxes = $derived(shown(boxes));
-	let shownPieces = $derived(shown(pieces));
-
-	function filter(on: boolean) {
-		away = tickedHere();
-		filtering = on;
-	}
-
-	let wanted = $state('');
-	let noBox = $state<string | null>(null);
-
-	function show(id: string) {
-		const row = document.getElementById(`day-${id}`);
-		row?.scrollIntoView({ block: 'center' });
-		row?.focus({ preventScroll: true });
-	}
-
-	function jump(event: SubmitEvent) {
-		event.preventDefault();
-		const typed = wanted.trim();
-		if (!typed) return;
-		const box = boxes.find((item) => String(item.number) === typed);
-		if (!box) {
-			noBox = typed;
-			return;
-		}
-		wanted = '';
-		// It may be one that is not shown now.
-		if (!shownBoxes.includes(box)) filtering = false;
-		flushSync();
-		show(box.id);
-	}
-
-	let makes = $derived(noBox && isBoxNumber(Number(noBox)) ? Number(noBox) : null);
-	function make() {
-		if (makes === null) return;
-		const number = makes;
-		onmake(number);
-		noBox = null;
-		wanted = '';
-		flushSync();
-		const made = boxes.find((item) => item.number === number);
-		if (made) show(made.id);
-	}
+	const isAway = (item: DayItem) => item.ticks[end] !== null && away.has(item.id);
+	/** At the old home, what is opened first is loaded last. */
+	const goesLast = (item: DayItem) => end === 'out' && item.first;
+	let shownBoxes = $derived(boxes.filter((item) => !isAway(item) && !goesLast(item)));
+	let shownLast = $derived(boxes.filter((item) => !isAway(item) && goesLast(item)));
+	let shownPieces = $derived(pieces.filter((item) => !isAway(item)));
+	let folded = $derived(all.filter(isAway));
+	let canTidy = $derived(all.some((item) => item.ticks[end] && !away.has(item.id)));
 </script>
+
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && tidy()} />
 
 {#snippet rows(items: DayItem[])}
 	<ul style:--digits={digits}>
@@ -159,20 +114,20 @@
 								{item.room ?? m.boxes_no_room()}
 							{/if}
 						</span>
-						{#if item.tape || item.marks.length > 0}
-							<span class="small">
-								{[item.tape, ...item.marks].filter(Boolean).join(', ')}
+						<!-- Both lie in the same place, so that a tick moves nothing under the thumb. -->
+						<span class="small about-it">
+							<span class:away={ticked}>
+								{[
+									item.tape,
+									...item.marks,
+									saysOut && !item.ticks.out ? m.boxes_day_still_there() : ''
+								]
+									.filter(Boolean)
+									.join(', ')}
 							</span>
-						{/if}
-						<!-- The line is always there, so that a tick moves nothing under the thumb. -->
-						<span class="small state">
-							{#if ticked?.waiting}
-								{m.boxes_day_not_sent()}
-							{:else if ticked}
-								{stamp(ticked)}
-							{:else if saysOut && !item.ticks.out}
-								{m.boxes_day_still_there()}
-							{/if}
+							<span class="state" class:away={!ticked}>
+								{ticked?.waiting ? m.boxes_day_not_sent() : ticked ? stamp(ticked) : ''}
+							</span>
 						</span>
 					</span>
 					<svg class="tick" viewBox="0 0 24 24" aria-hidden="true">
@@ -185,95 +140,71 @@
 	</ul>
 {/snippet}
 
-<h2 id="day-title" tabindex="-1">{m.boxes_day_title()}</h2>
+<h2 id="day-title" class="visually-hidden" tabindex="-1">{m.boxes_day_title()}</h2>
 
-<div class="where">
-	<p id="day-where">{m.boxes_day_where()}</p>
-	<nav class="ends" aria-labelledby="day-where">
-		{#each ENDS as one (one)}
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- the page's own address -->
-			<a
-				href="{here}?day={one}"
-				aria-current={one === end ? 'page' : undefined}
-				data-sveltekit-replacestate
-				data-sveltekit-noscroll
-				data-sveltekit-keepfocus
-			>
-				{endLabel[one]()}
-			</a>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{/each}
-	</nav>
-</div>
+<nav class="ends" aria-label={m.boxes_day_where()}>
+	{#each ENDS as one (one)}
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- the page's own address -->
+		<a
+			href="{here}?day={one}"
+			aria-current={one === end ? 'page' : undefined}
+			data-sveltekit-replacestate
+			data-sveltekit-noscroll
+			data-sveltekit-keepfocus
+		>
+			{endLabel[one]()}
+		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/each}
+</nav>
 
-{#if boxes.length === 0 && pieces.length === 0}
+{#if all.length === 0}
 	<p class="intro">{m.boxes_day_empty()}</p>
 {:else}
-	<section class="left" aria-label={endLabel[end]()}>
+	<div class="left">
+		<p>
+			{#if boxes.length > 0}<strong>{boxesText}</strong>{/if}
+			{#if pieces.length > 0}<span class="small">{piecesText}</span>{/if}
+		</p>
 		{#if boxes.length > 0}
-			<p class="count">{boxesLeft(left.length)}</p>
+			<ProgressBar done={boxes.length - left} total={boxes.length} />
 		{/if}
-		{#if pieces.length > 0}
-			<p class="count">{furnitureLeft(piecesLeft.length)}</p>
-		{/if}
-	</section>
-
-	{#if kept}<p class="small muted">{m.boxes_offline_ready()}</p>{/if}
-	<p class="intro">{end === 'out' ? m.boxes_day_intro_out() : m.boxes_day_intro_in()}</p>
-
-	<div class="filter" role="group" aria-label={m.boxes_show_label()}>
-		<button type="button" class="secondary" aria-pressed={!filtering} onclick={() => filter(false)}>
-			{m.boxes_show_all()}
-		</button>
-		<button type="button" class="secondary" aria-pressed={filtering} onclick={() => filter(true)}>
-			{m.boxes_show_left()}
-		</button>
 	</div>
 
-	{#if boxes.length > 0}
-		<form class="jump" onsubmit={jump}>
-			<label for="day-jump">{m.boxes_day_jump()}</label>
-			<div>
-				<input
-					id="day-jump"
-					type="text"
-					inputmode="numeric"
-					autocomplete="off"
-					maxlength="3"
-					aria-invalid={noBox ? 'true' : undefined}
-					aria-describedby={noBox ? 'day-jump-problem' : undefined}
-					oninput={() => (noBox = null)}
-					bind:value={wanted}
-				/>
-				<button type="submit" class="secondary">{m.boxes_day_jump_go()}</button>
-			</div>
-			{#if noBox}
-				<p id="day-jump-problem" class="error small" role="alert">
-					{m.boxes_scan_no_box({ number: noBox })}
-				</p>
-				{#if makes !== null}
-					<button type="button" class="secondary make" onclick={make}>
-						{m.boxes_scan_make_tick({ number: makes })}
-					</button>
-				{/if}
-			{/if}
-		</form>
-		{#if shownBoxes.length > 0}
-			<h3>{m.boxes_day_ticks()}</h3>
-			{@render rows(shownBoxes)}
-		{/if}
+	{#if shownBoxes.length > 0}
+		<h3 class="visually-hidden">{m.boxes_day_ticks()}</h3>
+		{@render rows(shownBoxes)}
 	{/if}
 	{#if shownPieces.length > 0}
 		<h3>{m.boxes_day_pieces()}</h3>
+		{@render rows(shownPieces)}
+	{/if}
+	{#if shownLast.length > 0}
+		<div>
+			<h3>{m.boxes_day_last()}</h3>
+			<p class="small muted">{m.boxes_day_last_hint()}</p>
+		</div>
+		{@render rows(shownLast)}
+	{/if}
+	{#if shownBoxes.length + shownPieces.length + shownLast.length === 0}
+		<p class="intro">{m.boxes_show_none()}</p>
+	{/if}
+	{#if canTidy}
+		<button type="button" class="link tidy" onclick={tidy}>{m.boxes_day_tidy()}</button>
+	{/if}
+	{#if folded.length > 0}
+		<details>
+			<summary>{m.boxes_day_folded({ count: folded.length })}</summary>
+			{@render rows(folded)}
+		</details>
+	{/if}
+	{#if pieces.length > 0}
 		<p class="small muted">
 			{m.boxes_day_pieces_hint()}
 			<a class="tap" href={resolve('/(app)/us/furniture')}>{m.boxes_day_pieces_list()}</a>
 		</p>
-		{@render rows(shownPieces)}
 	{/if}
-	{#if shownBoxes.length === 0 && shownPieces.length === 0}
-		<p class="intro">{m.boxes_show_none()}</p>
-	{/if}
+	{#if kept}<p class="small muted">{m.boxes_offline_ready()}</p>{/if}
 	{#if boxes.length > 0}{@render papers()}{/if}
 {/if}
 
@@ -282,10 +213,6 @@
 	h3,
 	p {
 		margin: 0;
-	}
-
-	h2 {
-		font-size: 1.2rem;
 	}
 
 	h3 {
@@ -336,77 +263,26 @@
 
 	.left {
 		display: grid;
-		gap: 0.4rem;
-		padding: 0.75rem;
-		background: var(--color-surface);
-		border: 1px solid var(--color-keyline);
-		border-radius: var(--radius);
-	}
-
-	.count {
-		font-family: var(--font-carbon);
-		font-size: 1.15rem;
-		font-weight: 700;
-		color: var(--color-carbon);
-	}
-
-	.where {
-		display: grid;
 		gap: 0.3rem;
 	}
 
-	#day-where {
-		font-weight: 700;
-	}
-
-	.filter {
+	.left p {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.5rem;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0 0.75rem;
 	}
 
-	.filter button {
-		min-height: 2.75rem;
-	}
-
-	.filter button[aria-pressed='true'] {
-		background: var(--color-accent);
-		border-color: var(--color-accent);
-		color: var(--color-accent-text);
-	}
-
-	@media (forced-colors: active) {
-		.filter button[aria-pressed='true'] {
-			forced-color-adjust: none;
-			border-color: Highlight;
-			background: Highlight;
-			color: HighlightText;
-		}
-	}
-
-	.make {
+	.tidy {
 		justify-self: start;
-	}
-
-	.jump {
-		display: grid;
-		gap: 0.3rem;
-		margin: 0;
-	}
-
-	.jump div {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-	}
-
-	.jump input {
-		width: 6rem;
-	}
-
-	.jump input,
-	.jump button {
+		align-self: flex-start;
 		min-height: 2.75rem;
+	}
+
+	summary {
+		min-height: 2.75rem;
+		align-content: center;
 	}
 
 	ul {
@@ -477,8 +353,20 @@
 		overflow-wrap: anywhere;
 	}
 
+	.about-it {
+		display: grid;
+		min-height: 1.5em;
+	}
+
+	.about-it > span {
+		grid-area: 1 / 1;
+	}
+
+	.away {
+		visibility: hidden;
+	}
+
 	.state {
-		min-height: 1.3em;
 		color: var(--color-muted);
 	}
 

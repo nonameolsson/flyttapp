@@ -818,9 +818,11 @@ a {
 
 .app-header nav {
 	display: flex;
-	gap: 1.25rem;
 	max-width: 44.5rem;
 	margin: 0.6rem auto 0;
+	/* The first name in line with the brand above, past its link's own room. */
+	position: relative;
+	left: -0.625rem;
 	overflow-x: auto;
 	scrollbar-width: none;
 }
@@ -858,7 +860,10 @@ a {
 	height: var(--app-tabs-height);
 	line-height: 1.25rem;
 	position: relative;
-	padding: 0.65rem 0 0.6rem;
+	/* The room between the names belongs to the links: "Vi" alone is 15px wide. */
+	min-width: 44px;
+	padding: 0.65rem 0.625rem 0.6rem;
+	text-align: center;
 	white-space: nowrap;
 	border-bottom: 3px solid transparent;
 	transition: color 160ms ease-out;
@@ -868,7 +873,7 @@ a {
 .app-header nav a::before {
 	content: '';
 	position: absolute;
-	inset: auto 0 -3px;
+	inset: auto 0.625rem -3px;
 }
 
 @media (hover: hover) {
