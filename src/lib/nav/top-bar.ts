@@ -64,6 +64,8 @@ export type TopBarData = {
 	picking?: boolean;
 	/** Which of the feed's views is open, as in its address. */
 	view?: string | null;
+	/** Hitta and På gång have no tabs: the member has stopped looking (spec 9). */
+	searchOver?: boolean;
 };
 
 const toFind = () => ({ href: resolve('/(app)'), label: m.listing_back() });
@@ -72,11 +74,17 @@ const toMove = () => ({ href: resolve('/(app)/move'), label: m.move_tab_back() }
 const toUs = () => ({ href: resolve('/(app)/us'), label: m.us_back() });
 /** Where a home leads back to when no page of the app opened it. */
 export const toHomes = (tab: Tab | null | undefined) =>
-	tab === 'move' ? toMove() : tab === 'ongoing' ? toOngoing() : toFind();
+	tab === 'move' ? toMove() : tab === 'ongoing' || tab === 'us' ? toOngoing() : toFind();
 const toListing = (id: string | undefined, label: string) => ({
 	href: id ? resolve('/(app)/listings/[id]', { id }) : resolve('/(app)'),
 	label
 });
+
+/** The moving plan: on Flytten, or for another home on a page of its own. */
+const toPlan = (id: string | undefined, tab: Tab | null | undefined) =>
+	tab === 'move' || !id
+		? toMove()
+		: { href: resolve('/(app)/listings/[id]/move', { id }), label: m.move_title() };
 
 /**
  * Pages in a section menu share a title: the menu under the bar says which one
@@ -160,14 +168,11 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		title: m.move_title(),
 		back: tab === 'move' ? toMove() : toListing(listing?.id, m.viewing_back())
 	}),
-	'/(app)/listings/[id]/move/inspection': ({ listing }) => ({
+	'/(app)/listings/[id]/move/inspection': ({ listing, tab }) => ({
 		title: m.inspection_title(),
-		back: {
-			href: listing ? resolve('/(app)/listings/[id]/move', { id: listing.id }) : resolve('/(app)'),
-			label: m.move_title()
-		}
+		back: toPlan(listing?.id, tab)
 	}),
-	'/(app)/listings/[id]/move/boxes': ({ listing, box, unpacking }) => ({
+	'/(app)/listings/[id]/move/boxes': ({ listing, box, unpacking, tab }) => ({
 		title: m.boxes_title(),
 		back:
 			listing && box
@@ -176,12 +181,7 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 						label: unpacking ? m.boxes_unpack_back() : m.boxes_all(),
 						within: true
 					}
-				: {
-						href: listing
-							? resolve('/(app)/listings/[id]/move', { id: listing.id })
-							: resolve('/(app)'),
-						label: m.move_title()
-					}
+				: toPlan(listing?.id, tab)
 	}),
 	'/(app)/listings/[id]/move/helpers': ({ listing }) => ({
 		title: m.helpers_title(),
@@ -242,7 +242,14 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 
 /** The bar for a page, or null where it only shows the app's name (an error page). */
 export function topBar(routeId: string | null, data: TopBarData): TopBar | null {
-	return (routeId && BARS[routeId]?.(data)) || null;
+	const bar = (routeId && BARS[routeId]?.(data)) || null;
+	if (!bar || !data.searchOver) return bar;
+	// Under Vi while it has no tab of its own.
+	if (routeId === '/(app)/ongoing' && !bar.back) return { ...bar, back: toUs() };
+	// Hitta is not there to go back to.
+	return bar.back?.href === resolve('/(app)')
+		? { ...bar, back: bar.back.cancels ? { ...bar.back, href: toMove().href } : toMove() }
+		: bar;
 }
 
 /** What an arrow back to a page calls it, or null for a page without a name of its own. */

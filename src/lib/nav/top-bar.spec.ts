@@ -113,3 +113,31 @@ describe('hidesTabs', () => {
 		expect(hidesTabs('/(app)/listings/[id]')).toBe(false);
 	});
 });
+
+describe('a search that is over', () => {
+	const back = (route: string, data = {}) => topBar(route, { ...data, searchOver: true })?.back;
+
+	it('finds På gång under Vi', () => {
+		expect(back('/(app)/ongoing')?.href).toBe('/us');
+		expect(
+			back('/(app)/listings/[id]', { listing: { id: 'a', address: 'Storgatan 1' }, tab: 'us' })
+				?.href
+		).toBe('/ongoing');
+	});
+
+	it('never leads to Hitta, which has no tab', () => {
+		expect(back('/(app)/notifications')?.href).toBe('/move');
+		expect(back('/(app)/listings/new')).toMatchObject({ href: '/move', cancels: true });
+	});
+});
+
+describe('the plan of a move', () => {
+	it('stands on Flytten, or on its own page for another home', () => {
+		const listing = { id: 'a' } as never;
+		for (const page of ['boxes', 'inspection']) {
+			const route = `/(app)/listings/[id]/move/${page}`;
+			expect(topBar(route, { listing, tab: 'move' })?.back?.href).toBe('/move');
+			expect(topBar(route, { listing, tab: 'ongoing' })?.back?.href).toBe('/listings/a/move');
+		}
+	});
+});

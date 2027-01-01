@@ -76,6 +76,9 @@ describe('currentMove', () => {
 });
 
 describe('moveTab', () => {
+	const tab = (move: SignedHome | null, searchOver = false) =>
+		moveTab({ move, today, searchOver }, 'me');
+
 	it('counts what the member has to do today and is late with', () => {
 		const tasks = [
 			task({ due_on: today }),
@@ -89,12 +92,23 @@ describe('moveTab', () => {
 			task({ due_on: today, due_changed: false })
 		];
 		const planned = home('a', { plan: plan({ move_in_on: '2027-01-25', tasks }) });
-		expect(moveTab(planned, 'me', today)).toEqual({
+		expect(tab(planned)).toEqual({
 			id: 'a',
 			due: 2,
-			late: 1
+			late: 1,
+			searchOver: false
 		});
-		expect(moveTab(home('a'), 'me', today)).toEqual({ id: 'a', due: 0, late: 0 });
-		expect(moveTab(null, 'me', today)).toBeNull();
+		expect(tab(home('a'))).toEqual({
+			id: 'a',
+			due: 0,
+			late: 0,
+			searchOver: false
+		});
+		expect(tab(null)).toBeNull();
+	});
+
+	it('says whether the member has stopped looking, which matters only during a move', () => {
+		expect(tab(home('a'), true)?.searchOver).toBe(true);
+		expect(tab(null, true)).toBeNull();
 	});
 });
