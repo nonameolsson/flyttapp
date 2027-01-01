@@ -13,6 +13,23 @@ Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan
 Överst står vilket rum du är i, och namn med en pil visar åt vilket håll nästa rum ligger. Väggar stoppar dig, men möbler gör det inte.
 
 Spec: 7.21.
+## 2027-01-01 — Improved — Färre saker att fälla ut på en bostads sida
+
+På en bostads sida ligger inget längre gömt tre steg ner.
+
+Skriv med AI, Öppna i e-post och vad bokstäverna på planlösningen betyder syns direkt när du öppnar raden de hör till. Justera är en knapp under kostnaderna. Vem som måste säga ja till en andrahandsuthyrning står nu först under Regler för andrahand.
+
+Spec: 7.2, 7.3.
+
+## 2027-01-01 — Added — Förslag på bostadsköer att gå med i
+
+Under Vi > Köer ser ni nu vilka hyresvärdar i era områden som har en kö som någon av er inte står i.
+
+Varje förslag har en länk till sidan där man går med. Tryck på Jag har gått med för att notera kön med dagens datum, eller på Inte intresserad för att slippa se den. Appen föreslår bara köer där vi har läst hyresvärdens egna regler.
+
+Vet appen inte hur ofta en kö måste förnyas står det nu vid kön, så att ni kan fylla i det och få en påminnelse. Råkar ni trycka på Jag har förnyat kan ni ångra det.
+
+Spec: 7.14. Page: /search/queues.
 
 ## 2027-01-01 — Added — Se den verkliga utsikten i 3D
 

@@ -29,7 +29,6 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { Dictation } from '#lib/speech/dictation.svelte.ts';
 	import MicButton from '#lib/speech/MicButton.svelte';
-	import SpeechHandling from '#lib/speech/SpeechHandling.svelte';
 
 	type Props = {
 		listingId: string;
@@ -286,18 +285,16 @@
 					helpId="impression-help"
 					disabled={reading}
 					{field}
-					privacyId={aiAvailable ? 'impression-privacy' : undefined}
+					privacyId="impression-privacy"
 				/>
 				<p class="visually-hidden" role="status">{reading ? m.impression_reading() : ''}</p>
 				{#if aiAvailable}
-					<p class="muted small" id="impression-privacy">
-						{dictation.available ? m.impression_privacy_sound() : m.impression_privacy_text()}
-					</p>
 					<button
 						type="submit"
 						class="secondary"
 						disabled={!ready}
 						aria-disabled={reading || undefined}
+						aria-describedby="impression-privacy"
 					>
 						<AiButtonLabel
 							working={reading}
@@ -311,6 +308,13 @@
 						{m.impression_save_raw()}
 					</button>
 				{/if}
+				{#if aiAvailable || dictation.available}
+					<!-- Once, under both buttons: where the sound goes, and where the words do. -->
+					<p class="muted small" id="impression-privacy">
+						{#if dictation.available}{m.impression_privacy_sound()}{/if}
+						{#if aiAvailable}{m.impression_privacy_text()}{/if}
+					</p>
+				{/if}
 				{#if problem}<p class="error" id="impression-problem" role="alert">{problem}</p>{/if}
 			</form>
 
@@ -318,12 +322,6 @@
 				<form method="POST" action="?/note" use:enhance={save}>
 					<button type="submit" class="link">{m.impression_save_raw()}</button>
 				</form>
-			{/if}
-
-			{#if aiAvailable}
-				<SpeechHandling sound={dictation.available}>
-					<p class="muted small">{m.impression_privacy()}</p>
-				</SpeechHandling>
 			{/if}
 		{/if}
 

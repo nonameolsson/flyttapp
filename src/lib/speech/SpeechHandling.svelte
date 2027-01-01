@@ -1,24 +1,13 @@
 <script lang="ts">
 	// Where the sound and the words go, in full, folded below the one line that
-	// says it in short. The same on every page with a microphone button.
-	import type { Snippet } from 'svelte';
+	// says it in short. For a button that is not in a fold already: there the words
+	// stand in the open (ImpressionField).
 	import { m } from '#lib/paraglide/messages.js';
-
-	type Props = {
-		/** Whether the browser listens here at all. */
-		sound?: boolean;
-		/** What the page itself does with the text. */
-		children?: Snippet;
-	};
-	let { sound = true, children }: Props = $props();
 </script>
 
 <details>
 	<summary>{m.speech_handling()}</summary>
-	<div>
-		{#if sound}<p class="muted small">{m.speech_privacy()}</p>{/if}
-		{@render children?.()}
-	</div>
+	<p class="muted small">{m.speech_privacy()}</p>
 </details>
 
 <style>
@@ -33,12 +22,7 @@
 		cursor: pointer;
 	}
 
-	div {
-		display: grid;
-		gap: 0.5rem;
-	}
-
-	div :global(p) {
+	p {
 		margin: 0;
 	}
 </style>

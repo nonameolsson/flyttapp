@@ -36,6 +36,18 @@ export type QueueState = 'ok' | 'soon' | 'overdue';
 
 type QueueDates = Pick<HousingQueueRow, 'joined_on' | 'last_renewed_on' | 'renew_every_months'>;
 
+/** The intervals the form offers by name; any other is typed. */
+export const RENEW_CHOICES = [12, 6, 24] as const;
+
+/** What the form's question about renewal is answered with. */
+export type Renewal = `${(typeof RENEW_CHOICES)[number]}` | 'other' | 'never' | 'unknown';
+
+/** The form's answer for what is saved, or for what the catalog knows. */
+export function renewalChoice(months: number | null, never = false): Renewal {
+	if (months === null) return never ? 'never' : 'unknown';
+	return RENEW_CHOICES.some((choice) => choice === months) ? (`${months}` as Renewal) : 'other';
+}
+
 function parseDay(day: string): { y: number; m: number; d: number } | null {
 	const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
 	if (!match) return null;
@@ -115,13 +127,17 @@ export function timeInQueue(joinedOn: string, today: string): { years: number; m
 	return { years: Math.floor(total / 12), months: total % 12 };
 }
 
-/** "2 år 3 mån", "8 mån", or "Ny i kön" for less than a month. */
+/** "I kön 2 år 3 mån", "I kön 8 mån", or "Ny i kön" for less than a month. */
 export function formatTimeInQueue(joinedOn: string, today: string): string {
 	const { years, months } = timeInQueue(joinedOn, today);
-	if (years > 0 && months > 0) return m.queue_time_years_months({ years, months });
-	if (years > 0) return m.queue_time_years({ years });
-	if (months > 0) return m.queue_time_months({ months });
-	return m.queue_time_new();
+	if (years === 0 && months === 0) return m.queue_time_new();
+	const time =
+		years > 0 && months > 0
+			? m.queue_time_years_months({ years, months })
+			: years > 0
+				? m.queue_time_years({ years })
+				: m.queue_time_months({ months });
+	return m.queue_in_queue({ time });
 }
 
 const dateLocale: Record<Language, string> = { sv: 'sv-SE', en: 'en-GB' };
@@ -250,13 +266,18 @@ export function queueUrl(
 
 /**
  * Queues grouped by member, members in the order given; inside a group,
- * the next renewal first and queues without one last.
+ * the next renewal first and queues without one last. `due` is the date to
+ * sort by, for a page that keeps its order while a renewal moves the date.
  */
 export function groupByMember<
 	Q extends QueueDates & { user_id: string; id: string },
 	M extends { id: string }
->(queues: readonly Q[], members: readonly M[]): { member: M; queues: Q[] }[] {
-	const order = (q: Q) => nextRenewal(q) ?? '9999-12-31';
+>(
+	queues: readonly Q[],
+	members: readonly M[],
+	due: (queue: Q) => string | null = nextRenewal
+): { member: M; queues: Q[] }[] {
+	const order = (q: Q) => due(q) ?? '9999-12-31';
 	return members.map((member) => ({
 		member,
 		queues: queues
@@ -293,6 +314,7 @@ export type QueueInput = {
 	url: string | null;
 	joined_on: string;
 	renew_every_months: number | null;
+	never_renew: boolean;
 	last_renewed_on: string | null;
 	note: string | null;
 };
@@ -306,7 +328,8 @@ export type QueueField =
 	| 'renew_every_months'
 	| 'last_renewed_on'
 	| 'note';
-export type QueueProblem = 'required' | 'invalid' | 'too_long' | 'future' | 'personnummer';
+export type QueueProblem =
+	'required' | 'invalid' | 'too_long' | 'future' | 'personnummer' | 'exists';
 export type QueueErrors = Partial<Record<QueueField, QueueProblem>>;
 
 /**
@@ -325,7 +348,9 @@ export function parseQueueForm(
 	const member = formText(form, 'member');
 	if (!members.includes(member)) errors.member = 'required';
 
-	const landlordInput = formText(form, 'landlord_id');
+	// "other" is a queue that is not in the catalog, typed by name.
+	const landlordChoice = formText(form, 'landlord_id');
+	const landlordInput = landlordChoice === 'other' ? '' : landlordChoice;
 	const landlordId =
 		landlordInput !== '' && landlordIds.includes(landlordInput) ? landlordInput : null;
 	if (landlordInput !== '' && !landlordId) errors.queue = 'invalid';
@@ -342,9 +367,18 @@ export function parseQueueForm(
 	else if (!isDay(joinedOn)) errors.joined_on = 'invalid';
 	else if (joinedOn > today) errors.joined_on = 'future';
 
-	const renewInput = formText(form, 'renew_every_months');
+	// A page opened before the question had named answers sends only the months.
+	const renewal = formText(form, 'renewal') || 'other';
+	const renewInput =
+		renewal === 'other'
+			? formText(form, 'renew_every_months')
+			: ['never', 'unknown'].includes(renewal)
+				? ''
+				: renewal;
 	let renew: number | null = null;
-	if (renewInput !== '') {
+	if (renewInput === '') {
+		if (formText(form, 'renewal') === 'other') errors.renew_every_months = 'required';
+	} else {
 		renew = /^\d{1,2}$/.test(renewInput) ? Number(renewInput) : NaN;
 		if (!(renew >= 1 && renew <= MAX_RENEW_MONTHS)) errors.renew_every_months = 'invalid';
 	}
@@ -372,10 +406,28 @@ export function parseQueueForm(
 			url,
 			joined_on: joinedOn,
 			renew_every_months: renew,
+			never_renew: renewal === 'never',
 			last_renewed_on: renewed,
 			note: note || null
 		}
 	};
+}
+
+/** Whether the member already has this queue, so that it is not noted twice. */
+export function alreadyNoted(
+	queue: Pick<QueueInput, 'user_id' | 'landlord_id' | 'name'>,
+	queues: readonly Pick<HousingQueueRow, 'id' | 'user_id' | 'landlord_id' | 'name'>[],
+	except?: string
+): boolean {
+	const plain = (name: string | null) => name?.trim().toLowerCase() ?? '';
+	return queues.some(
+		(other) =>
+			other.id !== except &&
+			other.user_id === queue.user_id &&
+			(queue.landlord_id
+				? other.landlord_id === queue.landlord_id
+				: !other.landlord_id && plain(other.name) === plain(queue.name))
+	);
 }
 
 export const QUEUES_PATH = '/search/queues';

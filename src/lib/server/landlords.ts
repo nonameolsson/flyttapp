@@ -8,7 +8,9 @@ export async function readLandlords(
 ): Promise<Landlord[] | null> {
 	const { data, error } = await supabase
 		.from('landlord')
-		.select('id, name, municipality, municipalities, website, vacancy_url, boio_slug')
+		.select(
+			'id, name, municipality, municipalities, website, vacancy_url, boio_slug, has_queue, queue_url, queue_renew_months, queue_costs'
+		)
 		.order('municipality')
 		.order('name');
 	if (error) {
