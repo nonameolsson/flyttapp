@@ -4916,6 +4916,16 @@
 	"row_trust_check": "{done} av {total} kollade innan ni skriver på",
 	"row_application_new": "Inte sökt än",
 	"row_application_letter": "Brev och underlag",
+	"row_application_notes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} anteckning",
+				"countPlural=*": "{count} anteckningar"
+			}
+		}
+	],
 	"row_application_sent": "Skickad {date}",
 	"row_application_registered": "Anmäld {date}",
 	"listing_more": "Mer",

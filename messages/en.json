@@ -4916,6 +4916,16 @@
 	"row_trust_check": "{done} of {total} checked before you sign",
 	"row_application_new": "Not applied for yet",
 	"row_application_letter": "Letter and summary",
+	"row_application_notes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} note",
+				"countPlural=*": "{count} notes"
+			}
+		}
+	],
 	"row_application_sent": "Sent {date}",
 	"row_application_registered": "Registered {date}",
 	"listing_more": "More",
