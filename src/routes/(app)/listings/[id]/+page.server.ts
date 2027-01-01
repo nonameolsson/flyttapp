@@ -1,6 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { landlordNoteFor, offerRulesFor } from '#lib/landlord-notes.ts';
 import { detectDeposit, detectIncluded, incomeRatio, incomeStanding } from '#lib/costs.ts';
+import { papersToFix } from '#lib/finance/readiness.ts';
+import { loadReadiness } from '#lib/server/readiness.ts';
 import { loadMoney, saveCosts } from '#lib/server/money.ts';
 import { loadListingTravel } from '#lib/server/places.ts';
 import { floorPlansOf } from '#lib/listings/floor-plans.ts';
@@ -52,6 +54,12 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 	// Fetched ahead of a tap (src/lib/instant/): nobody is reading yet, so
 	// nothing that costs a call elsewhere is made.
 	const make = !request.headers.has(WARM_HEADER);
+	// Asked once each and used twice. RLS returns the user and the other household
+	// member; what the finance profiles say stays on the server.
+	const memberRows = Promise.resolve(
+		locals.supabase.from('profile').select('id, display_name, email').order('created_at')
+	);
+	const financeRows = Promise.resolve(locals.supabase.from('finance_profile').select('*'));
 	const [
 		listingResult,
 		preferencesResult,
@@ -70,7 +78,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		comparisonResult,
 		similarResult,
 		signingResult,
-		furniture
+		furniture,
+		readiness
 	] = await Promise.all([
 		locals.supabase
 			.from('listing')
@@ -88,8 +97,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.eq('id', params.id)
 			.maybeSingle(),
 		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
-		// RLS returns the user and the other household member.
-		locals.supabase.from('profile').select('id, display_name, email').order('created_at'),
+		memberRows,
 		// Application messages (spec 7.6): the household's templates and its
 		// active links to the landlord summary.
 		locals.supabase
@@ -103,7 +111,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.gt('expires_at', new Date().toISOString())
 			.order('created_at', { ascending: false }),
 		// Cost estimates and the combined income (spec 7.2, 7.5).
-		loadMoney(locals.supabase),
+		loadMoney(locals.supabase, financeRows),
 		// The household's queues (spec 7.14), matched to the listing's sources
 		// below.
 		locals.supabase
@@ -143,7 +151,9 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.select('step, done, updated_by, updated_at')
 			.eq('listing_id', params.id),
 		// Whether the household's furniture seems to have room (spec 7.21).
-		loadEstimates(locals.supabase, params.id)
+		loadEstimates(locals.supabase, params.id),
+		// What is left on "Redo att söka" before they apply (spec 7.2, 7.5).
+		loadReadiness(locals.supabase, memberRows, financeRows)
 	]);
 
 	if (listingResult.error) {
@@ -306,6 +316,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		),
 		// Not which, only that there is something to ask the landlord about.
 		hasPets: money.hasPets,
+		// Which papers, never what the finance profiles say; null when not read.
+		papers: readiness && papersToFix(readiness),
 		// Only this home's note, in the reader's language (spec 7.5).
 		landlordNote: landlordNoteFor([...sourceIds], getLocale()),
 		// What saying no to an offer can cost, and what signing does (spec 7.3).

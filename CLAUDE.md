@@ -43,7 +43,7 @@ Finances and the landlord summary (spec 7.5, milestone 3) are built early
 too: finance profiles per member, a summary with chosen fields as a PDF and
 as share links that expire and can be revoked, a "Redo att söka" checklist of
 the documents each member has ready (never the documents themselves;
-`application_check`, `src/lib/finance/readiness.ts`), and a one-tap
+`application_check`, `src/lib/finance/readiness.ts`, `loadReadiness()`; what is left is also said on a home's page, `BeforeApplying.svelte`), and a one-tap
 "Underlaget som PDF" on each listing that uses the household's saved default
 summary options (`/finances/summary.pdf?listing=<id>`). Application messages (spec
 7.6) are built early too: household templates under Vi > Ansökan and a

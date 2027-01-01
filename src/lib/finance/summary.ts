@@ -103,6 +103,8 @@ export function summaryFieldLabel(field: SummaryField): string {
 			return m.summary_field_ratio();
 		case 'housing':
 			return m.summary_field_housing();
+		case 'guarantor':
+			return m.summary_field_guarantor();
 		case 'references':
 			return m.summary_field_references();
 		case 'pets_smoking':
@@ -347,6 +349,13 @@ export function buildSummary(
 			label: m.summary_fact_savings({}, o),
 			value: formatBand(payload.combined_savings_band, locale),
 			figure: true
+		});
+	}
+
+	if (payload.guarantor) {
+		facts.push({
+			label: m.summary_field_guarantor({}, o),
+			value: m.summary_guarantor_yes({}, o)
 		});
 	}
 
