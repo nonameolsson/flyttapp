@@ -16,6 +16,7 @@ export type RowIconName =
 	| 'link'
 	| 'key'
 	| 'home'
+	| 'search'
 	| 'money'
 	| 'shield'
 	| 'eye';

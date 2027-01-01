@@ -1,5 +1,6 @@
 import { error, fail } from '@sveltejs/kit';
 import { parseAlertForm } from '#lib/preferences.ts';
+import { resumeSearch } from '#lib/server/search-over.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -46,15 +47,6 @@ export const actions: Actions = {
 	},
 
 	/** Alerts turned off when the search was over (spec 7.19) come back. */
-	resume: async ({ locals }) => {
-		const { error: saveError } = await locals.supabase
-			.from('user_preferences')
-			.update({ alerts_paused: false })
-			.eq('user_id', locals.user!.id);
-		if (saveError) {
-			console.error('Turning alerts on again failed', saveError.message);
-			return fail(500, { resumeFailed: true });
-		}
-		return { resumed: true };
-	}
+	resume: async (event) =>
+		(await resumeSearch(event)) ? { resumed: true } : fail(500, { resumeFailed: true })
 };

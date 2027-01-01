@@ -100,6 +100,10 @@
 	);
 	/** The move there is a tab for (spec 7.19). */
 	let move = $derived(browser ? unread.move : data.move);
+	/** The member has stopped looking: Hitta and På gång are found under Vi. */
+	let searchOver = $derived(!!move?.searchOver);
+	/** What Vi answers for besides its own: what is due among the homes that have no tab. */
+	let dueUnderUs = $derived(searchOver && page.route.id !== TAB_ROUTE.us ? dueToday : 0);
 
 	// A tapped push is marked opened by the service worker while its page loads,
 	// so the count that came with the page may still include it.
@@ -153,7 +157,8 @@
 			view: at?.url.searchParams.get('view'),
 			// The move may be over while a home opened from it is still open.
 			homeTab: (homeTab.now === 'move' && !move ? null : homeTab.now) ?? statusTab(),
-			moving: !!move && at?.params?.id === move.id
+			moving: !!move && at?.params?.id === move.id,
+			searchOver
 		});
 
 	/** The feed changes its address without a navigation: `page.url` is then the old one. */
@@ -174,7 +179,7 @@
 	// A phone's top bar: the page's title and the way back (src/lib/nav/top-bar.ts).
 	const bar = $derived(
 		glimpse
-			? topBar('/(app)/listings/[id]', { listing: glimpse, tab: openTabNow })
+			? topBar('/(app)/listings/[id]', { listing: glimpse, tab: openTabNow, searchOver })
 			: page.error
 				? null
 				: topBar(page.route.id, {
@@ -184,7 +189,8 @@
 						unpacking: ['box', 'unpack'].every((view) => page.url.searchParams.has(view)),
 						view: shownUrl.searchParams.get('view'),
 						picking: shownUrl.searchParams.has(COMPARE_PARAM),
-						tab: openTabNow
+						tab: openTabNow,
+						searchOver
 					})
 	);
 	/** A tapped home whose page takes its time: what is known of it shows meanwhile. */
@@ -493,7 +499,7 @@
 		// On to another entry of the section menu: the arrow still leads out of it.
 		if (menu && menu === menuOf(leftRoute, phone.current))
 			return behind && { ...behind, steps: behind.steps && behind.steps + 1 };
-		if (!topBar(to.route.id, {})?.back || isStepUp(path, to.url.pathname)) return null;
+		if (!topBar(to.route.id, { searchOver })?.back || isStepUp(path, to.url.pathname)) return null;
 		return { path, name, y, steps: 1, tab };
 	}
 
@@ -603,7 +609,7 @@
 	/** A page as the transitions see it: which page it lies under, and which it was opened from. */
 	const movePage = (at: Place): MovePage | null => {
 		if (!at) return null;
-		const parent = topBar(at.route.id, { tab: tabOf(at) })?.back;
+		const parent = topBar(at.route.id, { tab: tabOf(at), searchOver })?.back;
 		return {
 			routeId: at.route.id,
 			path: at.url.pathname,
@@ -803,7 +809,7 @@
 
 <!-- Load every tab's code up front: there are few, and it keeps taps quick. -->
 {#snippet tabs()}
-	{#each tabsShown(!!move) as tab (tab)}
+	{#each tabsShown(!!move, searchOver) as tab (tab)}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in tabHref() -->
 		<a
 			href={tabHref(tab)}
@@ -814,11 +820,12 @@
 		>
 			<TabIcon name={tab} />
 			{tabLabel[tab]()}
-			{#if tab === 'us' && lateQueues + whatsNew.count > 0}
+			{#if tab === 'us' && lateQueues + whatsNew.count + dueUnderUs > 0}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">
 					{#if lateQueues > 0}{lateQueuesLabel(lateQueues)}{/if}
 					{#if whatsNew.count > 0}{unseenLabel(whatsNew.count)}{/if}
+					{#if dueUnderUs > 0}{m.ongoing_due_today({ count: dueUnderUs })}{/if}
 				</span>
 			{:else if tab === 'ongoing' && dueToday > 0 && page.route.id !== TAB_ROUTE.ongoing}
 				<span class="tab-new" aria-hidden="true"></span>
@@ -858,7 +865,11 @@
 			<!-- Only a mark: the Hitta tab leads home. Its window still lights up. -->
 			<span class="bar-mark"><HouseKey lit={glow.lit} /></span>
 		{/if}
-		<a href={resolve('/(app)')} class="brand" class:gives-way={bar}>
+		<a
+			href={searchOver ? resolve('/(app)/move') : resolve('/(app)')}
+			class="brand"
+			class:gives-way={bar}
+		>
 			<HouseKey lit={glow.lit} /><span class="brand-name">{m.app_name()}</span>
 		</a>
 		{#if bar && !namesParent}

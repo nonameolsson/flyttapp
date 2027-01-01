@@ -5,7 +5,9 @@
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { page } from '$app/state';
 	import { newOnArrival } from '#lib/listings/acted-on.svelte.ts';
 	import { roomsOutsideWish, wishesText } from '#lib/listings/wishes-text.ts';
@@ -1319,6 +1321,14 @@
 
 <ViewingSlip viewings={data.viewings} userId={data.userId} timeZone={data.preferences.time_zone} />
 <QueueAskSlip listings={toRegister} userId={data.userId} />
+
+{#if data.preferences.alerts_paused && !(browser ? unread.move : data.move)}
+	<!-- The contract fell through, or the move is long over: nothing tells them of new homes. -->
+	<p class="warning">
+		{m.feed_alerts_paused()}
+		<a class="tap" href={resolve('/(app)/settings')}>{m.feed_alerts_paused_link()}</a>
+	</p>
+{/if}
 
 <div class="feed-header">
 	<h1 class="feed-title">{title}</h1>
