@@ -11,6 +11,7 @@ Datumen är dagen funktionen kom till main.
 Du behöver inte ta bort appen och lägga till den igen. Efter den här uppdateringen syns nyckeln från och med andra gången du öppnar appen. Kommer sidan genast hoppar appen över nyckeln.
 
 Spec: 9.
+
 ## 2027-01-01 — Added — Fliken Flytten när kontraktet är skrivet
 
 När en bostad har status Kontrakt skrivet får appen en egen flik för flytten, först i raden.
