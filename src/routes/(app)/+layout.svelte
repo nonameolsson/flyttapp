@@ -22,6 +22,8 @@
 	import { COMPARE_PARAM } from '#lib/listings/compare.ts';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
 	import { moreToCome, pageMoves, pageShown, watchTaps } from '#lib/motion/at-rest.ts';
+	import { todayIn } from '#lib/queues.ts';
+	import { dayAt, dayCopy, dropKeptDays } from '#lib/day-screen.ts';
 	import { boxesAt, boxesCopy, dropOldBoxesCopies } from '#lib/moving-boxes.ts';
 	import { pageMove, tabWay, type MoveBy, type MovePage } from '#lib/motion/page-transition.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
@@ -125,6 +127,7 @@
 	onMount(() => {
 		try {
 			dropOldBoxesCopies(localStorage);
+			dropKeptDays(localStorage, 'old', todayIn('Europe/Stockholm'));
 		} catch {
 			// Storage off: nothing is kept.
 		}
@@ -316,10 +319,13 @@
 	/** What set off the navigation that is about to show its page. */
 	let movedBy: MoveBy = { type: 'link' };
 
-	function boxesKept({ pathname }: URL): boolean {
-		const home = boxesAt(pathname);
+	/** The page is on this phone: the moving boxes, or moving day. */
+	function keptOnPhone({ pathname }: URL): boolean {
+		const boxes = boxesAt(pathname);
+		const day = dayAt(pathname);
 		try {
-			return home !== null && boxesCopy(localStorage, home) !== null;
+			if (day) return dayCopy(localStorage, day, todayIn('Europe/Stockholm')) !== null;
+			return boxes !== null && boxesCopy(localStorage, boxes) !== null;
 		} catch {
 			// Storage off: nothing is kept.
 			return false;
@@ -463,8 +469,8 @@
 			cancel();
 			returning = null;
 			tapped = null;
-			// The moving boxes are kept on the phone during the move, for a page load of its own.
-			if (boxesKept(to.url)) return void location.assign(to.url);
+			// Moving day and the boxes are kept on the phone during the move, for a page load of their own.
+			if (keptOnPhone(to.url)) return void location.assign(to.url);
 			saveFailure.show(m.offline_not_opened());
 			return;
 		}

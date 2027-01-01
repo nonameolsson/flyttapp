@@ -31,7 +31,7 @@ import { loadFurnishingState } from '#lib/server/plan-print.ts';
  */
 
 export const TASK_COLUMNS =
-	'id, kind, title, due_on, due_changed, assignee_id, home_of, notice_months, note, done_at, done_by, contact_id, call_result, called_at, called_by, follow_up_on, contact:move_contact (id, name, phone, email, role)';
+	'id, kind, title, due_on, at_time, due_changed, assignee_id, home_of, notice_months, note, done_at, done_by, contact_id, call_result, called_at, called_by, follow_up_on, contact:move_contact (id, name, phone, email, role)';
 
 /** Today in the signed-in member's time zone. */
 async function today(locals: App.Locals): Promise<string> {

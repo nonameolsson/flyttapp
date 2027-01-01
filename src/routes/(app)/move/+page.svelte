@@ -7,6 +7,7 @@
 	import { page } from '$app/state';
 	import type { AnswerRow } from '#lib/answer-rows.ts';
 	import AnswerRows from '#lib/AnswerRows.svelte';
+	import { dayTicksKey } from '#lib/day-screen.ts';
 	import { hasKeptInspection } from '#lib/inspection.ts';
 	import { freshOnReturn } from '#lib/instant/back-on-screen.ts';
 	import { listingName, unbroken } from '#lib/listings/labels.ts';
@@ -37,6 +38,7 @@
 
 	const id = $derived(data.listing.id);
 	const boxesUrl = $derived(resolve('/(app)/listings/[id]/move/boxes', { id }));
+	const dayUrl = $derived(resolve('/(app)/listings/[id]/move/day', { id }));
 	const inspectionUrl = $derived(resolve('/(app)/listings/[id]/move/inspection', { id }));
 
 	const language = $derived(getLocale());
@@ -58,6 +60,7 @@
 	let unsentBoxes = $state(false);
 	let unsentInspection = $state(false);
 	let unsentLists = $state(false);
+	let unsentDay = $state(false);
 	/** The home this phone last ticked boxes for. */
 	let lastEnd = $state<End | null>(null);
 	onMount(() => {
@@ -66,6 +69,7 @@
 			unsentBoxes = hasKeptBoxes(localStorage, data.userId, id);
 			const end = localStorage.getItem(boxesEndKey(data.userId, id));
 			if (isEnd(end)) lastEnd = end;
+			unsentDay = localStorage.getItem(dayTicksKey(data.userId, id)) !== null;
 			unsentLists = hasKeptLists(localStorage, data.userId, id);
 			unsentInspection = hasKeptInspection(localStorage, data.userId, id);
 		} catch {
@@ -131,7 +135,9 @@
 	};
 
 	/** From the evening before the move the boxes come first, and the plan under them. */
-	let stage = $derived(data.plan ? moveStage(data.moveInOn, data.today, data.boxes) : null);
+	let stage = $derived(
+		data.plan ? moveStage(data.moveInOn, data.today, data.boxes, data.daySpan ?? undefined) : null
+	);
 	/** Not on top of moving day: the question waits until they are in. */
 	let askSearch = $derived(data.askSearch && stage !== 'eve' && stage !== 'day' && !making);
 	let stageUrl = $derived(
@@ -307,6 +313,13 @@
 				: m.move_tab_free_from({ date: date(day) })}
 		</span>
 	</p>
+	<!-- On the day, and the evening before, the card below leads there. -->
+	{#if data.plan && stage !== 'eve' && stage !== 'day' && !movedIn}
+		<p class="to-day">
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `dayUrl` -->
+			<a class="tap" href={dayUrl}>{m.day_link()} →</a>
+		</p>
+	{/if}
 {/if}
 
 <!-- Both texts hold the width, so that the buttons stay where they are. -->
@@ -379,8 +392,8 @@
 			<p class="error" role="alert">{m.error_generic()}</p>
 		{/if}
 		{#if !data.plan}{@render search()}{/if}
-		{#if stage && data.boxes}
-			{@const { count, out, in: inside, done } = data.boxes}
+		{#if stage}
+			{@const { count, out, in: inside, done } = data.boxes ?? { count: 0, out: 0, in: 0, done: 0 }}
 			<section class="card next" aria-labelledby="stage-title">
 				{#if stage === 'eve'}
 					<p class="box-label">{m.move_tab_tomorrow()}</p>
@@ -388,28 +401,38 @@
 					<p>{m.move_tab_eve_text()}</p>
 				{:else if stage === 'day'}
 					<p class="box-label">
-						{data.moveInOn === data.today ? m.move_tab_today() : m.move_tab_next()}
+						{data.daySpan && data.daySpan.first <= data.today && data.today <= data.daySpan.last
+							? m.move_tab_today()
+							: m.move_tab_next()}
 					</p>
 					<h2 id="stage-title" tabindex="-1">{m.move_tab_day()}</h2>
-					<ProgressBar done={inside} total={count} />
-					<p>
-						{out < count
-							? m.move_tab_day_text({ done: inside, count, left: count - out })
-							: m.move_tab_day_text_out({ done: inside, count })}
-					</p>
+					{#if count > 0}
+						<ProgressBar done={inside} total={count} />
+						<p>
+							{out < count
+								? m.move_tab_day_text({ done: inside, count, left: count - out })
+								: m.move_tab_day_text_out({ done: inside, count })}
+						</p>
+					{:else}
+						<p>{m.move_tab_day_text_none()}</p>
+					{/if}
 				{:else}
 					<p class="box-label">{m.move_tab_next()}</p>
 					<h2 id="stage-title" tabindex="-1">{m.boxes_unpack_title()}</h2>
 					<ProgressBar {done} total={count} />
 					<p>{m.boxes_unpack_so_far({ done, count })}</p>
 				{/if}
-				<a class="button" href={stageUrl}>
-					{stage === 'eve'
-						? m.move_tab_open_boxes()
-						: stage === 'day'
-							? m.boxes_day_title()
-							: m.boxes_unpack_title()}
-				</a>
+				{#if stage !== 'unpack' && unsentDay}<p class="late">{m.move_tab_unsent()}</p>{/if}
+				<p class="ways">
+					{#if stage === 'unpack'}
+						<a class="button" href={stageUrl}>{m.boxes_unpack_title()}</a>
+					{:else}
+						<a class="button" href={dayUrl}>{m.day_open()}</a>
+						{#if stage === 'day' && count > 0}
+							<a class="button secondary" href={stageUrl}>{m.boxes_day_title()}</a>
+						{/if}
+					{/if}
+				</p>
 			</section>
 		{/if}
 		{#if data.plan}
@@ -507,6 +530,14 @@
 
 	.next h2 {
 		line-height: 1.2;
+	}
+
+	.to-day {
+		margin: 0 0 0.75rem;
+	}
+
+	.late {
+		font-weight: 700;
 	}
 
 	.intro {

@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
+import { daySpan } from '#lib/day-screen.ts';
 import { progress } from '#lib/inspection.ts';
 import { inviteRow } from '#lib/invite.ts';
 import { listCounts } from '#lib/move-lists.ts';
@@ -54,7 +55,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 				? supabase.from('move_item').select('list, done_at').eq('plan_id', plan.id)
 				: { data: [], error: null },
 			plan
-				? supabase.from('move_part').select('day').eq('plan_id', plan.id)
+				? supabase.from('move_part').select('kind, day').eq('plan_id', plan.id)
 				: { data: [], error: null },
 			plan
 				? supabase
@@ -93,6 +94,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		freeFrom: !plan && available_from && available_from >= today ? available_from : null,
 		plan: plan && { id: plan.id, move_in_on: plan.move_in_on, tasks: tasks.data },
 		members: members.data,
+		/** The days things are carried, when they are more than the move-in day. */
+		daySpan: plan ? daySpan(plan.move_in_on, parts.data ?? []) : null,
 		// Once for each signed home, unless the member has stopped looking already.
 		askSearch: !searchOver && askedFor !== id,
 		boxes: boxes.data && {

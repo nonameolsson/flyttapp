@@ -16,7 +16,7 @@
 		submit = kept(),
 		warn
 	}: {
-		task: Pick<MoveTaskRow, 'id' | 'title' | 'due_on' | 'assignee_id' | 'note'>;
+		task: Pick<MoveTaskRow, 'id' | 'title' | 'due_on' | 'at_time' | 'assignee_id' | 'note'>;
 		/** The app's own title for this task, in the reader's language. */
 		appTitle?: string;
 		members: { id: string; label: string }[];
@@ -38,6 +38,7 @@
 		values ?? {
 			title: task.title || appTitle,
 			due_on: task.due_on ?? '',
+			at_time: task.at_time?.slice(0, 5) ?? '',
 			assignee_id: task.assignee_id ?? '',
 			note: task.note ?? ''
 		}
@@ -46,6 +47,7 @@
 	const was = $derived({
 		title: values?.was_title ?? (task.title || appTitle),
 		due_on: values?.was_due_on ?? task.due_on ?? '',
+		at_time: values?.was_at_time ?? task.at_time?.slice(0, 5) ?? '',
 		assignee_id: values?.was_assignee_id ?? task.assignee_id ?? '',
 		note: values?.was_note ?? task.note ?? ''
 	});
@@ -96,6 +98,16 @@
 				aria-describedby={errors?.due_on ? `due-error-${key}` : undefined}
 			/>
 		</label>
+		<label>
+			{m.move_field_time()}
+			<input
+				type="time"
+				name="at_time"
+				defaultValue={start.at_time}
+				aria-invalid={errors?.at_time ? true : undefined}
+				aria-describedby={errors?.at_time ? `time-error-${key}` : undefined}
+			/>
+		</label>
 		{#if members.length > 1}
 			<label>
 				{m.move_field_who()}
@@ -117,6 +129,11 @@
 	{/if}
 	{#if errors?.due_on}
 		<p class="error" role="alert" id="due-error-{key}">{m.move_error_day()}</p>
+	{/if}
+	{#if errors?.at_time}
+		<p class="error" role="alert" id="time-error-{key}">
+			{errors.at_time === 'no_day' ? m.move_error_time_day() : m.move_error_time()}
+		</p>
 	{/if}
 	{#if errors?.assignee}<p class="error" role="alert">{m.move_error_who()}</p>{/if}
 

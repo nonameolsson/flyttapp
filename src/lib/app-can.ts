@@ -215,6 +215,12 @@ export function appCan({ home, check, several, move, ai }: CanWhere): CanGroup[]
 				answer: m.can_plan()
 			},
 			{
+				href: id && resolve('/(app)/listings/[id]/move/day', { id }),
+				label: m.day_title(),
+				icon: 'clock',
+				answer: m.can_day()
+			},
+			{
 				href: id && resolve('/(app)/listings/[id]/move/boxes', { id }),
 				label: m.boxes_title(),
 				icon: 'boxes',

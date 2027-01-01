@@ -31,6 +31,7 @@ const NO_CALLS: readonly MoveTaskKind[] = [
 	'packing',
 	'mail',
 	'furnishing',
+	'prepare',
 	'photos',
 	'registration',
 	'boxes'
