@@ -2,7 +2,7 @@ import { FOLLOW_UP_DAYS, timeToFollowUp } from '#lib/follow-up.ts';
 import { daysUntil } from '#lib/listings/labels.ts';
 import { hasEnded } from '#lib/listings/feed.ts';
 import { CLOSES_AFTER_MS } from '#lib/viewing.ts';
-import type { ListingStatusName, ListingType } from '#lib/supabase/database.types.ts';
+import type { ListingStatusName, ListingType, OpinionStage } from '#lib/supabase/database.types.ts';
 
 /**
  * På gång (spec 7.3): the homes the household has acted on, by what they ask
@@ -38,6 +38,8 @@ export type OngoingHome = {
 	letterAt: string | null;
 	/** When a member last said that they keep waiting for the answer. */
 	keptWaitingAt: string | null;
+	/** What the other member has asked the reader, who has not answered (spec 7.3). */
+	asked: OpinionStage | null;
 	/** The other member has rated the home. */
 	otherRated: boolean;
 	/** Who set the status the home has now; null once that account is gone. */
@@ -58,8 +60,11 @@ export type OngoingHome = {
  * - `decide`: seen and rated, or seen over a week ago: go on, or say no?
  * - `apply`: saved, with a last application day ahead. Where one registers in the
  *   ad itself (a queue), only while the ad is still there.
+ * - `question`: the other member has asked what the reader thinks, and nothing
+ *   above has a day to keep. Where something has, its step also says that they
+ *   are asked (`home.asked`).
  */
-export type StepKind = 'answer' | 'viewing' | 'when' | 'rate' | 'decide' | 'apply';
+export type StepKind = 'answer' | 'viewing' | 'when' | 'rate' | 'decide' | 'apply' | 'question';
 
 export type Step<H extends OngoingHome = OngoingHome> = {
 	kind: StepKind;
@@ -96,6 +101,14 @@ export const decisionIsDue = (viewingAt: string, now: Date): boolean =>
 const AFTER_DAYS = 3;
 
 function stepOf<H extends OngoingHome>(home: H, timeZone: string, now: Date): Step<H> | null {
+	const step = ownStep(home, timeZone, now);
+	// What a viewing asks is the same question: the other member's comes first.
+	return home.asked && (!step || step.kind === 'rate' || step.kind === 'decide')
+		? { kind: 'question', home, due: null, today: false }
+		: step;
+}
+
+function ownStep<H extends OngoingHome>(home: H, timeZone: string, now: Date): Step<H> | null {
 	const isToday = (day: string) => daysUntil(day, timeZone, now) === 0;
 	switch (home.status) {
 		case 'offered':
@@ -127,11 +140,13 @@ function stepOf<H extends OngoingHome>(home: H, timeZone: string, now: Date): St
  * How soon a step comes: today first, then an offer without a day or whose day
  * has passed, then the days in order, and last a viewing without a time. A
  * decision after a viewing, and then a rating, wait for what is due within a few
- * days: they can be done later, and a last day that is missed cannot.
+ * days: they can be done later, and a last day that is missed cannot. The other
+ * member's question comes after what is for today or tomorrow.
  */
 function order(step: Step, timeZone: string, now: Date): number {
 	if (step.today) return -1;
 	if (step.kind === 'answer' && !step.due) return 0;
+	if (step.kind === 'question') return 1.5;
 	if (step.kind === 'decide') return AFTER_DAYS + 0.3;
 	if (step.kind === 'rate') return AFTER_DAYS + 0.6;
 	if (!step.due) return Number.MAX_SAFE_INTEGER;
@@ -179,10 +194,16 @@ export function sortOngoing<H extends OngoingHome>(
 		else if (home.status === 'saved') result.saved.push(home);
 		else if (home.status !== 'new') result.waiting.push(home);
 	}
-	result.todo.sort(
-		(a, b) =>
-			order(a, timeZone, now) - order(b, timeZone, now) || (a.due ?? '').localeCompare(b.due ?? '')
+	// An offer's last day comes before a question, however far ahead it is.
+	const lastOffer = Math.max(
+		...result.todo.map((step) => (step.kind === 'answer' ? order(step, timeZone, now) : 0)),
+		0
 	);
+	const place = (step: Step) =>
+		step.kind === 'question'
+			? Math.max(order(step, timeZone, now), lastOffer + 0.1)
+			: order(step, timeZone, now);
+	result.todo.sort((a, b) => place(a) - place(b) || (a.due ?? '').localeCompare(b.due ?? ''));
 	for (const list of [result.waiting, result.saved, result.signed, result.ended])
 		list.sort(newestFirst);
 	const silent = (home: H) => Number(isSilent(home, timeZone, now, followUpDays));

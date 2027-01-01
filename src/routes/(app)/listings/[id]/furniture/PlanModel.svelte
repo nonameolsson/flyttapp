@@ -55,6 +55,27 @@
 	import { Painted } from '#lib/plan-painted.ts';
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
 	import { shadesOf, skirtingOf } from '#lib/plan-shades.ts';
+	import {
+		ahead,
+		alongWay,
+		clearance,
+		ease,
+		facesWall,
+		fly,
+		glide,
+		LOOK,
+		roomUnder,
+		routeTo,
+		sharesOfLight,
+		slide,
+		standing as standingAt,
+		standNear,
+		tiltWithin,
+		turnFrom,
+		walkMs,
+		type Pose,
+		type Spot
+	} from '#lib/plan-walk.ts';
 	import { Surfaces, wallSide } from '#lib/plan-surfaces.ts';
 	import {
 		cutAt,
@@ -167,7 +188,13 @@
 	/** A phone may take the picture back while the app is away; it is then drawn again. */
 	let lost = $state(false);
 
-	const inside = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
+	/** The room the member stands in; null from above. */
+	const room = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
+	const within = $derived(room !== null);
+	/** On the way out of a room, up to where the home is seen from above. */
+	let leaving = $state(false);
+	/** Whether the walls stand whole. The same in every room, as the home is built again for it. */
+	const inside = $derived(within || leaving);
 	/** The sky and trees may be seen: in a window of this room or the next, from a balcony, or from above. */
 	const isView = $derived(!!home?.lights.length);
 	let waysHigh = $state(0);
@@ -213,7 +240,8 @@
 		});
 	});
 
-	type Mark = { left: number; top: number; near: number };
+	/** `edge` is the side to turn to for a door that is not in the picture. */
+	type Mark = { left: number; top: number; near: number; edge?: 'left' | 'right' };
 	/** Where the names and the buttons are on the picture, as it was last drawn. */
 	let marks = $state<{ names: Record<string, Mark>; pieces: Record<string, Mark> }>({
 		names: {},
@@ -245,7 +273,9 @@
 	const shade = new Group();
 	/** The shadow under each piece, in the same order. */
 	const under = new Group();
-	scene.add(building, shade, furniture, under, sun, sun.target, sky, all);
+	/** What keeps its height while the walls grow around it on the way into a room. */
+	const fitted = new Group();
+	scene.add(building, fitted, shade, furniture, under, sun, sun.target, sky, all);
 	let renderer: WebGLRenderer | undefined;
 	/** The shadows are drawn again only when something that throws one has changed. */
 	const reshade = () => {
@@ -466,12 +496,12 @@
 		if (!home) return;
 		const { floors } = home;
 		const faces = wallFaces(home).filter(({ room }) => !floors[room].outside);
-		building.add(painted.edges(shadesOf(faces, inside ? wallM : null)));
+		fitted.add(...painted.edges(shadesOf(faces, inside ? wallM : null)));
 		if (!inside) return;
 		for (const face of faces) {
 			// Tiles go all the way down.
 			const board = made[face.room]?.[1] === 'tiles' ? null : skirtingOf(face);
-			if (board) building.add(standing(board, 0, board.high, paints.skirting));
+			if (board) fitted.add(standing(board, 0, board.high, paints.skirting));
 		}
 	}
 
@@ -481,8 +511,8 @@
 		for (const unit of kitchenUnits(units, home, drawingCm, ratio)) {
 			const [wide, deep] = [unit.x2 - unit.x1, unit.z2 - unit.z1];
 			const [front, side] = [wide, deep].map((long) => surfaces.fronts('fronts', long, TOP_M.up));
-			building.add(standing(unit, 0, TOP_M.up, [side, side, top, top, front, front]));
-			building.add(standing(unit, TOP_M.up, TOP_M.high, top), painted.under(unit));
+			fitted.add(standing(unit, 0, TOP_M.up, [side, side, top, top, front, front]));
+			fitted.add(standing(unit, TOP_M.up, TOP_M.high, top), painted.under(unit));
 		}
 	}
 
@@ -498,10 +528,54 @@
 		surfaces.tint(colours);
 	}
 
+	/**
+	 * On the way in the walls grow from what was seen from above: those on the far side stand whole
+	 * already. They are put away on arrival for walls in one piece, where no joint can show.
+	 */
+	let rising: { away: OuterWalls['away'] | null; group: Group }[] = [];
+	let arrived: Group | null = null;
+	let closets = new Group();
+	let ceilings = new Group();
+	let isUnderCeiling = false;
+	function raiseAll(all: HomeModel) {
+		const { inner, outer } = splitWalls(all, wallM);
+		arrived = new Group();
+		raise(all, true, arrived);
+		rising = [{ ...inner, away: null }, ...outer].map(({ away, ...part }) => {
+			const group = new Group();
+			raise(part, true, group);
+			return { away, group };
+		});
+		building.add(arrived, ...rising.map(({ group }) => group));
+	}
+	/** What stands, and how high, this far into the home. */
+	function grow({ in: share, y }: Pose) {
+		const isIn = share === 1;
+		const part = (CUT_M + (wallM - CUT_M) * share) / wallM;
+		if (arrived) arrived.visible = isIn;
+		for (const { away, group } of rising) {
+			group.visible = !isIn;
+			group.scale.y = away && isFarSide(away, view.above) ? 1 : part;
+		}
+		closets.scale.y = inside ? part : 1;
+		// Neither hides the home nor stands around it until one is under the ceiling.
+		isUnderCeiling = inside && y < wallM;
+		ceilings.visible = isUnderCeiling;
+		// Where the walls are not yet, a shadow would hang in the air.
+		painted.showOnWalls(Math.max(0, share * 5 - 4));
+		for (const { away, near, far } of sides) {
+			far.visible = isFarSide(away, view.heading);
+			near.visible = !far.visible;
+		}
+	}
+
 	function build() {
 		building.clear();
+		fitted.clear();
 		surfaces.clear();
-		sides = [];
+		[sides, rising, arrived] = [[], [], null];
+		[closets, ceilings] = [new Group(), new Group()];
+		building.add(closets, ceilings);
 		reshade();
 		if (!home) return;
 		const { floor, outside, top } = paints;
@@ -517,9 +591,9 @@
 			if (!inside || home.floors[room].outside) continue;
 			const over = standing(area, wallM, 0.02, whites.ceiling);
 			over.castShadow = over.receiveShadow = false;
-			building.add(over);
+			ceilings.add(over);
 		}
-		if (inside) raise(home, true, building);
+		if (inside) raiseAll(home);
 		else {
 			const { inner, outer } = splitWalls(home, wallM);
 			raise(inner, false, building);
@@ -529,9 +603,10 @@
 		fitKitchen();
 		const tall = inside ? closetM : CLOSET_CUT_M;
 		for (const wardrobe of home.wardrobes) {
-			building.add(standing(wardrobe, 0, tall, paints.closet), painted.under(wardrobe));
+			closets.add(standing(wardrobe, 0, tall, paints.closet));
+			fitted.add(painted.under(wardrobe));
 			// The lines between its doors go on over its top, so that they show from above too.
-			for (const line of leavesOf(wardrobe)) building.add(standing(line, 0.05, tall - 0.05, top));
+			for (const line of leavesOf(wardrobe)) closets.add(standing(line, 0.05, tall - 0.05, top));
 		}
 		for (const door of home.doors) {
 			// Some way in on the rooms' floors, or the background shows as a line between them.
@@ -547,29 +622,55 @@
 		}
 	}
 
-	/** Daylight into the room that one stands in, from just outside its largest windows. */
-	function lightWindows(share: number) {
-		const lights = (home?.lights ?? [])
-			.flatMap((light) => {
-				const into = light.into.find(({ room }) => room === view.where);
-				if (!into || inside?.outside) return [];
-				const isDoor = !!home?.doors.some(
-					(door) =>
-						door.x1 < light.x2 && door.x2 > light.x1 && door.z1 < light.z2 && door.z2 > light.z1
+	/** The room whose light it is, also in a doorway and on the way out. */
+	let litRoom: number | null = null;
+	/**
+	 * The daylight where the eye is: through the largest windows of the room, and in a doorway as
+	 * much from either side, so that the light changes little by little on a walk.
+	 */
+	function light(pose: Pose) {
+		if (!home) return;
+		const { floors, lights, doors } = home;
+		const here = pose.in < 1 ? null : roomUnder(home, pose);
+		litRoom = here ?? view.where ?? litRoom;
+		const shares = litRoom === null ? [] : sharesOfLight(home, litRoom, pose.in < 1 ? null : pose);
+		const shareOf = (room: number) =>
+			pose.in * (shares.find((share) => share.room === room)?.share ?? 0);
+		const isSunny = !!sunlight && !sunlight.plain;
+		if (!isSunny) {
+			const indoors = shares
+				.filter(({ room }) => floors[room] && !floors[room].outside)
+				.reduce((sum, { room }) => sum + shareOf(room), 0);
+			const between = (from: number, to: number) => from + (to - from) * indoors;
+			sun.intensity = between(PLAIN.sun, INDOORS.sun);
+			sky.intensity = between(PLAIN.sky, INDOORS.sky);
+			all.intensity = between(PLAIN.all, INDOORS.all);
+		}
+		const brightest = lights
+			.flatMap((hole) => {
+				const isDoor = doors.some(
+					(door) => door.x1 < hole.x2 && door.x2 > hole.x1 && door.z1 < hole.z2 && door.z2 > hole.z1
 				);
-				const wide = light.across === 'x' ? light.z2 - light.z1 : light.x2 - light.x1;
+				const wide = hole.across === 'x' ? hole.z2 - hole.z1 : hole.x2 - hole.x1;
 				const [from, to] = isDoor ? [0, doorM] : [SILL_M, headM];
-				return [{ ...light, out: into.out, size: wide * (to - from), up: (from + to) / 2 }];
+				const size = wide * (to - from);
+				return hole.into.map(({ room, out }) => ({
+					...hole,
+					out,
+					up: (from + to) / 2,
+					strong: LAMP.perM2 * size * shareOf(room) * (isSunny ? 0.4 : 1)
+				}));
 			})
-			.sort((a, b) => b.size - a.size);
+			.filter(({ strong }) => strong > 0)
+			.sort((a, b) => b.strong - a.strong);
 		for (const [i, lamp] of lamps.entries()) {
-			const light = lights[i];
-			lamp.intensity = light ? LAMP.perM2 * light.size * share : 0;
-			if (!light) continue;
-			const [x, z] = [(light.x1 + light.x2) / 2, (light.z1 + light.z2) / 2];
-			const way = light.across === 'x' ? { x: light.out, z: 0 } : { x: 0, z: light.out };
-			lamp.position.set(x + way.x * LAMP.behindM, light.up, z + way.z * LAMP.behindM);
-			lamp.target.position.set(x - way.x * 2, light.up - 0.6, z - way.z * 2);
+			const from = brightest[i];
+			lamp.intensity = from?.strong ?? 0;
+			if (!from) continue;
+			const [x, z] = [(from.x1 + from.x2) / 2, (from.z1 + from.z2) / 2];
+			const way = from.across === 'x' ? { x: from.out, z: 0 } : { x: 0, z: from.out };
+			lamp.position.set(x + way.x * LAMP.behindM, from.up, z + way.z * LAMP.behindM);
+			lamp.target.position.set(x - way.x * 2, from.up - 0.6, z - way.z * 2);
 		}
 	}
 
@@ -583,11 +684,6 @@
 		sun.target.position.set(x, 0, z);
 		sun.position.set(x - reach * 0.6, reach * 2, z + reach * 0.5);
 		sun.color.set(0xffffff);
-		const plain = inside && !inside.outside ? INDOORS : PLAIN;
-		sun.intensity = plain.sun;
-		sky.intensity = plain.sky;
-		all.intensity = plain.all;
-		lightWindows(sunlight && !sunlight.plain ? 0.4 : 1);
 		if (sunlight && !sunlight.plain) {
 			const up = Math.sin((sunlight.elevation * Math.PI) / 180);
 			const flat = Math.cos((sunlight.elevation * Math.PI) / 180);
@@ -664,10 +760,9 @@
 
 	/** Built once for a home, and only when someone goes into a room; it takes a moment on a phone. */
 	let surroundings = $state.raw<Surroundings | null>(null);
-	const isIndoors = $derived(inside !== null);
 	const around = $derived(outside?.view ?? null);
 	$effect(() => {
-		if (!ready || !around || !isIndoors) return;
+		if (!ready || !around || !inside) return;
 		const built = new Surroundings(around);
 		surroundings = built;
 		return () => {
@@ -679,8 +774,8 @@
 	/** What is outside is a picture of its own, and the home is drawn over it. */
 	function draw() {
 		if (!renderer) return;
-		scene.background = home && inside && !surroundings ? outdoors.around : null;
-		if (inside && surroundings && outside) {
+		scene.background = home && isUnderCeiling && !surroundings ? outdoors.around : null;
+		if (isUnderCeiling && surroundings && outside) {
 			const { scene: map, camera: eye } = surroundings.seenBy(camera, { ...outside, middle });
 			renderer.render(map, eye);
 			renderer.autoClear = false;
@@ -692,32 +787,94 @@
 
 	/** Metres on the ground per pixel in the middle of the picture. */
 	let perPx = 0;
-	function aim() {
-		if (!home) return;
-		const { heading, zoom } = view;
-		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
-		camera.aspect = width / height;
-		camera.fov = inside ? fovInside(camera.aspect) : FOV_ABOVE;
-		if (inside) {
-			const eye = eyeIn(clearOf(inside, home.wardrobes), heading);
-			camera.position.set(eye.x, eye.y, eye.z);
-			camera.lookAt(eye.x + dx, eye.y - 0.22, eye.z + dz);
-			camera.clearViewOffset();
-		} else {
-			const { x, z } = target.current;
-			const free = (height - foot) / height;
-			const aspect = (width - side) / height;
-			const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, aspect, free, wallM) * zoom;
-			const flat = Math.cos(PITCH) * far;
-			camera.position.set(x - dx * flat, Math.sin(PITCH) * far, z - dz * flat);
-			camera.lookAt(x, 0, z);
-			camera.setViewOffset(width, height, side / 2, foot / 2, width, height);
-			for (const { away, near, far } of sides) {
-				far.visible = isFarSide(away, heading);
-				near.visible = !far.visible;
-			}
-			perPx = (2 * far * Math.tan((FOV_ABOVE * Math.PI) / 360)) / height;
+	/** What is seen from where the member is, once they have come there. */
+	function poseOf(): Pose | null {
+		if (!home) return null;
+		const { heading, zoom, spot, tilt } = view;
+		if (room) {
+			const isThere = spot && clearance(home, spot) > 0;
+			const at = isThere ? spot : eyeIn(clearOf(room, home.wardrobes), heading);
+			return standingAt(at, heading, tilt ?? 0, fovInside(width / height));
 		}
+		const { x, z } = target.current;
+		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
+		const free = (height - foot) / height;
+		const aspect = (width - side) / height;
+		const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, aspect, free, wallM) * zoom;
+		const flat = Math.cos(PITCH) * far;
+		perPx = (2 * far * Math.tan((FOV_ABOVE * Math.PI) / 360)) / height;
+		const at = { x: x - dx * flat, y: Math.sin(PITCH) * far, z: z - dz * flat };
+		return { ...at, heading, pitch: -PITCH, fov: FOV_ABOVE, in: 0 };
+	}
+
+	/** On the way from one view to another: what is seen at each share of it. */
+	type Motion = {
+		kind: 'glide' | 'fly' | 'walk';
+		ms: number;
+		start: number | null;
+		at: (share: number) => Pose | null;
+	};
+	let motion: Motion | null = null;
+	/** Names and buttons are put away while walking, as they would fly across the picture. */
+	let moving = $state<'fly' | 'walk' | null>(null);
+	/** Asks for one more picture. */
+	let beat = $state(0);
+	const again = () => untrack(() => beat++);
+	/** What was last drawn. */
+	let seen: Pose | null = null;
+
+	function play(kind: Motion['kind'], ms: number, at: Motion['at']) {
+		// Counted from the first picture, as the home may have to be built for it.
+		motion = { kind, ms, start: null, at };
+		moving = kind === 'glide' ? null : kind;
+		again();
+	}
+	function arrive() {
+		if (motion?.kind === 'fly') reshade();
+		motion = null;
+		moving = null;
+		leaving = false;
+	}
+	/** The view follows at once what was changed in it, or glides there. */
+	function glideOn() {
+		const from = seen;
+		if (!from || prefersReducedMotion.current || (motion && motion.kind !== 'glide')) return;
+		play('glide', 260, (share) => {
+			const to = poseOf();
+			return to && glide(from, to, share);
+		});
+	}
+	/** Where there is no way to walk, the new view comes up instead of only being there. */
+	const fade = () => canvas?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+	/** Stops a walk where it is, so that the member can go on from there. */
+	function halt() {
+		if (!motion || motion.kind === 'fly' || !within || !seen || !home) return;
+		if (motion.kind === 'walk' || view.spot) view.spot = { x: seen.x, z: seen.z };
+		view.heading = seen.heading;
+		view.tilt = seen.pitch - LOOK;
+		enter(roomUnder(home, seen));
+		arrive();
+	}
+
+	function aim(now: number) {
+		if (motion) motion.start ??= now;
+		const share = motion ? Math.min(1, (now - motion.start!) / motion.ms) : 1;
+		const pose = (motion ? motion.at(share) : null) ?? poseOf();
+		if (!pose || !home) return;
+		seen = pose;
+		camera.aspect = width / height;
+		camera.fov = pose.fov;
+		camera.position.set(pose.x, pose.y, pose.z);
+		const flat = Math.cos(pose.pitch);
+		camera.lookAt(
+			pose.x + Math.sin(pose.heading) * flat,
+			pose.y + Math.sin(pose.pitch),
+			pose.z - Math.cos(pose.heading) * flat
+		);
+		const out = (1 - pose.in) / 2;
+		camera.setViewOffset(width, height, side * out, foot * out, width, height);
+		grow(pose);
+		light(pose);
 		camera.updateProjectionMatrix();
 		camera.updateMatrixWorld();
 		// A piece that the member would stand inside is left out while they do.
@@ -725,10 +882,14 @@
 			const { width: w, depth: d } = group.userData as { width: number; depth: number };
 			group.updateMatrixWorld();
 			const eye = group.worldToLocal(camera.position.clone());
-			const visible = !inside || Math.abs(eye.x) > w / 2 + 0.15 || Math.abs(eye.z) > d / 2 + 0.15;
+			const visible =
+				pose.in < 1 || Math.abs(eye.x) > w / 2 + 0.15 || Math.abs(eye.z) > d / 2 + 0.15;
 			if (visible !== group.visible) reshade();
 			group.visible = under.children[i].visible = visible;
 		}
+		if (!motion) return;
+		if (share === 1) arrive();
+		again();
 	}
 
 	const point = new Vector3();
@@ -884,24 +1045,55 @@
 		[...(home?.walls ?? []), ...(home?.wardrobes ?? [])].some((box) =>
 			hides(box, wallM, eye, door)
 		);
-	/** Names inside a room: in each opening, at the height of the eyes. */
+	/** How much wider a name is with an arrow. */
+	const ARROW_PX = 14;
+	/** Names inside a room: at the top of each opening, or at the picture's side. */
 	function placeWays(taken: Patch[]): Record<string, Mark> {
 		const placed: Record<string, Mark> = {};
-		for (const way of names) {
+		// The way out is on the picture too, and large with large text.
+		const over = [{ x1: 0, x2: upWide + 12, y1: 0, y2: upHigh + 12 }, ...taken];
+		const aside: { way: Name; turn: number }[] = [];
+		const put = (way: Name, seen: Mark, wide = 0) => {
 			const tag = nameTag(way.key);
-			const { door } = way;
-			if (!tag || !door) continue;
-			if (isHidden(camera.position, door)) continue;
-			const seen = markAt(door.x, LEVEL_M, door.z);
-			if (!seen) continue;
-			let at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
+			if (!tag) return;
+			let at = keptIn(seen, tag.offsetWidth + wide + 4, tag.offsetHeight + 4);
 			// Above the buttons on the picture, never on them.
 			if (meets(patchAt(at, tag), buttons))
 				at = { ...at, top: ((buttons.y1 - tag.offsetHeight / 2 - 2) / height) * 100 };
+			// Further down in its opening when something else is there.
+			for (const other of [...over].sort((a, b) => a.y2 - b.y2)) {
+				if (!meets(patchAt(at, tag), other)) continue;
+				at = { ...at, top: ((other.y2 + tag.offsetHeight / 2 + 3) / height) * 100 };
+			}
 			const patch = patchAt(at, tag);
-			if (taken.some((other) => meets(patch, other))) continue;
+			if (patch.y2 > height || [...over, buttons].some((other) => meets(patch, other))) return;
 			placed[way.key] = at;
-			taken.push(patch);
+			over.push(patch);
+		};
+		for (const way of names) {
+			const { door } = way;
+			if (!door) continue;
+			const seen = isHidden(camera.position, door)
+				? null
+				: (markAt(door.x, doorM - 0.15, door.z) ?? markAt(door.x, LEVEL_M, door.z));
+			// Right in front of a door its name would stand on what is beyond it.
+			if (seen && Math.hypot(door.x - camera.position.x, door.z - camera.position.z) < 0.7)
+				continue;
+			if (seen) put(way, seen);
+			else {
+				const { x, z } = camera.position;
+				aside.push({ way, turn: turnFrom(view.heading, Math.atan2(door.x - x, z - door.z)) });
+			}
+		}
+		// The nearest door on each side that is out of the picture, so that there is always a way on.
+		aside.sort((a, b) => Math.abs(a.turn) - Math.abs(b.turn));
+		for (const edge of ['left', 'right'] as const) {
+			const next = aside.find(({ turn }) => (edge === 'left' ? turn < 0 : turn >= 0));
+			if (!next) continue;
+			const isThere = marks.names[next.way.key]?.edge;
+			const left = edge === 'left' ? 0 : 100;
+			// The arrow is not in the name's width until it is shown.
+			put(next.way, { left, top: 42, near: 0, edge }, isThere ? 0 : ARROW_PX);
 		}
 		return placed;
 	}
@@ -932,18 +1124,19 @@
 			shown[piece.id] = at;
 			if (tag && piece.id === selected) taken.push(patchAt(at, tag));
 		}
-		marks = { pieces: shown, names: inside ? placeWays(taken) : placeNames(taken) };
+		marks = { pieces: shown, names: within ? placeWays(taken) : placeNames(taken) };
 		named = Object.keys(marks.names).length;
 		if (!landing) return;
 		const to = landing;
 		landing = null;
-		void tick().then(() => (stageAt(to) ?? upButton)?.focus({ preventScroll: true }));
+		void tick().then(() => (stageAt(to) ?? canvas)?.focus({ preventScroll: true }));
 	}
-	let upButton = $state<HTMLButtonElement>();
 	let rough = $state<HTMLElement>();
 	let roughWide = $state(0);
 	let upWide = $state(0);
 	let upHigh = $state(0);
+	/** With very large text only the room's name has space on the picture. */
+	const isLarge = $derived(view.where !== null && upHigh > 60);
 	/** With large text the way out and "approximate" do not fit side by side. */
 	const isUnder = $derived(view.where !== null && upWide + roughWide + 24 > width);
 
@@ -1041,8 +1234,13 @@
 			kitchen,
 			pieces,
 			selected,
+			room,
 			view.heading,
 			view.zoom,
+			view.spot,
+			view.tilt,
+			moving,
+			beat,
 			target.current,
 			names,
 			namesFoot,
@@ -1051,31 +1249,139 @@
 			isUnder,
 			busy
 		];
-		const frame = requestAnimationFrame(() => {
-			aim();
+		const frame = requestAnimationFrame((now) => {
+			walkOn(now);
+			aim(now);
 			draw();
 			surfaces.letGo();
-			mark();
+			if (!moving) mark();
 		});
 		return () => cancelAnimationFrame(frame);
 	});
 
 	/** The way to look on stepping into a room, so that there is a way on to tap. */
-	function headingIn(room: number) {
+	function headingIn(room: number, via?: Spot) {
 		if (!home?.floors[room]) return view.above;
 		const aspect = width / height || 1;
 		return firstHeading(
 			clearOf(home.floors[room], home.wardrobes),
 			home.ways.filter(({ rooms }) => rooms.includes(room)),
 			Math.tan((fovInside(aspect) * Math.PI) / 360) * aspect,
-			isHidden
+			isHidden,
+			via,
+			pieces
+				.filter(({ place }) => inRoom(place, room, rooms, home.extras, drawingCm, ratio))
+				.map(({ piece, place }) => ({
+					...standsAt(place, drawingCm, ratio),
+					reach: Math.max(piece.width_cm, piece.depth_cm) / 200,
+					share: (piece.width_cm * piece.depth_cm) / floorOf(room)
+				}))
 		);
 	}
-	function go(to: number | null, heading?: number) {
-		if (view.where === null) view.above = view.heading;
+	/** How much floor the furniture in a room takes, in square cm. */
+	const floorOf = (room: number) =>
+		pieces.reduce(
+			(sum, { piece, place }) =>
+				inRoom(place, room, rooms, home?.extras ?? [], drawingCm, ratio)
+					? sum + piece.width_cm * piece.depth_cm
+					: sum,
+			0
+		);
+	function go(to: number | null, via?: Spot) {
+		const [from, was] = [seen, view.where];
+		// On a phone on its side the buttons to walk with may be below the screen.
+		if (to !== null) {
+			const behavior = prefersReducedMotion.current ? 'auto' : 'smooth';
+			canvas?.parentElement?.scrollIntoView({ block: 'nearest', behavior });
+		}
+		if (was === null) view.above = view.heading;
 		view.where = to;
-		view.heading = heading ?? (to === null ? view.above : headingIn(to));
+		view.heading = to === null ? view.above : headingIn(to, via);
+		view.spot = null;
+		view.tilt = 0;
+		const end = poseOf();
+		if (!from || !end || !home) return;
+		const isFlying = motion?.kind === 'fly';
+		motion = null;
+		moving = null;
+		leaving = false;
+		if (prefersReducedMotion.current) {
+			fade();
+			return;
+		}
+		if (was === null && to === null) return;
+		if (was === null || to === null || isFlying) {
+			leaving = to === null;
+			play('fly', 900, (share) => {
+				const at = poseOf();
+				return at && fly(from, at, share);
+			});
+			return;
+		}
+		const way = routeTo(home, from, end, via);
+		if (way) walk(way, from, end);
+		else fade();
 	}
+	function walk(way: Spot[], from: Pose, end: Pose) {
+		play('walk', walkMs(way), (share) => {
+			const on = ease(share);
+			const pitch = from.pitch + (end.pitch - from.pitch) * on;
+			return { ...end, pitch, ...alongWay(way, on, from.heading, end.heading) };
+		});
+	}
+	/** Walking has led to a room, and what was chosen is in another. */
+	function enter(to: number | null) {
+		if (to === null || to === view.where) return;
+		view.where = to;
+		letGo();
+	}
+	/** To where the floor was tapped, looking the same way. */
+	function walkTo(at: Spot) {
+		const to = home && standNear(home, at);
+		if (!home || !to || !seen) return;
+		halt();
+		const from = seen;
+		const way = routeTo(home, from, to);
+		if (!way) return;
+		view.spot = to;
+		enter(roomUnder(home, to));
+		const end = poseOf();
+		if (prefersReducedMotion.current) fade();
+		else if (end) walk(way, from, end);
+	}
+	/** A step ahead or back, for those who do not tap the floor. */
+	function stepBy(metres: number) {
+		const from = home && standsNow();
+		if (!home || !from) return;
+		const to = ahead(home, from, view.heading, metres);
+		const isStopped = Math.hypot(to.x - from.x, to.z - from.z) < 0.1;
+		blocked = isStopped ? blocked + 1 : 0;
+		if (isStopped) return;
+		view.spot = to;
+		view.tilt = 0;
+		enter(roomUnder(home, to));
+		glideOn();
+	}
+	/** Where the member stands, or is on the way to with a step. */
+	function standsNow(): Spot | null {
+		if (motion?.kind === 'walk') halt();
+		const at = motion?.kind === 'fly' ? null : poseOf();
+		return at && within ? { x: at.x, z: at.z } : null;
+	}
+	/** How many times in a row a wall has stopped the member. */
+	let blocked = $state(0);
+	/** Where the member has come to, for a screen reader. */
+	const said = $derived(
+		blocked > 0
+			? m.fit_3d_blocked({}, { locale })
+			: view.where === null || !rooms[view.where]
+				? m.fit_3d_above({}, { locale })
+				: m.fit_3d_in({ room: rooms[view.where].name }, { locale })
+	);
+	$effect(() => {
+		void [view.where, view.heading];
+		untrack(() => (blocked = 0));
+	});
 	/** Whether a piece can be chosen from where the member is. */
 	const isHere = ({ place }: { place: Place }) =>
 		view.where === null ||
@@ -1085,22 +1391,26 @@
 	const isChosen = ({ piece }: { piece: Furniture }) => piece.id === selected;
 	/**
 	 * What is chosen is always in view: going to another room lets go of it.
-	 * Through a door the member keeps looking the same way.
 	 */
-	export function visit(to: number | null, heading?: number) {
-		go(to, heading);
+	export function visit(to: number | null, via?: Spot) {
+		go(to, via);
+		letGo();
+	}
+	function letGo() {
 		const chosen = pieces.find(isChosen);
 		if (chosen && !isHere(chosen)) selected = null;
 	}
 	/** By a button on the picture, which the new view does not have. */
-	function step(to: number | null) {
-		landing = to === null ? `[data-name="room-${view.where}"]` : '.up';
-		visit(to, to !== null && view.where !== null ? view.heading : undefined);
+	function step(to: number | null, via?: Spot) {
+		if (to === null) landing = `[data-name="room-${view.where}"]`;
+		// At once, so that the keys go on working on the way there. The doors come after it.
+		else void tick().then(() => canvas?.focus({ preventScroll: true }));
+		visit(to, via);
 	}
 	// One chosen elsewhere on the page, as when it has just been put out, is seen from above.
 	$effect(() => {
 		const chosen = pieces.find(isChosen);
-		if (chosen && !isHere(chosen)) go(null);
+		if (chosen && !isHere(chosen)) untrack(() => go(null));
 	});
 
 	/** An enlarged home is seen around the chosen piece. */
@@ -1135,20 +1445,184 @@
 			return box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 		});
 	}
+	/**
+	 * A tap on the floor walks there, and anywhere else turns the head that way. From above it
+	 * leads into the room that was tapped.
+	 */
+	function tapAt({ clientX, clientY }: MouseEvent) {
+		if (!canvas || !home) return;
+		const { left, top } = canvas.getBoundingClientRect();
+		const [x, y] = [((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2];
+		ray.setFromCamera(new Vector2(x, y), camera);
+		const hit = ray.intersectObjects([building, fitted])[0]?.point;
+		if (!within) {
+			const to = hit ? roomUnder(home, hit) : null;
+			if (names.some((name) => name.to === to)) step(to);
+			return;
+		}
+		if (hit && hit.y < 0.05) {
+			walkTo(hit);
+			return;
+		}
+		const { x: dx, y: dy, z: dz } = ray.ray.direction;
+		halt();
+		view.heading = Math.atan2(dx, -dz);
+		// A little at a time, or what is above the walls fills the picture.
+		const up = Math.asin(dy) - LOOK - (view.tilt ?? 0);
+		view.tilt = tiltWithin((view.tilt ?? 0) + Math.min(0.2, Math.max(-0.2, up)));
+		if (prefersReducedMotion.current) fade();
+		else glideOn();
+	}
 	function choose(event: MouseEvent & { currentTarget: HTMLElement }) {
-		if (event.detail > 0 && dragged) return;
+		if (event.detail > 0 && (dragged || moving === 'fly')) return;
+		if (moving) {
+			// The names are put away, so there is only the home itself to tap.
+			if (event.detail > 0) tapAt(event);
+			return;
+		}
 		const button = (event.target as Element).closest<HTMLElement>('button');
 		// A press from the keyboard has no place, only its button.
 		const name = event.detail > 0 ? nameAt(event) : null;
 		const piece = event.detail > 0 && !name ? pieceAt(event) : undefined;
 		const near = names.find(({ key }) => key === button?.dataset.name);
-		if (name) step(name.to);
+		if (name) step(name.to, name.door);
 		else if (piece) selected = piece;
-		else if (near) step(near.to);
-		else selected = button?.dataset.piece ?? null;
+		else if (near) step(near.to, near.door);
+		else if (button || selected !== null) selected = button?.dataset.piece ?? null;
+		// The first tap beside a chosen piece only lets go of it.
+		else tapAt(event);
 	}
+	/** Held keys, by the key's place on the keyboard, and what each does. */
+	type Key = 'ahead' | 'back' | 'left' | 'right' | 'turnLeft' | 'turnRight' | 'up' | 'down';
+	const KEYS: Record<string, Key> = {
+		ArrowUp: 'ahead',
+		ArrowDown: 'back',
+		ArrowLeft: 'turnLeft',
+		ArrowRight: 'turnRight',
+		KeyW: 'ahead',
+		KeyS: 'back',
+		KeyA: 'left',
+		KeyD: 'right'
+	};
+	let held: Record<string, Key> = {};
+	/** Metres and radians a second. */
+	const PACE = { walk: 1.7, turn: 1.7, look: 0.8 };
+	/** So much at once for whoever wants no motion. */
+	const LEAP = { walk: 0.4, turn: TURN / 2, look: 0.15 };
+	/** What the held keys ask for: along, aside, around and up. */
+	const wish = () => {
+		const keys = Object.values(held);
+		const pull = (more: Key, less: Key) =>
+			Number(keys.includes(more)) - Number(keys.includes(less));
+		return [
+			pull('ahead', 'back'),
+			pull('right', 'left'),
+			pull('turnRight', 'turnLeft') * (within ? 1 : -1),
+			pull('up', 'down')
+		];
+	};
+	let speed = [0, 0, 0, 0];
+	/** That a wall is in the way is said once for each press of a key. */
+	let isTold = false;
+	let lastStep: number | null = null;
+	function move([forward, aside, around, up]: number[], by: typeof PACE) {
+		if (around) view.heading += around * by.turn;
+		if (up) view.tilt = tiltWithin((view.tilt ?? 0) + up * by.look);
+		if ((!forward && !aside) || !home || !within) return;
+		const from = standsNow();
+		if (!from) return;
+		const along = forward > 0 && facesWall(home, from, view.heading) ? 0 : forward;
+		const [dx, dz] = [Math.sin(view.heading), -Math.cos(view.heading)];
+		// Aside and ahead at once is no faster.
+		const pace = by.walk / Math.max(1, Math.hypot(along, aside));
+		let at = from;
+		// In short steps, as a long one could pass through a thin wall.
+		const steps = Math.ceil(pace / 0.05);
+		for (let i = 0; i < steps; i++) {
+			const far = pace / steps;
+			at = slide(home, at, (dx * along - dz * aside) * far, (dz * along + dx * aside) * far);
+		}
+		const isPressed = wish().some((way, i) => way && i < 2);
+		if (isPressed && pace && Math.hypot(at.x - from.x, at.z - from.z) < pace * 0.1) {
+			if (!isTold) blocked++;
+			isTold = true;
+		} else if (isPressed && pace) blocked = 0;
+		if (at === from) return;
+		view.spot = at;
+		enter(roomUnder(home, at));
+	}
+	/** A button that is held goes on as its key does, and a short press is one step. */
+	let holding: { timer: ReturnType<typeof setTimeout>; isOn: boolean } | null = null;
+	function hold(event: PointerEvent, key: Key) {
+		letUp();
+		if (event.button !== 0 || prefersReducedMotion.current) return;
+		const now = { timer: setTimeout(start, 300), isOn: false };
+		function start() {
+			now.isOn = true;
+			isTold = false;
+			view.tilt = 0;
+			held.button = key;
+			again();
+		}
+		holding = now;
+	}
+	function letUp() {
+		clearTimeout(holding?.timer);
+		delete held.button;
+	}
+	/** The click that ends a hold is no step of its own. */
+	function tapped(event: MouseEvent, act: () => void) {
+		if (!(event.detail > 0 && holding?.isOn)) act();
+		holding = null;
+	}
+	/** As long as a key is held, and a moment after. */
+	function walkOn(now: number) {
+		const to = wish();
+		const isStill = to.every((way) => !way) && speed.every((way) => !way);
+		if (isStill || motion?.kind === 'fly') {
+			lastStep = null;
+			return;
+		}
+		halt();
+		const time = lastStep === null ? 0 : Math.min(0.05, (now - lastStep) / 1000);
+		lastStep = now;
+		speed = speed.map((way, i) => {
+			const next = way + (to[i] - way) * Math.min(1, time * 12);
+			return to[i] === 0 && Math.abs(next) < 0.02 ? 0 : next;
+		});
+		const { walk, turn, look } = PACE;
+		move(speed, { walk: walk * time, turn: turn * time, look: look * time });
+		again();
+	}
+	function keyDown(event: KeyboardEvent) {
+		if (event.metaKey || event.ctrlKey || event.altKey) {
+			// A Mac does not say that a key was let go of while Cmd is held.
+			dropKeys();
+			return;
+		}
+		let key = KEYS[event.code];
+		if (event.shiftKey && key === 'ahead') key = 'up';
+		if (event.shiftKey && key === 'back') key = 'down';
+		// From above the home can be turned, and up and down scroll the page.
+		if (!key || (!within && !key.startsWith('turn'))) return;
+		event.preventDefault();
+		if (!event.repeat) isTold = false;
+		held[event.code] = key;
+		if (!prefersReducedMotion.current) {
+			again();
+			return;
+		}
+		move(wish(), LEAP);
+		dropKeys();
+	}
+	const keyUp = ({ code }: KeyboardEvent) => void delete held[code];
+	/** A key let go of elsewhere is not heard here. */
+	const dropKeys = () => void (held = {});
+
 	function press(event: KeyboardEvent) {
-		if (event.key === 'Escape') selected = null;
+		// First what is chosen, then the room.
+		if (event.key === 'Escape' && selected !== null) selected = null;
+		else if (event.key === 'Escape' && within) step(null);
 		if (
 			!onturn ||
 			event.key.toLowerCase() !== 'r' ||
@@ -1163,7 +1637,10 @@
 		onturn(id, event.shiftKey ? 15 : 90);
 	}
 
-	/** Sideways turns the home, or the head inside a room; up and down scrolls the page. */
+	/**
+	 * Sideways turns the home, or the head inside a room, which also looks up and down. A finger
+	 * that begins up or down scrolls the page instead.
+	 */
 	let dragged = false;
 	let stopTurning: (() => void) | undefined;
 	function turnBy(event: PointerEvent & { currentTarget: HTMLElement }) {
@@ -1171,14 +1648,25 @@
 		if (event.button !== 0 || !event.isPrimary) return;
 		const node = event.currentTarget;
 		// The front of the home follows the finger; in a room the walls do.
-		const [x0, from, pace] = [event.clientX, view.heading, inside ? -0.005 : 0.008];
+		let [x0, y0, from, tilt] = [event.clientX, event.clientY, 0, 0];
+		const pace = within ? -0.005 : 0.008;
+		const isFinger = event.pointerType === 'touch';
+		/** A finger that only turns is never quite level. */
+		const level = isFinger ? 24 : 0;
 		const onpointermove = (now: PointerEvent) => {
 			if (now.pointerId !== event.pointerId) return;
 			// A tap that trembles is still a tap.
-			if (!dragged && Math.abs(now.clientX - x0) < 6) return;
-			if (!dragged) node.setPointerCapture(event.pointerId);
+			const [x, y] = [now.clientX - x0, now.clientY - y0];
+			if (!dragged && Math.hypot(x, within && !isFinger ? y : 0) < 6) return;
+			if (!dragged) {
+				node.setPointerCapture(event.pointerId);
+				halt();
+				[from, tilt] = [view.heading, view.tilt ?? 0];
+			}
 			dragged = true;
-			view.heading = from + (now.clientX - x0) * pace;
+			view.heading = from + x * pace;
+			const up = Math.sign(y) * Math.max(0, Math.abs(y) - level);
+			if (within && moving !== 'fly') view.tilt = tiltWithin(tilt + up * 0.004);
 		};
 		const end = () => {
 			node.removeEventListener('pointermove', onpointermove);
@@ -1191,7 +1679,13 @@
 		node.addEventListener('pointercancel', end);
 	}
 	/** As the arrows on the buttons show: the home from above, the head inside a room. */
-	const turnTo = (way: 1 | -1) => (view.heading += TURN * (inside ? way : -way));
+	function turnTo(way: 1 | -1) {
+		if (motion?.kind === 'walk') halt();
+		view.heading += TURN * (within ? way : -way);
+		// Back to level, as nothing else on the picture does that.
+		view.tilt = 0;
+		glideOn();
+	}
 	function zoomTo(to: number) {
 		view.zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, to));
 		if (view.zoom >= 1) view.at = null;
@@ -1218,7 +1712,7 @@
 		const move = (event: TouchEvent) => {
 			if (!from || event.touches.length !== 2) return;
 			if (event.cancelable) event.preventDefault();
-			if (inside || !home) return;
+			if (within || !home) return;
 			zoomTo((from.zoom * from.apart) / apart(event.touches));
 			const now = between(event.touches);
 			const [x, y] = [(now.x - last.x) * perPx, ((now.y - last.y) * perPx) / Math.sin(PITCH)];
@@ -1249,6 +1743,8 @@
 	}
 </script>
 
+<svelte:window onblur={dropKeys} onpointerup={letUp} onpointercancel={letUp} />
+
 {#if unsupported}
 	<!-- Without a drawing to go back to, the page itself says so. -->
 	{#if ondrawing}<div class="failed">
@@ -1258,11 +1754,14 @@
 			</button>
 		</div>{/if}
 {:else}
-	<div class="picture">
+	<!-- Its buttons do what the keys do. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="picture" onkeydown={keyDown} onkeyup={keyUp} onfocusout={dropKeys}>
 		<!-- The buttons on the picture do the same as a drag. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class="stage"
+			class:moving
 			bind:clientWidth={width}
 			bind:clientHeight={height}
 			onpointerdown={turnBy}
@@ -1270,9 +1769,15 @@
 			{@attach pinch}
 			onkeydown={press}
 		>
-			<canvas bind:this={canvas}>
-				{(ondrawing ? m.fit_3d_label : m.model_label)({}, { locale })}
-			</canvas>
+			<!-- It takes the arrow keys, which a screen reader otherwise keeps for itself. -->
+			<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
+			<canvas
+				bind:this={canvas}
+				tabindex="0"
+				role="application"
+				aria-label={(ondrawing ? m.fit_3d_label : m.model_label)({}, { locale })}
+				aria-describedby="walk-keys"
+			></canvas>
 			{#each pieces as { piece } (piece.id)}
 				{@const at = marks.pieces[piece.id]}
 				<!-- These and the names are always here, as their size decides where they have space. -->
@@ -1314,6 +1819,11 @@
 					aria-describedby={mark && view.where === null ? `measured-${key}` : undefined}
 				>
 					<span>
+						{#if at?.edge}
+							<svg class="arrow" viewBox="0 0 8 12" aria-hidden="true">
+								<path d={at.edge === 'left' ? 'M6 2L2 6l4 4' : 'M2 2l4 4-4 4'} />
+							</svg>
+						{/if}
 						{name}
 						{#if mark && view.where === null}
 							<!-- No more than this: a larger name has no space on the floor. -->
@@ -1333,11 +1843,14 @@
 			bind:clientWidth={roughWide}
 			style:top={isUnder ? `calc(0.75rem + ${upHigh}px)` : null}
 		>
+			{#if view.where !== null && rooms[view.where]}<strong>{rooms[view.where].name}</strong>{/if}
 			{#if busy}
 				<AiMark working />{(busy === 'looks' ? m.fit_look_coming : m.fit_3d_windows_coming)(
 					{},
 					{ locale }
 				)}
+			{:else if isLarge}
+				<!-- Said below the picture. -->
 			{:else if isView && inside && outside}{m.fit_3d_rough_map({}, { locale })}
 			{:else if isView}
 				<!-- From above the view is only small pictures in the windows, and two rows would hide the home. -->
@@ -1366,13 +1879,18 @@
 			<button
 				type="button"
 				class="secondary up"
-				bind:this={upButton}
 				bind:clientWidth={upWide}
 				bind:clientHeight={upHigh}
 				onclick={() => step(null)}
 			>
 				{m.fit_3d_above({}, { locale })}
 			</button>
+		{/if}
+		{#if blocked > 0}
+			<!-- Said to a screen reader below. -->
+			<p class="stopped" aria-hidden="true" style:bottom="{isLow ? 8 : waysHigh + 16}px">
+				{m.fit_3d_blocked({}, { locale })}
+			</p>
 		{/if}
 		<div
 			class="ways"
@@ -1382,14 +1900,36 @@
 			bind:clientHeight={waysHigh}
 			bind:clientWidth={waysWide}
 		>
-			{#each [{ way: -1, label: m.fit_3d_left({}, { locale }) }, { way: 1, label: m.fit_3d_right({}, { locale }) }] as const as { way, label } (way)}
-				<button type="button" class="secondary way" aria-label={label} onclick={() => turnTo(way)}>
+			{#each [{ way: -1, key: 'turnLeft', label: m.fit_3d_left({}, { locale }) }, { way: 1, key: 'turnRight', label: m.fit_3d_right({}, { locale }) }] as const as { way, key, label } (way)}
+				<button
+					type="button"
+					class="secondary way"
+					aria-label={label}
+					onpointerdown={(event) => hold(event, key)}
+					oncontextmenu={(event) => event.preventDefault()}
+					onclick={(event) => tapped(event, () => turnTo(way))}
+				>
 					<svg viewBox="0 0 24 24" aria-hidden="true" class:mirrored={way > 0}>
 						<path d="M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 5" />
 					</svg>
 				</button>
 			{/each}
-			{#if view.where === null}
+			{#if view.where !== null}
+				{#each [{ by: 0.8, key: 'ahead', label: m.fit_3d_ahead({}, { locale }) }, { by: -0.8, key: 'back', label: m.fit_3d_back({}, { locale }) }] as const as { by, key, label } (by)}
+					<button
+						type="button"
+						class="secondary way"
+						aria-label={label}
+						onpointerdown={(event) => hold(event, key)}
+						oncontextmenu={(event) => event.preventDefault()}
+						onclick={(event) => tapped(event, () => stepBy(by))}
+					>
+						<svg viewBox="0 0 24 24" aria-hidden="true" class:flipped={by < 0}>
+							<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" />
+						</svg>
+					</button>
+				{/each}
+			{:else}
 				<button
 					type="button"
 					class="secondary way"
@@ -1398,6 +1938,7 @@
 					onclick={() => {
 						zoomTo(view.zoom / ZOOM.step);
 						centre();
+						glideOn();
 					}}
 				>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -1407,13 +1948,35 @@
 					class="secondary way"
 					aria-label={m.fit_3d_further({}, { locale })}
 					aria-disabled={view.zoom >= ZOOM.max || undefined}
-					onclick={() => zoomTo(view.zoom * ZOOM.step)}
+					onclick={() => {
+						zoomTo(view.zoom * ZOOM.step);
+						glideOn();
+					}}
 				>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
 				</button>
 			{/if}
 		</div>
 	</div>
+	<!-- New each time, or the same words are not said again at the next wall. -->
+	<p class="visually-hidden" role="status">
+		{#key blocked}<span>{said}</span>{/key}
+	</p>
+	{#if isLarge && !busy}
+		<p class="below">
+			{(isView && outside ? m.fit_3d_rough_map : isView ? m.fit_3d_rough_view : m.fit_3d_rough)(
+				{},
+				{ locale }
+			)}
+		</p>
+	{/if}
+	<!-- Seen where there is a mouse, and so most likely a keyboard. -->
+	<p class="walk-keys">
+		<span id="walk-keys">
+			{(view.where === null ? m.fit_3d_turn_keys : m.fit_3d_walk_keys)({}, { locale })}
+		</span>
+		{#if onturn && pieces.length > 0}<span id="fit-keys">{m.fit_3d_keys({}, { locale })}</span>{/if}
+	</p>
 {/if}
 
 <style>
@@ -1458,6 +2021,28 @@
 
 	.stage:active {
 		cursor: grabbing;
+	}
+
+	/* They come back where they belong once the member has arrived. */
+	.stage.moving :is(.room, .piece) {
+		visibility: hidden;
+	}
+
+	canvas:focus-visible {
+		outline: 3px solid var(--color-drawing-room);
+		outline-offset: -3px;
+	}
+
+	.walk-keys {
+		margin: 0.5rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.875rem;
+	}
+
+	@media not ((hover: hover) and (pointer: fine)) {
+		.walk-keys {
+			display: none;
+		}
 	}
 
 	canvas {
@@ -1507,6 +2092,16 @@
 		background: color-mix(in srgb, var(--color-drawing) 90%, transparent);
 		color: var(--color-drawing-room-text);
 		text-transform: none;
+	}
+
+	.arrow {
+		width: 8px;
+		height: 12px;
+		margin-inline-end: 4px;
+		vertical-align: -1px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
 	}
 
 	/* Nothing is known of how it looks. */
@@ -1602,7 +2197,8 @@
 
 	.ways,
 	.up,
-	.rough {
+	.rough,
+	.stopped {
 		position: absolute;
 		z-index: 1;
 	}
@@ -1634,6 +2230,17 @@
 		color: var(--color-shell);
 	}
 
+	/* Over a dark wall a see-through one would not be seen. */
+	:is(.up, .way):active {
+		background: color-mix(in srgb, var(--color-shell) 18%, var(--color-drawing));
+	}
+
+	@media (hover: hover) {
+		:is(.up, .way):hover:not(:active) {
+			background: color-mix(in srgb, var(--color-shell) 10%, var(--color-drawing));
+		}
+	}
+
 	.up {
 		top: 0.5rem;
 		left: 0.5rem;
@@ -1651,6 +2258,31 @@
 		pointer-events: none;
 	}
 
+	.stopped {
+		left: 50%;
+		width: max-content;
+		max-width: calc(100% - 1rem);
+		margin: 0;
+		padding: 0.25rem 0.6rem;
+		transform: translateX(-50%);
+		border-radius: var(--radius);
+		background: var(--color-shell);
+		color: var(--color-shell-text);
+		pointer-events: none;
+	}
+
+	.below {
+		margin: 0.5rem 0 0;
+		color: var(--color-muted);
+	}
+
+	/* Where the member is. */
+	.rough strong {
+		display: block;
+		font-size: min(1.1rem, 24px);
+		text-align: right;
+	}
+
 	/* Smaller than the text asks for rather than on two rows, which would hide the home. */
 	.way {
 		display: grid;
@@ -1661,6 +2293,10 @@
 		aspect-ratio: 1;
 		padding: 0;
 		touch-action: manipulation;
+		/* They are held, which must not mark them. */
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
 	}
 
 	/* Not turned off, or the keyboard would lose its place at the last step. */
@@ -1679,5 +2315,9 @@
 
 	.mirrored {
 		transform: scaleX(-1);
+	}
+
+	.flipped {
+		transform: scaleY(-1);
 	}
 </style>

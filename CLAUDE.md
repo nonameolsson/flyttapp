@@ -126,8 +126,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   household's own alike homes from `similar_listings()`, which repeats the
   rule: change both together. `listing.municipality` is filled by a trigger
   from the town table. The listing page's two rows are `RentComparison.svelte`
-  and `RentRules.svelte` (which rent rule applies to a second-hand home; read
-  the laws before changing it).
+  and `RentRules.svelte` (who has to agree to a second-hand letting and which rent rule
+  applies; read the laws before changing it).
   With too few alike homes the row shows SCB's median rent per m² in the
   municipality (`src/lib/rent-scb.ts`, built by `scripts/rents/build-scb.mjs`
   and renewed each October), with no verdict.
@@ -260,6 +260,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/server/status-notices.ts` sends it. Call `tellOtherMember()` after
   every `saveStatus()` in a route: it sends about 17 seconds later with
   `waitUntil()`, and the hourly run sends what was held or failed.
+- `src/lib/listings/opinions.ts`: asking the other member about a home (spec 7.3, issue #406): what is
+  asked at which stage (`opinionStage()`), where the two stand and the wording; pure. `opinion-changes.ts`
+  beside it holds the changes at the tap, `src/lib/server/opinions.ts` the form actions, and
+  `Opinions.svelte` on the listing page shows it (`#question`). Written only through the database functions,
+  which queue the notices (`opinion_notice`, `src/lib/opinion-notices.ts`, sent by `status-notices.ts`).
+  An answer never changes a status, hides a home or moves the score.
 - `src/lib/device.ts`: which phone and browser this is, and how it installs
   the app (pure, tested); `src/lib/install/` holds the live install state
   (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated
@@ -419,7 +425,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   next renewal date and its state, the form and the reminder text. The
   database decides which reminders are due (`pending_queue_reminders()`);
   `src/lib/server/queue-reminders.ts` sends them after the listing
-  reminders, logged in `queue_reminder`. The app never computes queue points.
+  reminders, logged in `queue_reminder`. The app never computes queue points. No interval means not known
+  unless `never_renew` is set. `src/lib/queue-visits.ts` keeps which pages were opened today (cleared at sign-out).
+  `src/lib/queue-suggestions.ts` suggests queues to join from `landlord.has_queue` and `queue_url`, set
+  by an admin who has read the landlord's own page (null: not known, never suggested).
 - `src/lib/move-plan.ts`: the moving plan of a signed home (spec 7.19): the
   starting tasks and their dates (`suggestedDate()`, `noticeAdvice()`), what
   moves with the move-in date, the forms and the reminder text. It stands on Flytten,
@@ -723,6 +732,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   The home in 3D is `PlanModel.svelte`; it, `RoomFurniture.svelte` and `src/lib/plan-scene.ts` (the
   furniture's shapes) are the only places three.js is imported (lazily, by `FurniturePlan.svelte` and `RoomPhoto.svelte`); where its walls, doors and
   furniture's shapes are is worked out in `src/lib/plan-model.ts` (rooms closer than 2 cm are open to each other; space no room has goes to one as `extras`, and AI's `wardrobes` stand on floor of their own; `windows` and `lights` are where light comes in).
+  Walking in it is `src/lib/plan-walk.ts` (pure: where one can stand, a step that walls stop, the way through the doors, and what the
+  camera sees along it). In `PlanModel.svelte` every change of view goes through `go()`, `walkTo()`, `stepBy()` or `glideOn()`, never
+  straight to the camera; `inside` says whether the walls are built whole, and is the same in every room so that nothing is built on the way.
   The sun in it is `src/lib/plan-sun.ts` (north, which rooms are lit when; pure, on top of `src/lib/sun.ts`), `home-sun.svelte.ts`
   beside the page (what is picked, and where north comes from: `plan_scale.north`, else the reading's, else the balcony's way) and
   `SunTools.svelte`; north is turned in the picture's place (`NorthPicture.svelte`, `NorthTools.svelte`). A part added to the reading needs a migration that lets `claim_plan_reading()` ask for it again. The model answers in pixels of the size it
@@ -737,13 +749,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`room-looks.svelte.ts`) holds both for the page, `MaterialTools.svelte` corrects them (`LooksState.svelte` says what is known and starts it), and
   `src/lib/plan-surfaces.ts` draws the patterns (three.js too, only for `PlanModel.svelte`).
   Which outer walls stand whole from above is `splitWalls()` in `src/lib/plan-windows.ts` (pure, also a window's
-  parts); `PlanModel.svelte` builds those walls twice, low and whole, and shows one by the heading. The sky and trees
+  parts); `PlanModel.svelte` builds those walls twice, low and whole, and shows one by the heading. On the way into a room
+  `grow()` lets the low ones grow. The sky and trees
   outside are drawn by `src/lib/plan-outdoors.ts` (three.js too), never the home's real view, and the picture says so.
   The real surroundings (when the house, floor and north are known: `HomeOutside` in `home-outside.svelte.ts`, asked for in
   `ViewTools.svelte`) are `src/lib/outside.ts` (pure: the Overpass question, what is kept, `viewFrom()` one home), `src/lib/server/outside.ts`
   (looked up once per place through `furniture/outside/+server.ts`, table `outside_view`) and `src/lib/plan-surroundings.ts` (three.js too;
   a scene of its own, drawn before the home by `draw()` in `PlanModel.svelte`). The shared link never gets them: they show where the home is.
-  Light in a room comes from a fixed number of lamps at its windows (`lightWindows()`; another number makes the phone
+  Light in a room comes from a fixed number of lamps at its windows (`light()`, every picture; `sharesOfLight()` mixes two rooms in a doorway; another number makes the phone
   prepare every material again). Soft shadows are painted on: `src/lib/plan-shades.ts` says where (pure, also the
   skirting boards) and `src/lib/plan-painted.ts` draws them (three.js too). What must keep its exact colour is `toneMapped: false`.
   A photo of the household's own is never sent.
@@ -799,7 +812,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   The listing page is built by stage (spec 7.2): the tag, the "Now" card with the one next step
   (`now()` on the page; an answer there goes through `answerWith()`, which asks, saves and says a failure on the card), and at most six rows, ordered by `pageRows()` (`page-rows.ts`). A row is a
   `Fold.svelte` with `row`, an answer and, when something needs a look, an `alert` in red; its subjects
-  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block.
+  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block,
+  and never put a fold in a subject: two levels are the most, in the whole app.
   `Questions.svelte` lists what to ask the landlord; its button puts them in the
   letter (`addQuestions()` in `src/lib/messages.ts`, `ask()` on the composer). What the ad
   leaves out is asked by `ownQuestions()` (`src/lib/listings/questions.ts`).

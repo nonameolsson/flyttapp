@@ -373,11 +373,6 @@
 		}
 	}
 
-	function opened() {
-		offer();
-		remember();
-	}
-
 	function shortcut(event: KeyboardEvent) {
 		if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
 			event.preventDefault();
@@ -1057,29 +1052,44 @@
 
 	<!-- What can be done to the letter comes before it is sent. -->
 	{#if draft.available}
-		<details class="ai-draft">
-			<summary>{m.message_ai_title()}</summary>
+		<div class="ai-draft">
 			<form method="POST" action="?/draft" use:enhance={submitDraft}>
-				<p class="small privacy">{m.message_ai_privacy()}</p>
 				<input type="hidden" name="body" value={body} />
 				<input type="hidden" name="language" value={chosen.language} />
-				<p class="small uses">
-					<span>
+				<button
+					type="submit"
+					class="secondary"
+					aria-disabled={drafting || tooLong}
+					aria-describedby={tooLong ? 'draft-too-long draft-privacy' : 'draft-privacy'}
+				>
+					<AiButtonLabel
+						working={drafting}
+						idle={m.message_ai_title()}
+						busy={m.message_ai_writing()}
+					/>
+				</button>
+				<AiSlow working={drafting} />
+				{#if tooLong}
+					<p class="muted small" id="draft-too-long">{m.message_ai_too_long()}</p>
+				{/if}
+				{#if draftProblem}<p class="error">{draftErrorText(draftProblem)}</p>{/if}
+				<div class="small uses">
+					<p id="draft-privacy">
 						{uses.length > 0
 							? m.message_ai_uses({ fields: uses.join(', ') })
 							: m.message_ai_uses_none()}
-					</span>
+					</p>
 					<button
 						type="button"
 						class="link"
 						aria-expanded={editingFields}
 						aria-controls="ai-fields"
-						aria-label={`${editingFields ? m.message_ai_fields_done() : m.message_ai_fields_change()}: ${m.message_ai_fields_object()}`}
+						aria-label={`${editingFields ? m.message_ai_fields_done() : m.message_ai_fields_pick()}: ${m.message_ai_fields_object()}`}
 						onclick={() => (editingFields = !editingFields)}
 					>
-						{editingFields ? m.message_ai_fields_done() : m.message_ai_fields_change()}
+						{editingFields ? m.message_ai_fields_done() : m.message_ai_fields_pick()}
 					</button>
-				</p>
+				</div>
 				<!-- Hidden, not removed: the ticked boxes are what the form sends. -->
 				<div class="field-groups" id="ai-fields" hidden={!editingFields}>
 					<fieldset class="fields">
@@ -1109,25 +1119,8 @@
 						</label>
 					</fieldset>
 				</div>
-				<button
-					type="submit"
-					class="secondary"
-					aria-disabled={drafting || tooLong}
-					aria-describedby={tooLong ? 'draft-too-long' : undefined}
-				>
-					<AiButtonLabel
-						working={drafting}
-						idle={m.message_ai_write()}
-						busy={m.message_ai_writing()}
-					/>
-				</button>
-				<AiSlow working={drafting} />
-				{#if tooLong}
-					<p class="muted small" id="draft-too-long">{m.message_ai_too_long()}</p>
-				{/if}
-				{#if draftProblem}<p class="error">{draftErrorText(draftProblem)}</p>{/if}
 			</form>
-		</details>
+		</div>
 	{/if}
 	{#if short !== 'followUp'}{@render pdf()}{/if}
 
@@ -1167,24 +1160,26 @@
 	{#if copied === 'failed'}<p class="copy-note">{m.message_copy_failed()}</p>{/if}
 
 	{#if mainSource}
-		<details class="more-ways">
-			<summary>{m.message_more_ways()}</summary>
-			<ul>
+		<ul class="more-ways">
+			<li>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
+				<a href={mailtoLink(subject, mailBody)} onclick={openEmail}>
+					{m.message_open_email()}
+				</a>
+			</li>
+			{#each contactSources.slice(1) as s (s.source)}
 				<li>
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a mailto: link -->
-					<a href={mailtoLink(subject, mailBody)} onclick={openEmail}>
-						{m.message_open_email()}
+					<a
+						href={s.url}
+						target="_blank"
+						rel="noopener noreferrer external"
+						onclick={(event) => copyAndOpen(event, s.url)}
+					>
+						{m.message_copy_open_at({ source: sourceText(s.source) })}
 					</a>
 				</li>
-				{#each contactSources.slice(1) as s (s.source)}
-					<li>
-						<a href={s.url} target="_blank" rel="noopener noreferrer external" onclick={opened}>
-							{m.listing_open_at({ source: sourceText(s.source) })}
-						</a>
-					</li>
-				{/each}
-			</ul>
-		</details>
+			{/each}
+		</ul>
 	{/if}
 
 	{#if offered}
@@ -1405,11 +1400,10 @@
 	}
 
 	.more-ways {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 1.5rem;
 		margin: 0 0 0.75rem;
-	}
-
-	.more-ways ul {
-		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
@@ -1446,15 +1440,6 @@
 		margin: 0.75rem 0;
 	}
 
-	.ai-draft summary,
-	.more-ways summary {
-		min-height: 2.75rem;
-		display: flex;
-		align-items: center;
-		font-weight: 700;
-		cursor: pointer;
-	}
-
 	.ai-draft form {
 		gap: 0.5rem;
 	}
@@ -1463,10 +1448,7 @@
 		margin: 0;
 	}
 
-	/* What goes to the AI provider is said in body ink, before anything is chosen. */
-	.ai-draft .privacy {
-		color: var(--color-text);
-	}
+	/* What goes to the AI provider is said in body ink, right under the button and in its description. */
 
 	.ai-draft .uses {
 		display: flex;

@@ -49,62 +49,74 @@ const ease = (value: number) => {
 	return at * at * (3 - 2 * at);
 };
 
+function geometryOf(shades: Shade[]): BufferGeometry {
+	const [at, across]: [number[], number[]] = [[], []];
+	const { position, uv } = PLANE.attributes;
+	const corner = new Vector3();
+	const mesh = new Object3D();
+	for (const { face, on, from, to, low, high } of shades) {
+		const [wide, tall] = [to - from, high - low];
+		const isUpright = on === 'start' || on === 'end';
+		mesh.scale.set(isUpright ? tall : wide, isUpright ? wide : tall, 1);
+		const off = on === 'floor' ? (low + high) / 2 : LIFT_M.wall;
+		const up = on === 'floor' ? LIFT_M.floor : (low + high) / 2;
+		const [out, along] = [face.at + face.into * off, (from + to) / 2];
+		const isX = face.across === 'x';
+		mesh.position.set(isX ? out : along, up, isX ? along : out);
+		mesh.rotation.order = 'YXZ';
+		const turn = isX ? (face.into * Math.PI) / 2 : face.into > 0 ? 0 : Math.PI;
+		// The way along the wall that is to the right for someone who looks at it.
+		const right = isX ? -face.into : face.into;
+		const roll =
+			on === 'start'
+				? (-right * Math.PI) / 2
+				: on === 'end'
+					? (right * Math.PI) / 2
+					: on === 'low'
+						? 0
+						: Math.PI;
+		mesh.rotation.set(on === 'floor' ? -Math.PI / 2 : 0, turn, roll);
+		mesh.updateMatrix();
+		for (const i of TRIANGLES) {
+			corner.fromBufferAttribute(position, i).applyMatrix4(mesh.matrix);
+			at.push(corner.x, corner.y, corner.z);
+			across.push(uv.getX(i), uv.getY(i));
+		}
+	}
+	const geometry = new BufferGeometry();
+	geometry.setAttribute('position', new Float32BufferAttribute(at, 3));
+	geometry.setAttribute('uv', new Float32BufferAttribute(across, 2));
+	return geometry;
+}
+
 export class Painted {
 	#edge: MeshBasicMaterial;
+	#onWalls: MeshBasicMaterial;
 	#under: MeshBasicMaterial;
-	#all: BufferGeometry | undefined;
+	#all: BufferGeometry[] = [];
 
 	constructor() {
 		const paint = (map: CanvasTexture) =>
 			new MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
 		// Dark at its lower edge.
 		this.#edge = paint(textureOf(2, 64, (_, y) => DEPTH.edge * ((y + 1) / 64) ** 2.2));
+		this.#onWalls = this.#edge.clone();
 		const size = 64;
 		const soft = 17;
 		const side = (at: number) => ease(Math.min(at, size - 1 - at) / soft);
 		this.#under = paint(textureOf(size, size, (x, y) => DEPTH.under * side(x) * side(y)));
 	}
 
-	/** All of them in one piece, which is drawn as quickly as a single one. */
-	edges(shades: Shade[]): Mesh {
-		const [at, across]: [number[], number[]] = [[], []];
-		const { position, uv } = PLANE.attributes;
-		const corner = new Vector3();
-		const mesh = new Object3D();
-		for (const { face, on, from, to, low, high } of shades) {
-			const [wide, tall] = [to - from, high - low];
-			const isUpright = on === 'start' || on === 'end';
-			mesh.scale.set(isUpright ? tall : wide, isUpright ? wide : tall, 1);
-			const off = on === 'floor' ? (low + high) / 2 : LIFT_M.wall;
-			const up = on === 'floor' ? LIFT_M.floor : (low + high) / 2;
-			const [out, along] = [face.at + face.into * off, (from + to) / 2];
-			const isX = face.across === 'x';
-			mesh.position.set(isX ? out : along, up, isX ? along : out);
-			mesh.rotation.order = 'YXZ';
-			const turn = isX ? (face.into * Math.PI) / 2 : face.into > 0 ? 0 : Math.PI;
-			// The way along the wall that is to the right for someone who looks at it.
-			const right = isX ? -face.into : face.into;
-			const roll =
-				on === 'start'
-					? (-right * Math.PI) / 2
-					: on === 'end'
-						? (right * Math.PI) / 2
-						: on === 'low'
-							? 0
-							: Math.PI;
-			mesh.rotation.set(on === 'floor' ? -Math.PI / 2 : 0, turn, roll);
-			mesh.updateMatrix();
-			for (const i of TRIANGLES) {
-				corner.fromBufferAttribute(position, i).applyMatrix4(mesh.matrix);
-				at.push(corner.x, corner.y, corner.z);
-				across.push(uv.getX(i), uv.getY(i));
-			}
-		}
-		this.#all?.dispose();
-		this.#all = new BufferGeometry();
-		this.#all.setAttribute('position', new Float32BufferAttribute(at, 3));
-		this.#all.setAttribute('uv', new Float32BufferAttribute(across, 2));
-		return new Mesh(this.#all, this.#edge);
+	/** Those on the floor and those on the walls, each in one piece, which is drawn as quickly as one. */
+	edges(shades: Shade[]): Mesh[] {
+		for (const geometry of this.#all) geometry.dispose();
+		const isLow = ({ on }: Shade) => on === 'floor';
+		this.#all = [shades.filter(isLow), shades.filter((shade) => !isLow(shade))].map(geometryOf);
+		return [this.#edge, this.#onWalls].map((material, i) => new Mesh(this.#all[i], material));
+	}
+	/** The walls' own come last on the way into a room, when the walls stand. */
+	showOnWalls(share: number) {
+		this.#onWalls.opacity = share;
 	}
 
 	/** Under something that stands on the floor, a little larger than it is. */
@@ -118,8 +130,8 @@ export class Painted {
 	}
 
 	dispose() {
-		this.#all?.dispose();
-		for (const material of [this.#edge, this.#under]) {
+		for (const geometry of this.#all) geometry.dispose();
+		for (const material of [this.#edge, this.#onWalls, this.#under]) {
 			material.map?.dispose();
 			material.dispose();
 		}

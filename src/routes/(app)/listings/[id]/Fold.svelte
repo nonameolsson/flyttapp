@@ -70,10 +70,10 @@
 	}
 
 	/** Opens it and goes there, the keyboard too: to the field named, or to the fold's own name. */
-	export async function show(field?: string) {
+	export async function show(field?: string, at: 'fold' | 'field' = 'fold') {
 		await unfold();
-		element?.scrollIntoView({ block: 'start' });
 		const target = field ? element?.querySelector<HTMLElement>(field) : null;
+		((at === 'field' && target) || element)?.scrollIntoView({ block: 'start' });
 		target?.focus({ preventScroll: true });
 		if (!target || document.activeElement !== target)
 			element?.querySelector('summary')?.focus({ preventScroll: true });

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
 	Database,
 	PendingNoteRecipient,
+	PendingOpinionRecipient,
 	PendingStatusRecipient
 } from '#lib/supabase/database.types.ts';
 import type { PushOutcome, PushSender } from './push.ts';
@@ -54,12 +55,18 @@ function recipient(overrides: Partial<PendingStatusRecipient> = {}): PendingStat
 function fakeAdmin(
 	recipients: PendingStatusRecipient[],
 	taken = ['status-1'],
-	noteRecipients: PendingNoteRecipient[] = []
+	noteRecipients: PendingNoteRecipient[] = [],
+	opinionRecipients: PendingOpinionRecipient[] = []
 ) {
 	const writes: { table: string; op: string; value?: unknown }[] = [];
 	const rpc = vi.fn((name: string) =>
 		Promise.resolve({
-			data: name === 'pending_note_notices' ? noteRecipients : recipients,
+			data:
+				name === 'pending_opinion_notices'
+					? opinionRecipients
+					: name === 'pending_note_notices'
+						? noteRecipients
+						: recipients,
 			error: null
 		})
 	);
@@ -70,6 +77,20 @@ function fakeAdmin(
 			select: () => ({ eq: () => ({ is: () => Promise.resolve({ count: 2, error: null }) }) }),
 			delete: () => ({
 				eq: () => ({
+					// A question is taken by its home, stage and kind.
+					eq: () => ({
+						eq: () => ({
+							eq: () => ({
+								select: () => {
+									writes.push({ table, op: 'delete' });
+									return Promise.resolve({
+										data: taken.map((id) => ({ listing_id: id })),
+										error: null
+									});
+								}
+							})
+						})
+					}),
 					in: (_: string, ids: string[]) => {
 						writes.push({ table, op: 'delete', value: ids });
 						return {
@@ -221,5 +242,59 @@ describe('sendStatusNotices with notes', () => {
 		});
 		expect(steps(writes)).toEqual(['note_notice.delete', 'note_notice.insert']);
 		expect(writes[1].value).toEqual([{ ...noteNotice, user_id: 'user-b' }]);
+	});
+});
+
+describe('questions and answers about a home', () => {
+	const asked: PendingOpinionRecipient = {
+		user_id: 'user-b',
+		language: 'sv',
+		preferences: recipient().preferences,
+		subscriptions: recipient().subscriptions,
+		items: [
+			{
+				kind: 'question',
+				stage: 'see',
+				created_at: '2027-01-05T11:59:00Z',
+				listing: recipient().changes[0].listing,
+				other_name: 'Sam',
+				answer: null,
+				words: null
+			}
+		]
+	};
+
+	it('pushes the question and keeps it in the list', async () => {
+		const { admin, writes } = fakeAdmin([], ['listing-1'], [], [asked]);
+		const send = sender('sent');
+		expect(await sendStatusNotices(admin, send, { now: DAY })).toMatchObject({ sent: 1 });
+		expect(send.mock.calls[0][1]).toMatchObject({
+			title: 'Sam undrar: Vad tycker du?',
+			url: '/listings/listing-1#question'
+		});
+		expect(steps(writes)).toEqual(['opinion_notice.delete', 'notification.insert']);
+	});
+
+	it('waits for the morning, and puts back what no device received', async () => {
+		const night = fakeAdmin([], ['listing-1'], [], [asked]);
+		expect(await sendStatusNotices(night.admin, sender('sent'), { now: NIGHT })).toMatchObject({
+			held: 1
+		});
+		expect(night.writes).toEqual([]);
+		const { admin, writes } = fakeAdmin([], ['listing-1'], [], [asked]);
+		await sendStatusNotices(admin, sender('failed'), { now: DAY });
+		expect(writes.at(-1)).toEqual({
+			table: 'opinion_notice',
+			op: 'insert',
+			value: [
+				{
+					listing_id: 'listing-1',
+					stage: 'see',
+					kind: 'question',
+					created_at: '2027-01-05T11:59:00Z',
+					user_id: 'user-b'
+				}
+			]
+		});
 	});
 });

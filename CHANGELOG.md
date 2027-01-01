@@ -12,6 +12,42 @@ Golven glänser lite, och det finns mjuka skuggor i hörnen och under möblerna.
 
 Spec: 7.21.
 
+## 2027-01-01 — Improved — Gå genom hemmet i 3D
+
+När du byter rum i 3D går du genom dörren i stället för att hoppa dit.
+
+Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan också dra i bilden för att se dig om. På datorn kan du också gå med piltangenterna eller W, A, S och D.
+
+Överst står vilket rum du är i, och namn med en pil visar åt vilket håll nästa rum ligger. Väggar stoppar dig, men möbler gör det inte.
+
+Spec: 7.21.
+
+## 2027-01-01 — Added — Fråga varandra om en bostad
+
+Du kan fråga den andra i hushållet vad den tycker om en bostad, och svaret ges med ett tryck.
+
+Tryck på Mer och sedan Fråga på bostadens sida. Frågan följer var ni är: om ni vill se bostaden, gå vidare efter visningen eller tacka ja till ett erbjudande. Den som får frågan får en notis och ser den i På gång, och bostadens sida visar vad ni båda tycker. Ett svar ändrar inget annat, och en fråga går att ta tillbaka.
+
+Spec: 7.3, 7.4, 7.15. Page: /ongoing.
+
+## 2027-01-01 — Improved — Färre saker att fälla ut på en bostads sida
+
+På en bostads sida ligger inget längre gömt tre steg ner.
+
+Skriv med AI, Öppna i e-post och vad bokstäverna på planlösningen betyder syns direkt när du öppnar raden de hör till. Justera är en knapp under kostnaderna. Vem som måste säga ja till en andrahandsuthyrning står nu först under Regler för andrahand.
+
+Spec: 7.2, 7.3.
+
+## 2027-01-01 — Added — Förslag på bostadsköer att gå med i
+
+Under Vi > Köer ser ni nu vilka hyresvärdar i era områden som har en kö som någon av er inte står i.
+
+Varje förslag har en länk till sidan där man går med. Tryck på Jag har gått med för att notera kön med dagens datum, eller på Inte intresserad för att slippa se den. Appen föreslår bara köer där vi har läst hyresvärdens egna regler.
+
+Vet appen inte hur ofta en kö måste förnyas står det nu vid kön, så att ni kan fylla i det och få en påminnelse. Råkar ni trycka på Jag har förnyat kan ni ångra det.
+
+Spec: 7.14. Page: /search/queues.
+
 ## 2027-01-01 — Added — Se den verkliga utsikten i 3D
 
 Inne i ett rum i 3D kan ni nu se husen, gatorna, träden och vattnet som finns utanför fönstren på riktigt.
