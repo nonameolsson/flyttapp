@@ -12,6 +12,7 @@
 	import InviteParts from '#lib/helpers/InviteParts.svelte';
 	import InvitePeople from '#lib/helpers/InvitePeople.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
+	import { openJobs } from '#lib/invite-messages.ts';
 	import { addressRule, boxesFirst, settingsSay } from '#lib/invite.ts';
 	import { formatShortDate, formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
@@ -228,6 +229,7 @@
 <div class="columns">
 	<InviteParts
 		parts={data.parts}
+		jobs={data.jobs}
 		people={data.people}
 		moveOn={data.moveOn}
 		today={data.today}
@@ -256,6 +258,7 @@
 	<InvitePeople
 		people={data.people}
 		parts={data.parts}
+		jobs={data.jobs}
 		today={data.today}
 		form={answers}
 		onsaid={(text: string) => (said = text)}
@@ -299,6 +302,7 @@
 				parts={data.parts}
 				changed={data.changed}
 				{cancelled}
+				jobs={openJobs(data.jobs, data.people, data.parts)}
 				onlanguage={(language: Language) => {
 					draft.language = language;
 					void newLinkIn();

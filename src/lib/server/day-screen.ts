@@ -32,7 +32,7 @@ export async function loadDay(
 	}
 	if (!plan.data) return null;
 	const { id, move_in_on: moveOn, new_address: newAddress } = plan.data;
-	const [tasks, parts, people, boxes, inspection, sources] = await Promise.all([
+	const [tasks, parts, people, boxes, inspection, sources, jobs] = await Promise.all([
 		supabase.from('move_task').select(TASKS).eq('plan_id', id).order('created_at').order('id'),
 		supabase
 			.from('move_part')
@@ -42,7 +42,7 @@ export async function loadDay(
 			.order('id'),
 		supabase
 			.from('move_helper')
-			.select('name, move_helper_part (part_id, day, stays_from, stays_until)')
+			.select('id, name, move_helper_part (part_id, day, stays_from, stays_until)')
 			.eq('plan_id', id)
 			.eq('declined', false)
 			.order('created_at'),
@@ -55,7 +55,13 @@ export async function loadDay(
 		supabase
 			.from('listing_source')
 			.select('floor_plans:raw_payload->floorPlans')
-			.eq('listing_id', listingId)
+			.eq('listing_id', listingId),
+		supabase
+			.from('move_job')
+			.select('id, part_id, name, needed, move_helper_job (helper_id)')
+			.eq('plan_id', id)
+			.order('created_at')
+			.order('id')
 	]);
 	// A day without its times or people would look as if there were none.
 	const failed = tasks.error ?? parts.error ?? people.error;
@@ -63,7 +69,7 @@ export async function loadDay(
 		console.error('Loading moving day failed', failed?.code, failed?.message);
 		return undefined;
 	}
-	for (const { error } of [boxes, inspection, sources])
+	for (const { error } of [boxes, inspection, sources, jobs])
 		if (error) console.error('Loading a part of moving day failed', error.code, error.message);
 
 	const contacts = new Map<string, DayContact>();
@@ -74,17 +80,30 @@ export async function loadDay(
 		moveOn,
 		newAddress,
 		tasks: tasks.data.map(({ contact, ...task }) => ({ ...task, contact_id: contact?.id ?? null })),
-		parts: withRoute(parts.data).map((part) => ({
-			...part,
-			coming: people.data.flatMap(({ name, move_helper_part }) =>
+		parts: withRoute(parts.data).map((part) => {
+			const coming = people.data.flatMap(({ id, name, move_helper_part }) =>
 				move_helper_part
 					// A yes to another day is no yes to this one.
 					.filter(({ part_id, day }) => part_id === part.id && day === part.day)
-					.map((said) => ({ name, stay: { from: said.stays_from, until: said.stays_until } }))
+					.map((said) => ({ id, name, stay: { from: said.stays_from, until: said.stays_until } }))
 					// They can come only when it is not on, since it was moved.
 					.filter(({ stay }) => !notThen(part, stay))
-			)
-		})),
+			);
+			return {
+				...part,
+				coming: coming.map(({ name, stay }) => ({ name, stay })),
+				jobs: jobs.data
+					?.filter(({ part_id }) => part_id === part.id)
+					.map(({ id, name, needed, move_helper_job }) => ({
+						id,
+						name,
+						needed,
+						who: coming
+							.filter((one) => move_helper_job.some(({ helper_id }) => helper_id === one.id))
+							.map((one) => one.name)
+					}))
+			};
+		}),
 		contacts: [...contacts.values()],
 		boxes: boxes.data && {
 			count: boxes.data.length,

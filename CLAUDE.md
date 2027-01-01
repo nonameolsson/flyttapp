@@ -532,6 +532,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `private.move_part_payload()` and never in the page: what does not show yet is not sent. It is set on
   `helpers/shows/`, whose previews come from `preview_move_invite()`. A friend's own times (`stays`, issue #454) are saved as said: what is left of them inside the part is always `partStay()`, and `handsOver()` counts the hands; `notThen()` says that none is left, and then they are not counted. `src/lib/server/helper-answers.ts` tells the members hourly and deletes the
   people 14 days after the last part (stage `helper_answers`).
+  Jobs in a part (issue #412) are `PartJobs.svelte` for the members and `FriendJobs.svelte` for the friend, who takes one only through
+  `take_move_job()`. They come with the friend's own answer (`my_move_answer()`), never in `shared_helper_page()`. Who counts
+  is `private.helps_then()` in the database and `notThen()` with `unconfirmed` in the browser: change both together.
 - `src/lib/invite-messages.ts`: messages to those friends, ready to change and send (issue #420, spec 7.19): which
   are offered, their text, the addresses' tick and what a member has changed (kept in localStorage, `dropInviteMessages()` at
   sign-out); pure, shown by `src/lib/helpers/InviteMessages.svelte`. `withPlan()` lays a changed text beside what the app would write

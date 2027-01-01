@@ -52,7 +52,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 	const { id: planId, move_in_on: moveOn } = plan.data;
 
-	const [links, parts, invite, people, heavy, furniture] = await Promise.all([
+	const [links, parts, invite, people, heavy, furniture, jobs] = await Promise.all([
 		locals.supabase
 			.from('helper_link')
 			.select('id, token, label, language, created_at, expires_at, revoked_at')
@@ -80,9 +80,23 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.select('id, furniture_id, name, furniture (name, coming)')
 			.eq('plan_id', planId)
 			.order('created_at'),
-		locals.supabase.from('furniture').select('id, name').eq('coming', true).order('name')
+		locals.supabase.from('furniture').select('id, name').eq('coming', true).order('name'),
+		locals.supabase
+			.from('move_job')
+			.select('id, part_id, name, note, needed, move_helper_job (helper_id)')
+			.eq('plan_id', planId)
+			.order('created_at')
+			.order('id')
 	]);
-	if (links.error || parts.error || invite.error || people.error || heavy.error || furniture.error)
+	if (
+		links.error ||
+		parts.error ||
+		invite.error ||
+		people.error ||
+		heavy.error ||
+		furniture.error ||
+		jobs.error
+	)
 		error(500, 'The helpers could not be loaded');
 	// Counted by the database, one link at a time: rows fetched to be counted
 	// here would stop at the API's row limit.
@@ -119,6 +133,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			piece && !piece.coming ? [] : [{ id, furniture_id, name: piece?.name ?? name ?? '' }]
 		),
 		furniture: furniture.data,
+		jobs: jobs.data.map(({ move_helper_job, ...job }) => ({
+			...job,
+			helpers: move_helper_job.map(({ helper_id }) => helper_id)
+		})),
 		people: people.data.map(({ move_helper_part, ...person }) => ({
 			...person,
 			parts: move_helper_part.map(({ part_id }) => part_id),

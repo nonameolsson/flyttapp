@@ -10,6 +10,7 @@ import {
 	makeMessage,
 	messageKey,
 	offeredMessages,
+	openJobs,
 	parseMessage,
 	saysAddress,
 	withAddresses,
@@ -76,6 +77,32 @@ describe('the messages', () => {
 		expect(makeMessage('reminder', { ...about, settings, today: '2031-05-10' }, 'sv')).toContain(
 			'09:00'
 		);
+	});
+
+	it('tells those who come which jobs are left', () => {
+		const job = {
+			id: 'a',
+			part_id: 'out',
+			name: 'Köra',
+			note: 'made up',
+			needed: 1,
+			helpers: ['bo']
+		};
+		const two = { ...job, id: 'b', name: 'Bära', needed: 2 };
+		const bo = { id: 'bo', parts: ['out'], unconfirmed: [] as string[], stays: {} };
+		expect(openJobs([job, two], [], [part])).toEqual([]);
+		expect(openJobs([job, two], [{ ...bo, unconfirmed: ['out'] }], [part])).toEqual([]);
+		// The part has been moved away from when they can.
+		const late = { ...bo, stays: { out: { from: '13:00', until: null } } };
+		expect(openJobs([job, two], [late], [part])).toEqual([]);
+		const jobs = openJobs([job, two], [bo], [part]);
+		expect(jobs).toEqual([{ part_id: 'out', name: 'Bära', taken: 1, needed: 2 }]);
+		expect(offeredMessages(about)).not.toContain('jobs');
+		expect(offeredMessages({ ...about, jobs })).toContain('jobs');
+		const text = makeMessage('jobs', { ...about, jobs }, 'sv');
+		expect(text).toContain('Flytta ut:\n• Bära (1 till behövs)');
+		expect(text).toContain(url);
+		expect(text).not.toMatch(/Köra|made up|Städa/);
 	});
 
 	it('has an answer-by day only while there is time', () => {

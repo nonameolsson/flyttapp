@@ -14,6 +14,7 @@
 		daySpan,
 		keepDayCopy,
 		keepDayOwn,
+		isOver,
 		keptThrough,
 		leftToPrepare,
 		LOOK_THROUGH,
@@ -22,12 +23,13 @@
 		stayOf,
 		type DayContact,
 		type DayCopy,
+		type DayJob,
 		type DayPart,
 		type DayTask,
 		type Entry
 	} from '#lib/day-screen.ts';
 	import PartForm from '#lib/helpers/PartForm.svelte';
-	import { partName, partStands, partWhere, staySays } from '#lib/invite.ts';
+	import { jobStands, partName, partStands, partWhere, staySays } from '#lib/invite.ts';
 	import { formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import type { ContactErrors } from '#lib/move-calls.ts';
 	import ContactForm from '#lib/move-plan/ContactForm.svelte';
@@ -77,8 +79,10 @@
 	const offline = untrack(() => keptAt !== null);
 	const listingId = untrack(() => data.listing.id);
 	const userId = untrack(() => data.userId);
-	const url = (path: '/move' | '/move/boxes' | '/move/lists' | '/move/inspection' | '/furniture') =>
-		`${resolve('/(app)/listings/[id]', { id: listingId })}${path}`;
+	const url = (
+		path:
+			'/move' | '/move/helpers' | '/move/boxes' | '/move/lists' | '/move/inspection' | '/furniture'
+	) => `${resolve('/(app)/listings/[id]', { id: listingId })}${path}`;
 	const planUrl = $derived(inTab ? resolve('/(app)/move') : url('/move'));
 	const boxesUrl = url('/move/boxes');
 
@@ -171,6 +175,14 @@
 				return stay ? `${one.name} (${staySays(stay, language)})` : one.name;
 			})
 		);
+	/** "Bo" or "Bo, 1 till behövs": who does a job, and how many it lacks until its part is over. */
+	const jobSays = ({ who, needed }: DayJob, over: boolean) =>
+		[
+			who.length > 0 ? list.format(who) : '',
+			who.length < needed && !over ? jobStands({ taken: who.length, needed }, language) : ''
+		]
+			.filter(Boolean)
+			.join(', ');
 	/** "I dag 10:00", or the day before the time when it is another. */
 	const whenOf = (entry: Entry) =>
 		[
@@ -599,6 +611,15 @@
 											? partStands({ ...entry.part, coming: 0 }, language)
 											: ''}
 								</p>
+								{#if entry.part.jobs?.length}
+									{@const over = isOver(entry, entries, today, time)}
+									<ul class="plain small jobs" aria-label={m.invite_jobs_title()}>
+										{#each entry.part.jobs as job (job.id)}
+											{@const says = jobSays(job, over)}
+											<li><strong>{job.name}</strong>{says && `: ${says}`}</li>
+										{/each}
+									</ul>
+								{/if}
 							{/if}
 							{#if changing && editing !== entry.id && editing !== `contact:${entry.id}`}
 								<button
@@ -611,6 +632,10 @@
 								>
 									{m.move_edit()}
 								</button>
+							{/if}
+							{#if changing && entry.part?.jobs?.length && editing !== entry.id}
+								<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `url` -->
+								<a class="link" href={url('/move/helpers')}>{m.day_jobs_change()} →</a>
 							{/if}
 						</div>
 						{#if task}
@@ -976,7 +1001,7 @@
 		container-type: inline-size;
 	}
 
-	.times li {
+	.times > li {
 		display: grid;
 		grid-template-columns: 4.5rem minmax(0, 1fr) 2.75rem;
 		gap: 0 0.5rem;
@@ -985,7 +1010,7 @@
 
 	/* Large text: the time above what happens, or a word gets a letter's width. */
 	@container (max-width: 13rem) {
-		.times li {
+		.times > li {
 			grid-template-columns: minmax(0, 1fr) 2.75rem;
 		}
 
@@ -994,7 +1019,7 @@
 		}
 	}
 
-	.times li + li {
+	.times > li + li {
 		border-top: 1px dashed var(--color-keyline);
 	}
 
@@ -1028,6 +1053,12 @@
 		font-weight: 700;
 	}
 
+	.jobs {
+		display: grid;
+		gap: 0.15rem;
+		margin-top: 0.25rem;
+	}
+
 	.done .name {
 		font-weight: 400;
 		text-decoration: line-through;
@@ -1038,6 +1069,12 @@
 		min-width: 2.75rem;
 		min-height: 2.75rem;
 		text-align: left;
+	}
+
+	.about a.link {
+		display: flex;
+		align-items: center;
+		width: fit-content;
 	}
 
 	.form {
