@@ -5,8 +5,13 @@
 	import { browser } from '$app/env';
 	import { getContext, onMount, setContext, tick, type Snippet } from 'svelte';
 
+	import type { RowIconName } from '#lib/row-icons.ts';
+	import RowIcon from '#lib/RowIcon.svelte';
+
 	type Props = {
 		title: string;
+		/** What one of the page's own rows is about; its chevron then stands at the far end. */
+		icon?: RowIconName;
 		/** How many there are, beside the name. */
 		count?: number;
 		answer?: string | Snippet | null;
@@ -22,6 +27,7 @@
 
 	let {
 		title,
+		icon,
 		count = 0,
 		answer = null,
 		alert = null,
@@ -75,7 +81,7 @@
 </script>
 
 <details
-	class={['part', 'fold', { 'page-row': row }, extra]}
+	class={['part', 'fold', { 'page-row': row, 'with-icon': icon }, extra]}
 	{id}
 	data-fold={uid}
 	data-at-once={atOnce || undefined}
@@ -83,6 +89,7 @@
 	bind:this={element}
 >
 	<summary>
+		{#if icon}<span class="pictured"><RowIcon name={icon} /></span>{/if}
 		<svelte:element this={row ? 'h2' : 'h3'} class="name">
 			{title}
 			{#if count > 0}<span class="count">{count}</span>{/if}
@@ -127,6 +134,26 @@
 
 	.page-row > summary > .name {
 		font-size: 1.2rem;
+	}
+
+	/* The icon where the chevron stands in the other folds, and the chevron at the far end. */
+	.with-icon > summary {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
+
+	.with-icon > summary::before {
+		grid-area: 1 / 3 / span 3;
+	}
+
+	.pictured {
+		display: flex;
+		grid-area: 1 / 1 / span 3;
+		align-self: center;
+		margin-right: 0.3rem;
+	}
+
+	.with-icon > summary .name {
+		grid-column: 2;
 	}
 
 	/* What is in a row runs from edge to edge, as the rows do. */
@@ -207,6 +234,13 @@
 			-webkit-line-clamp: 6;
 			line-clamp: 6;
 			hyphens: auto;
+		}
+	}
+
+	/* Much enlarged text on a phone: the words need the room. */
+	@container fold (max-width: 13rem) {
+		.pictured {
+			display: none;
 		}
 	}
 

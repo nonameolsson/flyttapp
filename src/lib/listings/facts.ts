@@ -23,9 +23,19 @@ type Facts = {
  * there is named too; what it does not say is under the fold.
  */
 export function factsText(listing: Facts): string {
+	return inALine(factsOf(listing)) ?? m.facts_none();
+}
+
+function inALine(facts: string[]): string | null {
+	if (facts.length === 0) return null;
+	const line = facts.map((fact) => fact.toLowerCase()).join(', ');
+	return line[0].toUpperCase() + line.slice(1);
+}
+
+function factsOf(listing: Facts): string[] {
 	const has = (value: boolean | null | undefined, yes: () => string, no: () => string) =>
 		value === null || value === undefined ? null : value ? yes() : no();
-	const facts = [
+	return [
 		has(listing.balcony, m.listing_field_balcony, m.facts_no_balcony),
 		has(listing.garden, m.listing_field_garden, m.facts_no_garden),
 		has(listing.furnished, m.facts_furnished, m.facts_unfurnished),
@@ -36,17 +46,15 @@ export function factsText(listing: Facts): string {
 		listing.build_year && m.facts_built({ year: listing.build_year }),
 		listing.renovation_year && m.facts_renovated({ year: listing.renovation_year })
 	].filter((fact) => typeof fact === 'string');
-	if (facts.length === 0) return m.facts_none();
-	const line = facts.map((fact) => fact.toLowerCase()).join(', ');
-	return line[0].toUpperCase() + line.slice(1);
 }
 
 /**
- * The facts that tell homes apart, for the page's closed row, which has two lines: what
+ * The facts that tell homes apart, for the page's closed row, two at most: what
  * most homes have in common (no garden, unfurnished, no smoking) waits in the full list.
+ * Null when the listing says none of them.
  */
-export function tellingFacts(listing: Facts): string {
-	return factsText({
+export function tellingFacts(listing: Facts): string | null {
+	const facts = factsOf({
 		...listing,
 		garden: listing.garden || null,
 		furnished: listing.furnished || null,
@@ -54,6 +62,7 @@ export function tellingFacts(listing: Facts): string {
 		// The later of the two years says more about the home's state.
 		build_year: listing.renovation_year ? null : listing.build_year
 	});
+	return inALine(facts.slice(0, 2));
 }
 
 /** "Husdjur efter överenskommelse", "pets on request": neither a yes nor a no. */

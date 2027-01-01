@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Mindre text och fler ikoner
+
+Korten i Hitta och raderna på en bostads sida är kortare, och raderna under Vi och Flytten och på bostadens sida har fått ikoner.
+
+På korten står nu bara de datum som avgör: när bostaden är ledig och sista dagen att söka. Inkomsten jämfört med hyran, vad ni bör fråga om, när annonsen publicerades och var den finns står på bostadens sida.
+
+Spec: 7.2, 9. Page: /us.
+
 ## 2027-01-01 — Improved — På gång säger mer om varje bostad
 
 Under Att göra ser ni nu hyra, rum och poäng för bostäder med en sista ansökningsdag, och markerar dem som sökta med ett tryck.

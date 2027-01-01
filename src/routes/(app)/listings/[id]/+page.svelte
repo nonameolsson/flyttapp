@@ -1768,29 +1768,30 @@
 	// Each row's answer: what decides, in a line or two, and what needs a look below it in red.
 	let homeAnswer = $derived(
 		[
-			askCount === 1
-				? m.row_home_question()
-				: askCount > 1 && m.row_home_questions({ count: askCount }),
 			data.furnitureRoom && 'left' in data.furnitureRoom
 				? roomText(data.furnitureRoom.left)
 				: drawings.length > 0 && m.row_home_plan(),
-			tellingFacts(told)
+			// What to ask is counted inside the row; here only when the ad says nothing else.
+			tellingFacts(told) ??
+				(askCount === 0
+					? m.facts_none()
+					: askCount === 1
+						? m.row_home_question()
+						: m.row_home_questions({ count: askCount }))
 		]
 			.filter(Boolean)
 			.join('. ')
 	);
+	/** The longest trip, which decides; without any, where it is. */
 	let placeAnswer = $derived(
 		listing.lat === null
 			? m.listing_no_position()
-			: [
+			: (travelRows.length > 0 && commuteText(commute, data.preferences.commute_mode, 1)) ||
 					[listing.area, result.distanceKm === null ? null : distanceText(result.distanceKm)]
 						.filter(Boolean)
-						.join(' · '),
-					travelRows.length > 0 && (commuteLine ?? travelAnswer)
-				]
-					.filter(Boolean)
-					.join('. ')
+						.join(' · ')
 	);
+	/** Moving in and the income are answers of their own, inside the row. */
 	let moneyAnswer = $derived(
 		cost
 			? [
@@ -1801,15 +1802,10 @@
 					compared?.state === 'compared' &&
 						compared.verdict === 'above' &&
 						!compared.farApart &&
-						m.row_rent_above({ percent: formatNumber(compared.difference) }),
-					moveIn &&
-						(moveIn.incomplete
-							? m.row_move_in_at_least({ total: formatAmount(moveIn.total) })
-							: m.row_move_in({ total: formatAmount(moveIn.total) })),
-					incomeOnTag
+						m.row_rent_above({ percent: formatNumber(compared.difference) })
 				]
 					.filter(Boolean)
-					.join('. ')
+					.join(' · ')
 			: m.cost_no_rent()
 	);
 	/** The check's count, once it is close to being used: on a saved home it reads as work left undone. */
@@ -4039,6 +4035,7 @@
 				<Fold
 					row
 					title={m.row_visit()}
+					icon="eye"
 					answer={visitAnswer}
 					bind:open={folds.visit}
 					id={ratingNow ? undefined : 'rating'}
@@ -4050,6 +4047,7 @@
 				<Fold
 					row
 					title={m.listing_group_application()}
+					icon="document"
 					answer={applicationAnswer}
 					bind:open={folds.application}
 					id="application"
@@ -4058,13 +4056,20 @@
 					{@render applicationParts()}
 				</Fold>
 			{:else if row === 'home'}
-				<Fold row title={m.listing_group_home()} answer={homeAnswer} bind:open={folds.home}>
+				<Fold
+					row
+					title={m.listing_group_home()}
+					icon="home"
+					answer={homeAnswer}
+					bind:open={folds.home}
+				>
 					{@render homeParts()}
 				</Fold>
 			{:else if row === 'place'}
 				<Fold
 					row
 					title={m.listing_group_place()}
+					icon="pin"
 					answer={placeAnswer}
 					bind:open={folds.place}
 					alert={noise}
@@ -4075,6 +4080,7 @@
 				<Fold
 					row
 					title={m.row_money()}
+					icon="money"
 					answer={moneyAnswer}
 					class="whole"
 					bind:open={folds.money}
@@ -4086,6 +4092,7 @@
 				<Fold
 					row
 					title={m.row_trust()}
+					icon="shield"
 					answer={trustAnswer}
 					bind:open={folds.trust}
 					alert={warned ? warningsAnswer : null}

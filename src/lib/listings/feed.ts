@@ -57,14 +57,12 @@ export type FeedListing = Pick<
 	removed_at?: string | null;
 	/** The household's rating after a viewing, for the saved view (spec 7.15). */
 	rating?: RatingMark | null;
-	/** How many times the rent the household's income is (spec 7.5). */
-	incomeRatio?: number | null;
 	/** The household's furniture that found no room, by name; null without an answer (spec 7.21). */
 	furnitureLeft?: string[] | null;
 	/** Kronor the rent was lowered by lately (spec 7.2). */
 	rentLoweredBy?: number | null;
-	/** The AI summary's line and how many things to ask about (issue #55). */
-	summary?: { text: string; flags: number } | null;
+	/** The AI summary's line (issue #55). */
+	summary?: { text: string } | null;
 };
 
 /**

@@ -71,6 +71,7 @@
 	let whatsNewRow = $derived<AnswerRow>({
 		href: resolve('/(app)/settings/changelog'),
 		label: m.settings_nav_changelog(),
+		icon: 'news',
 		answer:
 			news > 0 ? unseenLabel(news) : data.latestNews && m.us_changelog({ name: data.latestNews }),
 		fresh: news > 0
@@ -80,10 +81,16 @@
 		{
 			title: m.us_group_landlord(),
 			rows: [
-				{ href: resolve('/(app)/finances'), label: m.finances_nav_about(), answer: papers },
+				{
+					href: resolve('/(app)/finances'),
+					label: m.finances_nav_about(),
+					icon: 'person-card',
+					answer: papers
+				},
 				{
 					href: resolve('/(app)/finances/summary'),
 					label: m.finances_nav_application(),
+					icon: 'document',
 					answer:
 						data.links === null
 							? ''
@@ -101,6 +108,7 @@
 				{
 					href: resolve('/(app)/settings/household'),
 					label: m.settings_nav_household(),
+					icon: 'people',
 					answer: [
 						new Intl.ListFormat(getLocale()).format(data.members.map(({ name }) => name)),
 						data.waiting > 0 ? m.us_waiting() : ''
@@ -111,6 +119,7 @@
 				{
 					href: resolve('/(app)/us/furniture'),
 					label: m.furniture_title(),
+					icon: 'sofa',
 					answer:
 						data.furniture === null
 							? ''
@@ -123,6 +132,7 @@
 				{
 					href: resolve('/(app)/search/places'),
 					label: m.search_nav_places(),
+					icon: 'pin',
 					answer:
 						data.places === null
 							? ''
@@ -135,6 +145,7 @@
 				{
 					href: resolve('/(app)/search/queues'),
 					label: m.search_nav_queues(),
+					icon: 'clock',
 					...(data.queues
 						? queuesAnswer(data.queues, {
 								me: data.profile.id,
@@ -150,21 +161,35 @@
 		{
 			title: m.us_group_app(),
 			rows: [
-				{ href: resolve('/(app)/settings'), label: m.settings_nav_alerts(), ...alerts },
+				{
+					href: resolve('/(app)/settings'),
+					label: m.settings_nav_alerts(),
+					icon: 'bell',
+					...alerts
+				},
 				{
 					href: resolve('/(app)/settings/device'),
 					label: m.device_title(),
+					icon: 'phone',
 					answer: m.us_device({ colours: themeLabel[theme]() })
 				},
 				{
 					href: resolve('/(app)/settings/account'),
 					label: m.settings_nav_account(),
+					icon: 'person',
 					answer: data.profile.email
 				},
 				...(news > 0 ? [] : [whatsNewRow]),
 				// Only admins see it; the page itself checks again.
 				...(data.isAdmin
-					? [{ href: resolve('/(app)/admin'), label: m.nav_admin(), answer: m.us_admin() }]
+					? [
+							{
+								href: resolve('/(app)/admin'),
+								label: m.nav_admin(),
+								icon: 'tools' as const,
+								answer: m.us_admin()
+							}
+						]
 					: [])
 			]
 		}

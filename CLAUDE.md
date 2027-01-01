@@ -768,6 +768,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Go to a fold from elsewhere with its `show()` (it opens the row around it), never
   `scrollIntoView()` right after opening it. `applicationFirst` (applied for when the page
   opened) decides the layout.
+  Rows in a fixed menu (`AnswerRows`, a `Fold` with `row` on the listing page) take an icon from
+  `src/lib/RowIcon.svelte`: add one there for a new row.
   `score-reasons.ts` picks what raises and lowers a score, for the sentence above
   the feed's breakdown. A status changed on a tag goes through `changeStatus()` in
   `listing-changes.ts`, whose `onchanged` gives the slip what its undo needs.
