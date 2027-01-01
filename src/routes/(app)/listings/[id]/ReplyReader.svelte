@@ -527,10 +527,7 @@
 		</button>
 		<AiSlow working={reading} />
 		{#if problem}<p class="error" id="reply-problem" role="alert">{problem}</p>{/if}
-		<details class="handling">
-			<summary>{m.reply_privacy_title()}</summary>
-			<p class="muted small">{m.reply_privacy_rest()}</p>
-		</details>
+		<p class="muted small">{m.reply_privacy_rest()}</p>
 	</form>
 
 	{#if reply}
@@ -810,21 +807,6 @@
 </div>
 
 <style>
-	/* Quieter than a fold with something to do in it. */
-	.handling summary {
-		min-height: 2.75rem;
-		color: var(--color-muted);
-		font: inherit;
-		font-size: 0.9rem;
-		letter-spacing: normal;
-		text-transform: none;
-		cursor: pointer;
-	}
-
-	.handling p {
-		margin: 0;
-	}
-
 	.reader,
 	.found {
 		display: grid;

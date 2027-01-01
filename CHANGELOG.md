@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Färre saker att fälla ut på en bostads sida
+
+På en bostads sida ligger inget längre gömt tre steg ner.
+
+Skriv med AI, Öppna i e-post och vad bokstäverna på planlösningen betyder syns direkt när du öppnar raden de hör till. Justera är en knapp under kostnaderna. Vem som måste säga ja till en andrahandsuthyrning står nu först under Regler för andrahand.
+
+Spec: 7.2, 7.3.
+
 ## 2027-01-01 — Added — Förslag på bostadsköer att gå med i
 
 Under Vi > Köer ser ni nu vilka hyresvärdar i era områden som har en kö som någon av er inte står i.
