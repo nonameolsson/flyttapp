@@ -13,6 +13,13 @@ Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan
 Det fungerar likadant för den som har fått en länk till 3D-vyn.
 
 Spec: 7.21.
+## 2027-01-01 — Improved — Flyttplanen ligger på Flytten, och du kan avsluta sökandet när kontraktet är skrivet
+
+På Flytten ser ni nu de närmaste uppgifterna och bockar av dem där, och Visa alla visar resten på samma sida.
+
+Den egna sidan Flyttplan är borta, men gamla notiser och länkar leder rätt. När ett kontrakt är skrivet frågar Flytten om du har slutat leta bostad. Svarar du ja får du inga fler notiser om nya bostäder, och bara Flytten och Vi är kvar som flikar. Hitta och På gång ligger då överst under Vi, och Leta igen tar tillbaka allt. Ni svarar var för sig.
+
+Spec: 7.19, 9.
 
 ## 2027-01-01 — Added — Se vad som saknas innan ni söker
 

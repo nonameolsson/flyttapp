@@ -21,9 +21,17 @@ export const TAB_ROUTE = {
 
 export const TABS: readonly Tab[] = ['move', 'find', 'ongoing', 'us'];
 
-/** The tabs a household sees: Flytten only while there is a move (spec 7.19). */
-export const tabsShown = (moving: boolean): readonly Tab[] =>
-	moving ? TABS : TABS.filter((tab) => tab !== 'move');
+/** The tabs for finding a home: gone from the signed contract for a member who has stopped looking. */
+const SEARCHING: readonly Tab[] = ['find', 'ongoing'];
+
+/**
+ * The tabs a member sees: Flytten only while there is a move (spec 7.19), and
+ * only it and Vi once the member's search is over.
+ */
+export const tabsShown = (moving: boolean, searchOver = false): readonly Tab[] =>
+	TABS.filter((tab) =>
+		tab === 'move' ? moving : !(moving && searchOver) || !SEARCHING.includes(tab)
+	);
 
 /** Pages under another tab than their address says. */
 const OWN: Record<string, Tab> = {
@@ -60,16 +68,23 @@ const isMovingPage = (routeId: string) => `${routeId}/`.startsWith('/(app)/listi
  */
 export function tabOf(
 	routeId: string | null | undefined,
-	{
-		view,
-		homeTab,
-		moving = false
-	}: {
-		view?: string | null;
-		homeTab?: Tab | null;
-		/** The page is about the home that Flytten is about. */
-		moving?: boolean;
-	} = {}
+	{ searchOver = false, ...at }: PageAt & { searchOver?: boolean } = {}
+): Tab | null {
+	const tab = tabByPage(routeId, at);
+	// Their pages are found under Vi while their tabs are away.
+	return searchOver && tab && SEARCHING.includes(tab) ? 'us' : tab;
+}
+
+type PageAt = {
+	view?: string | null;
+	homeTab?: Tab | null;
+	/** The page is about the home that Flytten is about. */
+	moving?: boolean;
+};
+
+function tabByPage(
+	routeId: string | null | undefined,
+	{ view, homeTab, moving = false }: PageAt
 ): Tab | null {
 	if (!routeId) return null;
 	// The household's own homes on the map.
