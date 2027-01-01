@@ -45,6 +45,7 @@
 		wallFaces,
 		type HomeView
 	} from '#lib/plan-model.ts';
+	import { Outdoors } from '#lib/plan-outdoors.ts';
 	import { isBetween, isGlass } from '#lib/plan-sun.ts';
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
 	import {
@@ -68,6 +69,17 @@
 		type Spot
 	} from '#lib/plan-walk.ts';
 	import { Surfaces, wallSide } from '#lib/plan-surfaces.ts';
+	import {
+		cutAt,
+		frameOf,
+		handleOf,
+		isFarSide,
+		leafOf,
+		sillBoard,
+		splitWalls,
+		type OuterWalls,
+		type Walls
+	} from '#lib/plan-windows.ts';
 
 	/**
 	 * The home in 3D with the household's furniture (spec 7.21), from above or from inside a
@@ -131,7 +143,7 @@
 		locale?: ReturnType<typeof getLocale>;
 	} = $props();
 
-	/** Walls seen from above are cut low, so that they do not hide the rooms. */
+	/** From above the walls are cut low, so that they do not hide the rooms, but for those behind them. */
 	const CUT_M = 1.1;
 	/** To the ceiling, as a member measured it or as it usually is. */
 	const wallM = $derived(ceiling ? ceiling / 100 : 2.4);
@@ -142,6 +154,7 @@
 	const doorM = $derived(Math.min(2, wallM - 0.05));
 	/** The usual heights of a window's lower and upper edge. */
 	const SILL_M = 0.9;
+	const HANDLE_M = 1;
 	const headM = $derived(Math.min(2.1, wallM - 0.05));
 	/** The floors above, which shade the balcony; no one knows how many. */
 	const ABOVE_M = 6;
@@ -168,6 +181,8 @@
 	let leaving = $state(false);
 	/** Whether the walls stand whole. The same in every room, as the home is built again for it. */
 	const inside = $derived(within || leaving);
+	/** The sky and trees may be seen: in a window of this room or the next, from a balcony, or from above. */
+	const isView = $derived(!!home?.lights.length);
 	let waysHigh = $state(0);
 	let waysWide = $state(0);
 	/** A low picture has the buttons beside the home, and any other one has them at its foot. */
@@ -254,6 +269,9 @@
 		| 'glass',
 		MeshLambertMaterial
 	>;
+	/** Seen against the light, so they are the same whichever way they face the sun. */
+	let whites: Record<'ceiling' | 'frame' | 'shade', MeshBasicMaterial>;
+	let outdoors: Outdoors;
 	/** Throws a shadow and is not seen. */
 	const unseen = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
@@ -291,8 +309,8 @@
 		return mesh;
 	}
 
-	/** A dark frame, or an opening towards a wall of the same shade is not seen. */
-	function frame(hole: Ground & { across: 'x' | 'z' }, from: number, to: number) {
+	/** A dark frame around a door, or an opening towards a wall of the same shade is not seen. */
+	function frame(hole: Ground & { across: 'x' | 'z' }, from: number, to: number, into: Group) {
 		const wide = 0.05;
 		const out = 0.012;
 		const edge = {
@@ -311,16 +329,51 @@
 						{ ...edge, x2: hole.x1 + wide },
 						{ ...edge, x1: hole.x2 - wide }
 					];
-		for (const post of posts) building.add(standing(post, from, to - from, paints.top));
-		building.add(standing(edge, to - wide, wide * 1.4, paints.top));
-		if (from > 0) building.add(standing(edge, from - wide * 0.4, wide, paints.top));
+		for (const post of posts) into.add(standing(post, from, to - from, paints.top));
+		into.add(standing(edge, to - wide, wide * 1.4, paints.top));
 	}
 
-	function pane(area: Ground, from: number, to: number) {
+	function pane(area: Ground, from: number, to: number, into: Group) {
 		const mesh = standing(area, from, to - from, paints.glass);
 		mesh.castShadow = mesh.receiveShadow = false;
-		building.add(mesh);
+		into.add(mesh);
 	}
+
+	/**
+	 * A window's frame with the sashes, and a sill where it is known which side is indoors. Cut with
+	 * its wall from above, so that it is seen to be the same thing there as where the wall is whole.
+	 */
+	function fitWindow(hole: Ground & { across: 'x' | 'z' }, whole: boolean, into: Group) {
+		const { frame: white, shade } = whites;
+		const out = wayOutOf(hole);
+		const parts = cutAt(frameOf(hole, SILL_M, headM), whole ? headM : CUT_M);
+		if (out) parts.push(sillBoard(hole, out, SILL_M));
+		// Its sides are darker than what faces the room, or the bars would be one white patch.
+		const faces =
+			hole.across === 'x'
+				? [white, white, white, shade, shade, shade]
+				: [shade, shade, white, shade, white, white];
+		for (const { from, to, ...area } of parts) {
+			const mesh = standing(area, from, to - from, faces);
+			mesh.castShadow = mesh.receiveShadow = false;
+			into.add(mesh);
+		}
+	}
+	/** The front door, and any other that has no room or balcony on one side. */
+	const leadsOut = (door: Ground) =>
+		!!home?.passages.some(
+			({ rooms, ...at }) =>
+				rooms.includes(null) &&
+				at.x1 < door.x2 &&
+				at.x2 > door.x1 &&
+				at.z1 < door.z2 &&
+				at.z2 > door.z1
+		);
+	const wayOutOf = (hole: Ground) =>
+		home?.lights.find(
+			(light) =>
+				light.x1 < hole.x2 && light.x2 > hole.x1 && light.z1 < hole.z2 && light.z2 > hole.z1
+		)?.into[0]?.out;
 
 	/** Every rectangle of floor, with the room it belongs to. */
 	const areas = $derived(
@@ -345,18 +398,68 @@
 		return Object.assign(surfaces.floor(kind, `floor ${beside.room}`, wide, deep), UNDER);
 	}
 
-	/** Over the building, each room's own colour on its side of the walls. */
-	function paintWalls() {
+	/** Over the walls, each room's own colour on its side of them. */
+	function paintWalls(part: Walls, whole: boolean, into: Group) {
 		if (!home) return;
-		for (const face of wallFaces(home)) {
+		for (const face of wallFaces({ ...home, ...part })) {
 			const kind = made[face.room]?.[1];
 			const isAbove = face.part === 'door' || face.part === 'head';
-			if (!kind || home.floors[face.room].outside || (isAbove && !inside)) continue;
+			if (!kind || home.floors[face.room].outside || (isAbove && !whole)) continue;
 			const up = face.part === 'door' ? doorM : face.part === 'head' ? headM : 0;
-			const high = (face.part === 'sill' ? SILL_M : inside ? wallM : CUT_M) - up;
+			const high = (face.part === 'sill' ? SILL_M : whole ? wallM : CUT_M) - up;
 			const material = surfaces.wall(kind, `wall ${face.room}`, face.to - face.from, high);
-			building.add(wallSide(face, up, high, material));
+			into.add(wallSide(face, up, high, material));
 		}
+	}
+
+	/** Some of the walls with their windows and what is over their doors, whole or cut low. */
+	function raise(part: Walls, whole: boolean, into: Group) {
+		const { wall, top } = paints;
+		// The cut through a wall is dark, as walls are on the drawing.
+		const cut = [wall, wall, inside ? wall : top, wall, wall, wall];
+		paintWalls(part, whole, into);
+		for (const { rail, ...area } of part.walls) {
+			const high = rail ? RAIL_M : whole ? wallM : CUT_M;
+			into.add(standing(area, -0.1, high + 0.1, cut));
+		}
+		for (const door of part.doors) {
+			// Nothing is known of what is behind a door out of the home, so it is closed.
+			if (leadsOut(door)) {
+				const leaf = leafOf(door);
+				into.add(standing(leaf, 0, whole ? doorM : CUT_M, paints.closet));
+				if (whole) into.add(standing(handleOf(leaf), HANDLE_M, 0.03, top));
+			}
+			if (!whole) continue;
+			into.add(standing(door, doorM, wallM - doorM, cut));
+			frame(door, 0, doorM, into);
+		}
+		for (const hole of part.windows) {
+			into.add(standing(hole, -0.1, SILL_M + 0.1, wall));
+			fitWindow(hole, whole, into);
+			if (whole) into.add(standing(hole, headM, wallM - headM, cut));
+			else pane(hole, SILL_M, CUT_M, into);
+		}
+	}
+
+	/** The outer walls as they are on the near side of the home and on the far side; one of them shows. */
+	let sides: { away: OuterWalls['away']; near: Group; far: Group; panes: Group[] }[] = [];
+	function raiseSides(outer: OuterWalls[]) {
+		sides = outer.map((side) => {
+			const [near, far] = [new Group(), new Group()];
+			raise(side, false, near);
+			raise(side, true, far);
+			const panes = side.windows.flatMap((hole) => {
+				const out = side.away[hole.across];
+				return out ? [new Group().add(outdoors.inWindow(hole, out, SILL_M, headM))] : [];
+			});
+			if (panes.length > 0) far.add(...panes);
+			// The shadows stay as they are while the home turns, as of low walls all around.
+			for (const group of [near, far]) for (const one of group.children) one.castShadow = false;
+			for (const area of side.walls) building.add(standing(area, 0, CUT_M, unseen));
+			for (const area of side.windows) building.add(standing(area, 0, SILL_M, unseen));
+			building.add(near, far);
+			return { away: side.away, near, far, panes };
+		});
 	}
 
 	function fitKitchen() {
@@ -382,15 +485,56 @@
 		surfaces.tint(colours);
 	}
 
+	/**
+	 * On the way in the walls grow from what was seen from above: those on the far side stand whole
+	 * already. They are put away on arrival for walls in one piece, where no joint can show.
+	 */
+	let rising: { away: OuterWalls['away'] | null; group: Group }[] = [];
+	let arrived: Group | null = null;
+	let closets = new Group();
+	let ceilings = new Group();
+	function raiseAll(all: HomeModel) {
+		const { inner, outer } = splitWalls(all, wallM);
+		arrived = new Group();
+		raise(all, true, arrived);
+		rising = [{ ...inner, away: null }, ...outer].map(({ away, ...part }) => {
+			const group = new Group();
+			raise(part, true, group);
+			return { away, group };
+		});
+		building.add(arrived, ...rising.map(({ group }) => group));
+	}
+	/** What stands, and how high, this far into the home. */
+	function grow({ in: share, y }: Pose) {
+		const isIn = share === 1;
+		const part = (CUT_M + (wallM - CUT_M) * share) / wallM;
+		if (arrived) arrived.visible = isIn;
+		for (const { away, group } of rising) {
+			group.visible = !isIn;
+			group.scale.y = away && isFarSide(away, view.above) ? 1 : part;
+		}
+		closets.scale.y = inside ? part : 1;
+		// Neither hides the home nor stands around it until one is under the ceiling.
+		const isUnderCeiling = inside && y < wallM;
+		ceilings.visible = isUnderCeiling;
+		scene.background = isUnderCeiling ? outdoors.around : null;
+		for (const { away, near, far } of sides) {
+			far.visible = isFarSide(away, view.heading);
+			near.visible = !far.visible;
+		}
+	}
+
 	function build() {
 		building.clear();
 		fitted.clear();
 		surfaces.clear();
+		[sides, rising, arrived] = [[], [], null];
+		[closets, ceilings] = [new Group(), new Group()];
+		building.add(closets, ceilings);
+		scene.background = null;
 		reshade();
 		if (!home) return;
-		const { floor, outside, wall, top } = paints;
-		// The cut through a wall is dark, as walls are on the drawing.
-		const cut = [wall, wall, inside ? wall : top, wall, wall, wall];
+		const { floor, outside, top } = paints;
 		for (const { room, ...area } of areas) {
 			const kind = made[room]?.[0];
 			const [wide, deep] = [area.x2 - area.x1, area.z2 - area.z1];
@@ -400,18 +544,23 @@
 					? paints.unknown
 					: floor;
 			building.add(ground(area, home.floors[room].outside ? outside : seen));
+			if (!inside || home.floors[room].outside) continue;
+			const over = standing(area, wallM, 0.02, whites.ceiling);
+			over.castShadow = over.receiveShadow = false;
+			ceilings.add(over);
 		}
-		paintWalls();
+		if (inside) raiseAll(home);
+		else {
+			const { inner, outer } = splitWalls(home, wallM);
+			raise(inner, false, building);
+			raiseSides(outer);
+		}
 		fitKitchen();
-		for (const { rail, ...area } of home.walls) {
-			const high = rail ? RAIL_M : inside ? wallM : CUT_M;
-			building.add(standing(area, -0.1, high + 0.1, cut));
-		}
 		const tall = inside ? closetM : CLOSET_CUT_M;
 		for (const wardrobe of home.wardrobes) {
-			building.add(standing(wardrobe, 0, tall, paints.closet));
+			closets.add(standing(wardrobe, 0, tall, paints.closet));
 			// The lines between its doors go on over its top, so that they show from above too.
-			for (const line of leavesOf(wardrobe)) building.add(standing(line, 0.05, tall - 0.05, top));
+			for (const line of leavesOf(wardrobe)) closets.add(standing(line, 0.05, tall - 0.05, top));
 		}
 		for (const door of home.doors) {
 			// Some way in on the rooms' floors, or the background shows as a line between them.
@@ -424,19 +573,6 @@
 				z2: door.z2 + along.z
 			};
 			building.add(ground(area, sillOf(door)));
-			if (!inside) continue;
-			building.add(standing(door, doorM, wallM - doorM, cut));
-			frame(door, 0, doorM);
-		}
-		for (const hole of home.windows) {
-			building.add(standing(hole, -0.1, SILL_M + 0.1, wall));
-			if (!inside) {
-				pane(hole, SILL_M, CUT_M);
-				continue;
-			}
-			building.add(standing(hole, headM, wallM - headM, wall));
-			pane(hole, SILL_M, headM);
-			frame(hole, SILL_M, headM);
 		}
 	}
 
@@ -470,6 +606,7 @@
 				shade.add(standing(area, from, to - from, unseen));
 			};
 			for (const { rail, ...area } of home.walls) if (!rail) stands(area, 0, wallM);
+			for (const door of home.doors) if (leadsOut(door)) stands(door, 0, doorM);
 			for (const hole of home.windows) {
 				stands(hole, 0, SILL_M);
 				stands(hole, headM, wallM);
@@ -532,7 +669,7 @@
 		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
 		const free = (height - foot) / height;
 		const aspect = (width - side) / height;
-		const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, aspect, free) * zoom;
+		const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, aspect, free, wallM) * zoom;
 		const flat = Math.cos(PITCH) * far;
 		perPx = (2 * far * Math.tan((FOV_ABOVE * Math.PI) / 360)) / height;
 		const at = { x: x - dx * flat, y: Math.sin(PITCH) * far, z: z - dz * flat };
@@ -605,8 +742,7 @@
 		);
 		const out = (1 - pose.in) / 2;
 		camera.setViewOffset(width, height, side * out, foot * out, width, height);
-		// Coming in, the walls grow from where they are cut to the ceiling.
-		building.scale.y = inside ? (CUT_M + (wallM - CUT_M) * pose.in) / wallM : 1;
+		grow(pose);
 		camera.updateProjectionMatrix();
 		camera.updateMatrixWorld();
 		// A piece that the member would stand inside is left out while they do.
@@ -699,6 +835,7 @@
 		const placed: Record<string, Mark> = {};
 		furniture.updateMatrixWorld(true);
 		const pieceParts = (furniture.children as Group[]).map(covered);
+		const panesSeen = sides.flatMap(({ far, panes }) => (far.visible ? panes.map(covered) : []));
 		for (const { key, to } of names) {
 			const tag = nameTag(key);
 			if (!tag) continue;
@@ -745,8 +882,18 @@
 			}
 			const clear = (patch: Patch) =>
 				!home?.floors.some((floor) => corners(patch).some(isOn(floor)));
-			for (const spot of found || near !== null ? [] : spotsBeside(area, home.floors))
-				found ??= free(spot, clear);
+			// A whole window stays in sight if the room's name has anywhere else to be: partly over
+			// the room's own wall, or outside the home beside the room.
+			const offWindows = (patch: Patch) => !panesSeen.some((pane) => meets(patch, pane));
+			const offOthers = (patch: Patch) =>
+				!home?.floors.some((floor, i) => i !== to && corners(patch).some(isOn(floor)));
+			const within = found || near !== null ? [] : spots.filter(isSeen);
+			for (const spot of within)
+				found ??= free(spot, (patch) => offOthers(patch) && offWindows(patch));
+			const beside = found || near !== null ? [] : spotsBeside(area, home.floors);
+			for (const spot of beside)
+				if (spot.isNearest) found ??= free(spot, (patch) => clear(patch) && offWindows(patch));
+			for (const spot of beside) found ??= free(spot, clear);
 			if (!found) continue;
 			placed[key] = found.at;
 			taken.push(found.patch);
@@ -890,11 +1037,20 @@
 			chosen: Object.assign(paint('--color-light'), UNDER),
 			glass: Object.assign(paint('--color-model-glass'), { transparent: true, opacity: 0.5 })
 		};
+		const white = (token: string) => new MeshBasicMaterial({ color: paint(token).color });
+		whites = {
+			ceiling: white('--color-model-ceiling'),
+			frame: white('--color-model-frame'),
+			shade: white('--color-model-frame-shade')
+		};
+		outdoors = new Outdoors();
 		edge = new LineBasicMaterial({ color: paints.top.color });
 		surfaces = new Surfaces(renderer.capabilities.getMaxAnisotropy());
 		ready = true;
 		return () => {
-			for (const material of Object.values(paints)) material.dispose();
+			for (const material of [...Object.values(paints), ...Object.values(whites)])
+				material.dispose();
+			outdoors.dispose();
 			unseen.dispose();
 			surfaces.dispose();
 			edge.dispose();
@@ -1546,14 +1702,18 @@
 			style:top={isUnder ? `calc(0.75rem + ${upHigh}px)` : null}
 		>
 			{#if view.where !== null && rooms[view.where]}<strong>{rooms[view.where].name}</strong>{/if}
-			{#if busy}<AiMark working />{/if}
-			{#if busy || !isLarge}
-				{(busy === 'looks'
-					? m.fit_look_coming
-					: busy === 'windows'
-						? m.fit_3d_windows_coming
-						: m.fit_3d_rough)({}, { locale })}
-			{/if}
+			{#if busy}
+				<AiMark working />{(busy === 'looks' ? m.fit_look_coming : m.fit_3d_windows_coming)(
+					{},
+					{ locale }
+				)}
+			{:else if isLarge}
+				<!-- Said below the picture. -->
+			{:else if isView}
+				<!-- From above the view is only small pictures in the windows, and two rows would hide the home. -->
+				<span class:roomy={view.where === null}>{m.fit_3d_rough_view({}, { locale })}</span>
+				{#if view.where === null}<span class="tight">{m.fit_3d_rough({}, { locale })}</span>{/if}
+			{:else}{m.fit_3d_rough({}, { locale })}{/if}
 		</p>
 		{#if sunlight}
 			<svg
@@ -1659,7 +1819,9 @@
 	<p class="visually-hidden" role="status">
 		{#key blocked}<span>{said}</span>{/key}
 	</p>
-	{#if isLarge && !busy}<p class="below">{m.fit_3d_rough({}, { locale })}</p>{/if}
+	{#if isLarge && !busy}
+		<p class="below">{(isView ? m.fit_3d_rough_view : m.fit_3d_rough)({}, { locale })}</p>
+	{/if}
 	<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 	<p class="walk-keys">
 		<span id="walk-keys">
@@ -1677,6 +1839,24 @@
 		padding: 0.75rem;
 		border: 1px dashed var(--color-border);
 		border-radius: var(--radius);
+	}
+
+	.picture {
+		container-type: inline-size;
+	}
+
+	.tight {
+		display: none;
+	}
+
+	@container (max-width: 17rem) {
+		.roomy {
+			display: none;
+		}
+
+		.tight {
+			display: inline;
+		}
 	}
 
 	.stage {

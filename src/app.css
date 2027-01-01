@@ -148,6 +148,9 @@
 	--color-model-closet: #cdbfa9;
 	--color-model-piece: #8a5f47;
 	--color-model-glass: #9cc4dd;
+	--color-model-ceiling: #f4f1eb;
+	--color-model-frame: #fbf9f5;
+	--color-model-frame-shade: #dedad2;
 	--font-body: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
 	--font-label: 'Barlow Condensed', 'Barlow Condensed Stand-in', 'Arial Narrow', sans-serif;
 	--font-carbon: 'Courier Prime', 'Courier New', monospace;

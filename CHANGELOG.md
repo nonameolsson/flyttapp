@@ -8,9 +8,19 @@ Datumen är dagen funktionen kom till main.
 
 När du byter rum i 3D går du genom dörren i stället för att hoppa dit.
 
-Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan också dra i bilden för att se dig om. Överst står vilket rum du är i, och namn med en pil visar åt vilket håll nästa rum ligger. På datorn kan du också gå med piltangenterna eller W, A, S och D. Väggar stoppar dig, men möbler gör det inte.
+Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan också dra i bilden för att se dig om. På datorn kan du också gå med piltangenterna eller W, A, S och D.
 
-Det fungerar likadant för den som har fått en länk till 3D-vyn.
+Överst står vilket rum du är i, och namn med en pil visar åt vilket håll nästa rum ligger. Väggar stoppar dig, men möbler gör det inte.
+
+Spec: 7.21.
+
+## 2027-01-01 — Improved — Hela fönster i 3D
+
+I 3D-vyn syns nu hela fönstren, med karm, fönsterbräda och himmel och träd utanför.
+
+Ovanifrån står väggarna längst bort i full höjd, så att ni ser var fönstren sitter. De byter plats när ni vrider på hemmet, så att inget rum skyms. Inne i rummen finns det också ett tak.
+
+Utsikten är påhittad och likadan för alla bostäder, och det står på bilden. Ytterdörren är stängd, eftersom appen inte vet vad som finns utanför.
 
 Spec: 7.21.
 

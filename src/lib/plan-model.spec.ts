@@ -309,6 +309,13 @@ describe('where to look from', () => {
 		expect(far(Math.PI / 2, 3)).toBeLessThan(far(0, 3));
 	});
 
+	it('steps back for whole walls on the far side, without a jump while the home is turned', () => {
+		const far = (heading: number, tall: number) => distanceTo(flat, heading, 1.1, 40, 1.2, 1, tall);
+		expect(far(0.4, 2.4)).toBeGreaterThan(far(0.4, 1.1));
+		for (let heading = 0; heading < Math.PI * 2; heading += 0.02)
+			expect(Math.abs(far(heading + 0.02, 2.4) - far(heading, 2.4))).toBeLessThan(0.2);
+	});
+
 	it('never shows a room wider than 82 degrees', () => {
 		const wide = (aspect: number) =>
 			(Math.atan(Math.tan((fovInside(aspect) * Math.PI) / 360) * aspect) * 360) / Math.PI;
@@ -331,6 +338,18 @@ describe('where to look from', () => {
 		const beside = spotsBeside(balcony, [flat, balcony]);
 		expect(beside.length).toBeGreaterThan(0);
 		for (const { x, z } of beside) expect(at([flat, balcony], x, z)).toBe(false);
+	});
+
+	it('tries the middle of the room first, and is beside no other room near its corners', () => {
+		const [left, right] = [
+			{ x1: 0, x2: 4, z1: 0, z2: 3 },
+			{ x1: 4.1, x2: 6, z1: 0, z2: 3 }
+		];
+		const beside = spotsBeside(left, [left, right]);
+		expect(beside[0]).toEqual({ x: 2, z: -0.4, isNearest: true });
+		for (const { x, isNearest } of beside) expect(isNearest).toBe(x < 4.1);
+		// Past the other room, and so last.
+		expect(beside.at(-1)).toMatchObject({ isNearest: false });
 	});
 });
 
