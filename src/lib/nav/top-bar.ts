@@ -187,14 +187,9 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 					}
 				: toPlan(listing?.id, tab)
 	}),
-	'/(app)/listings/[id]/move/helpers': ({ listing }) => ({
+	'/(app)/listings/[id]/move/helpers': ({ listing, tab }) => ({
 		title: m.helpers_title(),
-		back: {
-			href: listing
-				? resolve('/(app)/listings/[id]/move/boxes', { id: listing.id })
-				: resolve('/(app)'),
-			label: m.boxes_title()
-		}
+		back: toPlan(listing?.id, tab)
 	}),
 	'/(app)/listings/[id]/viewing': ({ listing }) => ({
 		title: listing ? listingName(listing) : '',

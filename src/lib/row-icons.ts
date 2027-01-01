@@ -15,6 +15,7 @@ export type RowIconName =
 	| 'boxes'
 	| 'bag'
 	| 'link'
+	| 'helper'
 	| 'key'
 	| 'home'
 	| 'search'

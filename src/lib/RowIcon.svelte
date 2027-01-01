@@ -63,6 +63,10 @@
 		<path
 			d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"
 		/>
+	{:else if name === 'helper'}
+		<!-- One more person; two beside each other are the tab Vi. -->
+		<circle cx="9.5" cy="8.25" r="3.25" />
+		<path d="M3.5 19.5a6 6 0 0 1 12 0M18 7.5v6M15 10.5h6" />
 	{:else if name === 'key'}
 		<circle cx="8" cy="12" r="4.25" />
 		<path d="M12.25 12h8.25v3.25M16.75 12v2.5" />

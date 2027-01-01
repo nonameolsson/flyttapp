@@ -204,19 +204,33 @@
 		};
 	});
 
-	/** When those who carry soon need it, and for as long as a link works. */
+	/** Who comes and helps, from the day there is a plan until the move is well over. */
 	let helpers = $derived.by((): AnswerRow | null => {
 		if (!data.helpers) return null;
 		const row = {
 			href: resolve('/(app)/listings/[id]/move/helpers', { id }),
 			label: m.helpers_title(),
-			icon: 'link' as const
+			icon: 'helper' as const
 		};
-		if (data.helpers === 'suggest') return { ...row, answer: m.move_tab_helpers_none() };
-		const { until, early } = data.helpers;
+		const { coming, waiting, unsure, until, early, open, empty } = data.helpers;
 		return {
 			...row,
-			answer: m.move_tab_helpers_until({ date: date(until) }),
+			answer: !empty
+				? [
+						coming > 0
+							? m.move_tab_helpers_coming({ count: coming })
+							: m.move_tab_helpers_coming_none(),
+						waiting > 0 && m.move_tab_helpers_waiting({ count: waiting }),
+						unsure > 0 && m.move_tab_helpers_unsure({ count: unsure }),
+						!open && waiting > 0 && m.move_tab_helpers_closed()
+					]
+						.filter(Boolean)
+						.join(' · ')
+				: open
+					? m.move_tab_helpers_open()
+					: until
+						? m.move_tab_helpers_until({ date: date(until) })
+						: m.move_tab_helpers_none(),
 			alert: early ? m.move_tab_helpers_early() : ''
 		};
 	});

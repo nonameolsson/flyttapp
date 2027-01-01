@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Bjud in vänner till flytten
+
+Ni kan skicka en länk där vännerna svarar vad de kan hjälpa till med.
+
+Öppna Medhjälpare på Flytten och skriv vad ni behöver hjälp med, med dag och tid. Vännerna svarar utan konto och ser hur många som kommer, men inte vilka. Ni ser vem som kommer, vem som inte kan och hur många som fattas. Den som svarar på telefon lägger ni till själva. Gatuadressen står inte på sidan, så den skickar ni själva.
+
+Spec: 7.19, 8, 10.
+
 ## 2027-01-01 — Improved — Närmare till knappen som skickar brevet
 
 Under brevet till hyresvärden står nu knapparna som kopierar och skickar det före Underlaget som PDF.

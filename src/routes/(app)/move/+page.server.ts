@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { helperRow } from '#lib/helper-link.ts';
 import { progress } from '#lib/inspection.ts';
+import { inviteRow } from '#lib/invite.ts';
 import { listCounts } from '#lib/move-lists.ts';
 import { todayIn } from '#lib/queues.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
@@ -25,40 +25,62 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const { plan, available_from, id, title, address, type } = move;
 	const listing = { id, title, address, type };
-	const [members, tasks, boxes, inspection, sources, links, things] = await Promise.all([
-		supabase.from('profile').select('id, display_name, email').order('created_at'),
-		plan
-			? supabase.from('move_task').select(TASK_COLUMNS).eq('plan_id', plan.id)
-			: { data: [], error: null },
-		plan
-			? supabase.from('moving_box').select('out_at, in_at, done_as').eq('plan_id', plan.id)
-			: { data: [], error: null },
-		supabase
-			.from('move_in_inspection')
-			.select('inspected_on, inspection_room (condition)')
-			.eq('listing_id', id)
-			.maybeSingle(),
-		supabase
-			.from('listing_source')
-			.select('floor_plans:raw_payload->floorPlans')
-			.eq('listing_id', id),
-		plan
-			? supabase
-					.from('helper_link')
-					.select('expires_at')
-					.eq('plan_id', plan.id)
-					.is('revoked_at', null)
-			: { data: [], error: null },
-		plan
-			? supabase.from('move_item').select('list, done_at').eq('plan_id', plan.id)
-			: { data: [], error: null }
-	]);
+	const [members, tasks, boxes, inspection, sources, links, things, parts, people, invite] =
+		await Promise.all([
+			supabase.from('profile').select('id, display_name, email').order('created_at'),
+			plan
+				? supabase.from('move_task').select(TASK_COLUMNS).eq('plan_id', plan.id)
+				: { data: [], error: null },
+			plan
+				? supabase.from('moving_box').select('out_at, in_at, done_as').eq('plan_id', plan.id)
+				: { data: [], error: null },
+			supabase
+				.from('move_in_inspection')
+				.select('inspected_on, inspection_room (condition)')
+				.eq('listing_id', id)
+				.maybeSingle(),
+			supabase
+				.from('listing_source')
+				.select('floor_plans:raw_payload->floorPlans')
+				.eq('listing_id', id),
+			plan
+				? supabase
+						.from('helper_link')
+						.select('expires_at')
+						.eq('plan_id', plan.id)
+						.is('revoked_at', null)
+				: { data: [], error: null },
+			plan
+				? supabase.from('move_item').select('list, done_at').eq('plan_id', plan.id)
+				: { data: [], error: null },
+			plan
+				? supabase.from('move_part').select('day').eq('plan_id', plan.id)
+				: { data: [], error: null },
+			plan
+				? supabase
+						.from('move_helper')
+						.select('id, name, from_link, told_apart, declined, move_helper_part (part_id)')
+						.eq('plan_id', plan.id)
+				: { data: [], error: null },
+			plan
+				? supabase.from('move_invite').select('open').eq('plan_id', plan.id).maybeSingle()
+				: { data: null, error: null }
+		]);
 	if (members.error || tasks.error) {
 		console.error('Loading the plan failed', (members.error ?? tasks.error)?.message);
 		error(500, 'The move could not be loaded');
 	}
 	// Each only takes its own answer with it: the pages behind say what went wrong.
-	for (const { error: failed } of [boxes, inspection, sources, links, things])
+	for (const { error: failed } of [
+		boxes,
+		inspection,
+		sources,
+		links,
+		things,
+		parts,
+		people,
+		invite
+	])
 		if (failed) console.error('Loading a part of Flytten failed', failed.code, failed.message);
 
 	return {
@@ -80,16 +102,22 @@ export const load: PageServerLoad = async ({ locals }) => {
 		},
 		lists: things.data && listCounts(things.data),
 		helpers:
+			plan &&
 			links.data &&
-			helperRow(
-				links.data.map((link) => todayIn('Europe/Stockholm', new Date(link.expires_at))),
-				{
-					moveOn: plan?.move_in_on ?? null,
-					toCarry: boxes.data?.filter((box) => !box.in_at && !box.done_as).length ?? 0,
-					// As the database counts the days of a link.
-					today: todayIn('Europe/Stockholm')
-				}
-			),
+			parts.data &&
+			people.data &&
+			inviteRow({
+				moveOn: plan.move_in_on,
+				// As the database counts the days of a link.
+				today: todayIn('Europe/Stockholm'),
+				lastDays: links.data.map((link) => todayIn('Europe/Stockholm', new Date(link.expires_at))),
+				parts: parts.data,
+				people: people.data.map(({ move_helper_part, ...person }) => ({
+					...person,
+					parts: move_helper_part.map(({ part_id }) => part_id)
+				})),
+				open: invite.data?.open ?? false
+			}),
 		/** Started is not done: how many of its rooms have been looked at. */
 		inspection: inspection.data && {
 			on: inspection.data.inspected_on,

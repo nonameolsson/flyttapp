@@ -337,6 +337,56 @@ export type HelperPayload = {
 	}[];
 };
 
+/** What friends are asked to help with in a move (spec 7.19). */
+export type MovePartKind = 'out' | 'trip' | 'in' | 'clean' | 'other';
+export type MovePartFields = {
+	kind: MovePartKind;
+	/** The household's own words; null shows the kind's. Always there for 'other'. */
+	name: string | null;
+	day: string;
+	/** "09:00", with seconds as the database gives it. */
+	starts_at: string | null;
+	ends_at: string | null;
+	town: string | null;
+	floor: number | null;
+	/** Null when nobody has said. */
+	lift: boolean | null;
+	/** How many friends it takes. */
+	needed: number | null;
+};
+
+/** The invite as a friend sees it (private.invite_payload()): how many come, never who. */
+export type InvitePayload = { parts: (MovePartPayload & { coming: number })[] };
+type MovePartPayload = MovePartFields & {
+	id: string;
+	/** Only a trip's: the towns of moving out and moving in. */
+	from?: string | null;
+	to?: string | null;
+};
+
+/** What a browser has answered (public.my_move_answer()). */
+export type MoveAnswer = {
+	name: string;
+	note: string | null;
+	declined: boolean;
+	/** `was` is when it was as they said yes, if it has been moved since. */
+	parts: (MovePartPayload & { was: Pick<MovePartFields, 'day' | 'starts_at'> | null })[];
+};
+
+/** One entry of public.pending_helper_answers(): a member, and the answers they have not been told about. */
+export type PendingHelperAnswers = {
+	user_id: string;
+	language: Language;
+	preferences: Pick<UserPreferences, 'quiet_hours_start' | 'quiet_hours_end' | 'time_zone'>;
+	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
+	plan_id: string;
+	listing_id: string;
+	told_until: string | null;
+	/** When the newest of the answers came. */
+	until: string;
+	answers: { name: string; declined: boolean; parts: Pick<MovePartFields, 'kind' | 'name'>[] }[];
+};
+
 /** One account without a household (public.admin_accounts()). */
 export type AdminAccount = {
 	id: string;
@@ -1837,6 +1887,78 @@ export type Database = {
 				Update: { name?: string; done_at?: string | null } & MoveItemFields;
 				Relationships: [];
 			};
+			move_part: {
+				Row: MovePartFields & {
+					id: string;
+					household_id: string;
+					plan_id: string;
+					created_at: string;
+				};
+				Insert: MovePartFields & { plan_id: string };
+				Update: Partial<MovePartFields>;
+				Relationships: [];
+			};
+			/** Opened and closed by functions. */
+			move_invite: {
+				Row: { plan_id: string; household_id: string; open: boolean; opened_at: string | null };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
+			/** Friends and their answers; saved by functions, and deleted 14 days after the move. */
+			move_helper: {
+				Row: {
+					id: string;
+					household_id: string;
+					plan_id: string;
+					name: string;
+					/** The friend's own words. */
+					message: string | null;
+					/** The members' words, which the friend never sees. */
+					note: string | null;
+					declined: boolean;
+					/** They have answered on the link themselves. */
+					from_link: boolean;
+					answered_at: string | null;
+					/** A member has changed the friend's answer. */
+					corrected: boolean;
+					told_apart: boolean;
+					created_by: string | null;
+					created_at: string;
+				};
+				Insert: never;
+				Update: { told_apart: boolean };
+				Relationships: [];
+			};
+			move_helper_part: {
+				Row: {
+					helper_id: string;
+					part_id: string;
+					plan_id: string;
+					household_id: string;
+					/** When the part was as they said yes. */
+					day: string;
+					starts_at: string | null;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'move_helper_part_helper_id_plan_id_household_id_fkey';
+						columns: ['helper_id', 'plan_id', 'household_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_helper';
+						referencedColumns: ['id', 'plan_id', 'household_id'];
+					}
+				];
+			};
+			/** Server only (secret key): until when a member has been told of the answers. */
+			move_helper_notice: {
+				Row: { plan_id: string; user_id: string; told_until: string };
+				Insert: { plan_id: string; user_id: string; told_until: string };
+				Update: { told_until: string };
+				Relationships: [];
+			};
 			moving_box: {
 				Row: {
 					id: string;
@@ -2681,8 +2803,51 @@ export type Database = {
 			};
 			shared_helper_page: {
 				Args: { p_token: string; p_log?: boolean; p_listing_id?: string };
-				Returns: (HelperPayload & { language: Language }) | null;
+				/** `invite` is null while it is closed. */
+				Returns:
+					| (HelperPayload & {
+							language: Language;
+							invite: InvitePayload | null;
+							/** It has been open and is not any more. */
+							invite_closed: boolean;
+					  })
+					| null;
 			};
+			/** Opens the invite, and makes a link when none works: its id, else null. */
+			open_move_invite: {
+				Args: { p_listing_id: string; p_language: Language };
+				Returns: string | null;
+			};
+			close_move_invite: { Args: { p_listing_id: string }; Returns: undefined };
+			save_move_helper: {
+				Args: {
+					p_listing_id: string;
+					/** Null adds someone. */
+					p_id: string | null;
+					p_name: string;
+					p_parts: string[];
+					p_declined: boolean;
+					p_note: string | null;
+				};
+				Returns: string;
+			};
+			merge_move_helpers: { Args: { p_answer: string; p_added: string }; Returns: undefined };
+			my_move_answer: { Args: { p_token: string; p_guest: string }; Returns: MoveAnswer | null };
+			answer_move_invite: {
+				Args: {
+					p_token: string;
+					p_guest: string;
+					p_name: string;
+					p_parts: string[];
+					p_declined: boolean;
+					p_note: string | null;
+				};
+				Returns: undefined;
+			};
+			/** Server only (secret key). */
+			pending_helper_answers: { Args: Record<never, never>; Returns: PendingHelperAnswers[] };
+			/** Server only (secret key): how many people were deleted. */
+			prune_move_helpers: { Args: Record<never, never>; Returns: number };
 			shared_shortlist: {
 				Args: { p_token: string; p_log?: boolean };
 				Returns: SharedShortlistPayload | null;
@@ -3155,7 +3320,9 @@ export type NotificationKind =
 	/** The other member asks what the member thinks of a home (spec 7.4). */
 	| 'question'
 	/** The other member has answered such a question. */
-	| 'opinion';
+	| 'opinion'
+	/** Friends have answered the invite to help with the move (spec 7.19). */
+	| 'helper_answer';
 
 export type NotificationRow = {
 	id: string;

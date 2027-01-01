@@ -1,0 +1,297 @@
+<script lang="ts">
+	// The parts of the move that friends help with, and who comes to each (spec 7.19).
+	import { tick } from 'svelte';
+	import { enhance } from '$app/forms';
+	import { beforeNavigate } from '$app/navigation';
+	import PartForm from '#lib/helpers/PartForm.svelte';
+	import {
+		byTime,
+		INVITE_LIMITS,
+		looksLeftBehind,
+		PART_KINDS,
+		partName,
+		partStands,
+		partWhen,
+		partWhere,
+		type InvitePerson
+	} from '#lib/invite.ts';
+	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatQueueDate } from '#lib/queues.ts';
+	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { InviteForm } from '#lib/server/invite-actions.ts';
+	import type { MovePartFields, MovePartKind } from '#lib/supabase/database.types.ts';
+
+	let {
+		parts,
+		people,
+		moveOn,
+		today,
+		town,
+		form,
+		onsaid
+	}: {
+		parts: readonly (MovePartFields & { id: string })[];
+		people: readonly InvitePerson[];
+		moveOn: string;
+		today: string;
+		/** Where the new home is. */
+		town: string | null;
+		form: InviteForm | null;
+		/** What was done, said aloud by the page. */
+		onsaid: (text: string) => void;
+	} = $props();
+
+	const locale = $derived(getLocale());
+	const sorted = $derived([...parts].sort(byTime));
+	const going = (id: string) => people.filter((one) => one.parts.includes(id));
+	const list = $derived(new Intl.ListFormat(locale === 'sv' ? 'sv-SE' : 'en-GB'));
+
+	/** The part being changed, or the kind of a new one. One at a time. */
+	let changing = $state<string | null>(null);
+	let adding = $state<MovePartKind | null>(null);
+	/** Something in the open form is not saved: asked about before it goes. */
+	let dirty = $state(false);
+	const stay = () => dirty && !confirm(m.settings_leave_confirm());
+	beforeNavigate((navigation) => {
+		if (!dirty || navigation.willUnload) {
+			// Closing the tab or a full page load: the browser asks on its own.
+			if (dirty) navigation.cancel();
+			return;
+		}
+		if (stay()) navigation.cancel();
+	});
+	/** The kinds to choose from, once there is something on the list. */
+	let choosing = $state(false);
+	/** The home they leave is the same one that is cleaned, so it is only written once. */
+	const place = $derived.by(() => {
+		if (adding === 'in') return { town, floor: null, lift: null };
+		const old = adding === 'out' ? 'clean' : adding === 'clean' ? 'out' : null;
+		return parts.find(({ kind }) => kind === old) ?? null;
+	});
+	/** Each usually happens once; something else can always be added. */
+	const offered = $derived(
+		PART_KINDS.filter((kind) => kind === 'other' || !parts.some((part) => part.kind === kind))
+	);
+
+	async function show(change: () => void, id: string) {
+		change();
+		await tick();
+		document.getElementById(id)?.focus();
+	}
+	const start = (kind: MovePartKind) =>
+		show(
+			() => {
+				adding = kind;
+				choosing = false;
+				changing = null;
+			},
+			kind === 'other' ? 'part-new-name' : 'part-new-day'
+		);
+	const edit = (id: string) => {
+		if (stay()) return;
+		void show(() => {
+			changing = id;
+			adding = null;
+			choosing = false;
+		}, `part-${id}-day`);
+	};
+	const stop = (id: string) =>
+		show(() => {
+			changing = null;
+			adding = null;
+		}, id);
+	function saved(name: string, id: string) {
+		onsaid(m.invite_part_saved({ part: name }));
+		void stop(id);
+	}
+</script>
+
+<section class="card" aria-labelledby="parts-title">
+	<h2 id="parts-title" tabindex="-1">{m.invite_parts_title()}</h2>
+	{#if sorted.length > 0}
+		<ul class="list">
+			{#each sorted as part (part.id)}
+				{@const name = partName(part, locale)}
+				{@const coming = going(part.id)}
+				<li class:over={part.day < today}>
+					{#if changing === part.id}
+						<h3>{name}</h3>
+						<PartForm
+							{part}
+							kind={part.kind}
+							day={part.day}
+							answered={coming.map((one) => one.name)}
+							bind:dirty
+							{form}
+							onsaved={(to: string) => saved(to, `change-${part.id}`)}
+							oncancel={() => stop(`change-${part.id}`)}
+						/>
+						<form
+							method="POST"
+							action="?/removePart"
+							use:enhance={(input) => {
+								const remove = kept({
+									navigate: false,
+									after: (type) => {
+										if (type !== 'success') return;
+										changing = null;
+										onsaid(m.invite_part_removed({ part: name }));
+										void refocus(() => document.getElementById('parts-title'));
+									}
+								});
+								return coming.length > 0
+									? confirmed(
+											() => m.invite_part_remove_confirm({ part: name, count: coming.length }),
+											remove
+										)(input)
+									: remove(input);
+							}}
+						>
+							<input type="hidden" name="id" value={part.id} />
+							<button type="submit" class="link">{m.invite_part_remove()}</button>
+						</form>
+					{:else}
+						<div class="head">
+							<h3>{name}</h3>
+							<button
+								type="button"
+								class="link"
+								id="change-{part.id}"
+								aria-label="{m.invite_part_change()}: {name}"
+								onclick={() => edit(part.id)}
+							>
+								{m.invite_part_change()}
+							</button>
+						</div>
+						<p>{partWhen(part, today, locale)}</p>
+						{#if part.day >= today && looksLeftBehind(part, moveOn)}
+							<p>
+								<strong>
+									{m.invite_part_left_behind({ date: formatQueueDate(moveOn, locale) })}
+								</strong>
+							</p>
+						{/if}
+						{#if partWhere(part, locale)}<p>{partWhere(part, locale)}</p>{/if}
+						<p class="stands">
+							<strong>{partStands({ ...part, coming: coming.length }, locale)}</strong>
+							{#if coming.length > 0}<br />{list.format(coming.map((one) => one.name))}{/if}
+						</p>
+					{/if}
+				</li>
+			{/each}
+		</ul>
+	{/if}
+
+	{#if adding}
+		<h3>{partName({ kind: adding, name: null }, locale)}</h3>
+		{#key adding}
+			<PartForm
+				kind={adding}
+				day={adding === 'clean' || moveOn < today ? '' : moveOn}
+				{place}
+				bind:dirty
+				{form}
+				onsaved={(name: string) => saved(name, 'add-part')}
+				oncancel={() => stop('add-part')}
+			/>
+		{/key}
+	{:else if sorted.length === 0 || choosing}
+		{#if sorted.length === 0}<p>{m.invite_parts_none()}</p>{/if}
+		<div class="kinds" id="kinds" tabindex="-1" role="group" aria-label={m.invite_part_add()}>
+			{#each offered as kind (kind)}
+				<button type="button" class="secondary" onclick={() => start(kind)}>
+					{partName({ kind, name: null }, locale)}
+				</button>
+			{/each}
+		</div>
+	{:else if sorted.length < INVITE_LIMITS.parts && changing === null}
+		<button
+			type="button"
+			class="secondary"
+			id="add-part"
+			onclick={() => show(() => (choosing = true), 'kinds')}
+		>
+			{m.invite_part_add_more()}
+		</button>
+	{/if}
+</section>
+
+<style>
+	section {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		justify-items: start;
+		gap: 0.75rem;
+		overflow-wrap: anywhere;
+	}
+
+	section > :global(*) {
+		margin: 0;
+	}
+
+	section > :global(.part-form),
+	.list {
+		width: 100%;
+	}
+
+	.list {
+		padding: 0;
+		list-style: none;
+	}
+
+	li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0.15rem;
+		margin: 0;
+		padding-block: 0.75rem;
+		border-top: 1px solid var(--color-border);
+	}
+
+	li:first-child {
+		padding-top: 0;
+		border-top: none;
+	}
+
+	.over {
+		color: var(--color-muted);
+	}
+
+	h3,
+	li p,
+	li form {
+		margin: 0;
+	}
+
+	.head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 1rem;
+	}
+
+	.link {
+		min-height: 2.75rem;
+	}
+
+	.head .link {
+		flex: none;
+		margin-block: -0.6rem;
+	}
+
+	.kinds {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	.kinds button,
+	#add-part {
+		min-height: 2.75rem;
+	}
+
+	:is(h2, .kinds):focus {
+		outline: none;
+	}
+</style>

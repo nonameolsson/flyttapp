@@ -1,0 +1,521 @@
+<script lang="ts">
+	// The invite to help with a move, as a friend sees and answers it (spec 7.19).
+	import { onMount, tick, untrack } from 'svelte';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import {
+		INVITE_KEPT_DAYS,
+		INVITE_LIMITS,
+		looksLikeCode,
+		partName,
+		partStands,
+		partWhen,
+		partWhere,
+		thanks,
+		type AnsweredPart,
+		type AnswerError,
+		type AnswerValues,
+		type InvitePart
+	} from '#lib/invite.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import type { Language, MoveAnswer } from '#lib/supabase/database.types.ts';
+
+	export type Problem = AnswerError | 'changed' | 'closed' | 'full' | 'busy' | 'failed';
+
+	let {
+		parts,
+		locale,
+		today,
+		mine = null,
+		own = false,
+		closed = false,
+		headed = false,
+		changing = $bindable(false),
+		problem = null,
+		values = null,
+		onsent,
+		onrefused
+	}: {
+		/** What is asked for; none once the invite is closed. */
+		parts: readonly InvitePart[];
+		/** The page's own, which need not be the app's. */
+		locale: Language;
+		today: string;
+		/** What this browser has answered. */
+		mine?: MoveAnswer | null;
+		/** The household's own look at it: nothing can be sent. */
+		own?: boolean;
+		/** Only what this friend said yes to is left to see. */
+		closed?: boolean;
+		/** The page's own heading says it already. */
+		headed?: boolean;
+		/** The form is away once it is answered, until the friend wants to change it. */
+		changing?: boolean;
+		problem?: Problem | null;
+		/** What was typed when the answer was refused. */
+		values?: AnswerValues | null;
+		/** The page has the server's new answer. */
+		onsent?: () => void;
+		/** The plan is no longer what the page shows. */
+		onrefused?: () => Promise<void>;
+	} = $props();
+
+	const options = $derived({ locale });
+	const ahead = $derived(parts.filter(({ day }) => day >= today));
+	const been = $derived(parts.filter(({ day }) => day < today));
+	/** What this friend comes to, from today. */
+	const going = $derived(mine?.parts.filter(({ day }) => day >= today) ?? []);
+	const moved = $derived(going.some(({ was }) => was !== null));
+
+	const asking = $derived(!closed && (own || !mine || changing));
+	const first = untrack(
+		() => values ?? (mine ? { ...mine, parts: mine.parts.map(({ id }) => id) } : null)
+	);
+	let name = $state(first?.name ?? '');
+	let note = $state(first?.note ?? '');
+	let ticked = $state<string[]>([...(first?.parts ?? [])]);
+	/** What was ticked is called this, also when the household has taken it away. */
+	let names = $state<Record<string, string>>(
+		untrack(() =>
+			Object.fromEntries([...parts, ...(mine?.parts ?? [])].map((p) => [p.id, partName(p, locale)]))
+		)
+	);
+	const picked = $derived(ticked.filter((id) => ahead.some((part) => part.id === id)));
+	const gone = $derived(
+		ticked
+			.filter((id) => !parts.some((part) => part.id === id))
+			.flatMap((id) => (names[id] ? [`”${names[id]}”`] : []))
+	);
+
+	// What is typed is there again when the phone has put the page away.
+	type Draft = { name: string; note: string; ticked: string[]; names: Record<string, string> };
+	const KEY = 'helper-answer:';
+	let restored = $state(false);
+	onMount(() => {
+		if (own) return;
+		try {
+			const kept = sessionStorage.getItem(KEY + location.pathname);
+			if (kept && !values) {
+				const draft = JSON.parse(kept) as Draft;
+				({ name, note, ticked } = draft);
+				names = { ...draft.names, ...names };
+				changing = true;
+			}
+		} catch {
+			// No storage, or not ours.
+		}
+		restored = true;
+	});
+	$effect(() => {
+		const draft: Draft = { name, note, ticked: [...ticked], names: { ...names } };
+		if (!restored || !asking) return;
+		try {
+			const typed = name || note || ticked.length > 0;
+			if (typed) sessionStorage.setItem(KEY + location.pathname, JSON.stringify(draft));
+			else sessionStorage.removeItem(KEY + location.pathname);
+		} catch {
+			// Only a help.
+		}
+	});
+	function forget() {
+		try {
+			sessionStorage.removeItem(KEY + location.pathname);
+		} catch {
+			// Only a help.
+		}
+	}
+
+	let sending = $state<'yes' | 'no' | null>(null);
+	let lost = $state(false);
+	/** What is wrong is taken away when that field is changed. */
+	let fixed = $state(false);
+	/** Seen before it is sent, all at once. */
+	let missing = $state({ parts: false, name: false });
+	const refused = $derived(fixed || lost ? null : problem);
+	const wrong = $derived({
+		parts: missing.parts || refused === 'parts',
+		name: missing.name || refused === 'name',
+		note: refused === 'note'
+	});
+	/** What is no fault of a field. */
+	const stopped = $derived(
+		refused && !['parts', 'name', 'note'].includes(refused) ? refused : null
+	);
+	const messages: Record<Problem, (args: object, options: { locale: Language }) => string> = {
+		name: m.invite_error_name,
+		note: m.invite_error_note,
+		parts: m.invite_error_parts,
+		changed: m.invite_error_changed,
+		closed: m.invite_error_closed,
+		full: m.invite_error_full,
+		busy: m.invite_error_busy,
+		failed: m.invite_error_failed
+	};
+	const focus = (id: string) => document.getElementById(id)?.focus();
+
+	async function change() {
+		name = mine?.name ?? name;
+		note = mine?.note ?? '';
+		// What was ticked before a no is still there to say yes to.
+		if (!mine?.declined) ticked = going.map(({ id }) => id);
+		changing = true;
+		fixed = true;
+		missing = { parts: false, name: false };
+		await tick();
+		focus('answer-parts');
+	}
+	async function back() {
+		changing = false;
+		lost = false;
+		forget();
+		await tick();
+		focus('answered');
+	}
+
+	const send: SubmitFunction = ({ formData }) => {
+		sending = formData.get('answer') === 'no' ? 'no' : 'yes';
+		lost = false;
+		return async ({ result, update }) => {
+			// The error page would take what was typed.
+			if (result.type === 'error') {
+				lost = true;
+				changing = true;
+			} else {
+				await update({ reset: false });
+				fixed = false;
+				if (result.type === 'success') {
+					onsent?.();
+					changing = false;
+					forget();
+				} else {
+					changing = true;
+					if (problem === 'changed' || problem === 'closed') await onrefused?.();
+				}
+			}
+			sending = null;
+			await tick();
+			if (result.type === 'success') focus('answered');
+			else if (!lost && wrong.name) focus('answer-name');
+			else if (!lost && wrong.note) focus('answer-note');
+			else if (!lost && wrong.parts) focus('answer-parts');
+			else focus(gone.length > 0 && !lost ? 'answer-parts' : 'answer-error');
+		};
+	};
+	/** Everything that is missing is said at once, before anything is sent. */
+	const checked: SubmitFunction = (input) => {
+		const yes = input.formData.get('answer') === 'yes';
+		missing = { parts: yes && picked.length === 0, name: !name.trim() };
+		if (missing.parts || missing.name) {
+			input.cancel();
+			void tick().then(() => focus(missing.parts ? 'answer-parts' : 'answer-name'));
+			return;
+		}
+		return send(input);
+	};
+</script>
+
+{#snippet about(part: InvitePart | AnsweredPart)}
+	<span class="name">{partName(part, locale)}</span>
+	<span>{partWhen(part, today, locale)}</span>
+	{#if partWhere(part, locale)}<span>{partWhere(part, locale)}</span>{/if}
+{/snippet}
+
+{#if !asking && mine}
+	<section class="card answered" aria-labelledby="answered">
+		{#if !headed}
+			<h2 id="answered" tabindex="-1">{thanks(mine, options)}</h2>
+		{/if}
+		{#if going.length > 0}
+			<p>{m.invite_page_coming_to({}, options)}</p>
+			<ul class="parts">
+				{#each going as part (part.id)}
+					<li class="part">
+						{@render about(part)}
+						{#if part.was}
+							<strong>
+								{m.invite_page_was({ when: partWhen(part.was, today, locale) }, options)}
+							</strong>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+			{#if moved && !closed}
+				<form class="still" method="POST" action="?/answer" use:enhance={send}>
+					<p><strong>{m.invite_page_still({}, options)}</strong></p>
+					<input type="hidden" name="name" value={mine.name} />
+					<input type="hidden" name="note" value={mine.note ?? ''} />
+					{#each going as { id } (id)}<input type="hidden" name="part" value={id} />{/each}
+					<button type="submit" name="answer" value="yes" disabled={sending !== null}>
+						{sending ? m.invite_page_sending({}, options) : m.invite_page_still_yes({}, options)}
+					</button>
+				</form>
+			{/if}
+			<p>{m.invite_page_address({}, options)}</p>
+		{:else if ahead.length > 0}
+			<p>
+				{mine.declined
+					? m.invite_page_thanks_no_body({}, options)
+					: m.invite_page_nothing_left({}, options)}
+			</p>
+		{/if}
+		{#if mine.note}<p class="note">”{mine.note}”</p>{/if}
+		{#if closed}
+			<p class="muted small">{m.invite_page_closed_mine({}, options)}</p>
+		{:else if ahead.length > 0}
+			<button type="button" class="secondary" onclick={change}>
+				{m.invite_page_change({}, options)}
+			</button>
+			<p class="muted small">{m.invite_page_change_hint({}, options)}</p>
+		{/if}
+	</section>
+{:else if ahead.length === 0}
+	<p>{m.invite_page_over({}, options)}</p>
+{:else}
+	{#if own}<p class="own">{m.invite_page_own({}, options)}</p>{/if}
+	<form method="POST" action="?/answer" novalidate use:enhance={checked}>
+		<fieldset class="bare" disabled={own}>
+			<fieldset class="bare" id="answer-parts" tabindex="-1">
+				<legend>{m.invite_page_lead({}, options)}</legend>
+				{#if gone.length > 0}
+					<p class="error" role="alert">
+						{m.invite_error_gone({ parts: gone.join(', ') }, options)}
+					</p>
+				{/if}
+				{#if wrong.parts}
+					<p class="field-error" role="alert">{messages.parts({}, options)}</p>
+				{/if}
+				<ul class="parts">
+					{#each ahead as part (part.id)}
+						<li>
+							<label class="part pick">
+								<input
+									type="checkbox"
+									name="part"
+									value={part.id}
+									bind:group={ticked}
+									onchange={() => {
+										fixed = true;
+										missing.parts = false;
+										names[part.id] = partName(part, locale);
+										// Seen by now.
+										ticked = picked;
+									}}
+								/>
+								{@render about(part)}
+								<span class="stands">{partStands(part, locale)}</span>
+							</label>
+						</li>
+					{/each}
+				</ul>
+			</fieldset>
+			<div class="field">
+				<label for="answer-name">{m.invite_page_name({}, options)}</label>
+				<input
+					id="answer-name"
+					name="name"
+					autocomplete="given-name"
+					autocapitalize="words"
+					maxlength={INVITE_LIMITS.name}
+					required
+					bind:value={name}
+					oninput={() => ((fixed = true), (missing.name = false))}
+					aria-invalid={wrong.name ? true : undefined}
+					aria-describedby={wrong.name ? 'name-error' : undefined}
+				/>
+				{#if wrong.name}
+					<p class="field-error" id="name-error" role="alert">{messages.name({}, options)}</p>
+				{/if}
+			</div>
+			<div class="field">
+				<label for="answer-note">{m.invite_page_note({}, options)}</label>
+				<textarea
+					id="answer-note"
+					name="note"
+					rows="2"
+					maxlength={INVITE_LIMITS.note}
+					bind:value={note}
+					oninput={() => (fixed = true)}
+					aria-invalid={wrong.note ? true : undefined}
+					aria-describedby="note-hint{wrong.note ? ' note-error' : ''}"></textarea>
+				<p class="muted small" id="note-hint">{m.invite_page_note_hint({}, options)}</p>
+				{#if wrong.note}
+					<p class="field-error" id="note-error" role="alert">{messages.note({}, options)}</p>
+				{/if}
+				<p class="code" role="status">
+					{#if looksLikeCode(note)}{m.invite_code_warning({}, options)}{/if}
+				</p>
+			</div>
+			{#if lost || (stopped && !(stopped === 'changed' && gone.length > 0))}
+				<p class="error" id="answer-error" role="alert" tabindex="-1">
+					{lost ? m.invite_error_lost({}, options) : stopped && messages[stopped]({}, options)}
+				</p>
+			{/if}
+			<div class="send">
+				<button type="submit" name="answer" value="yes" disabled={sending !== null}>
+					{sending === 'yes'
+						? m.invite_page_sending({}, options)
+						: mine && !mine.declined
+							? m.invite_page_save({}, options)
+							: m.invite_page_yes({}, options)}
+				</button>
+				<button
+					type="submit"
+					name="answer"
+					value="no"
+					class="secondary"
+					disabled={sending !== null}
+				>
+					{sending === 'no' ? m.invite_page_sending({}, options) : m.invite_page_no({}, options)}
+				</button>
+				{#if mine}
+					<button type="button" class="link" disabled={sending !== null} onclick={back}>
+						{m.nav_cancel({}, options)}
+					</button>
+				{/if}
+			</div>
+		</fieldset>
+	</form>
+{/if}
+{#if been.length > 0 && ahead.length > 0}
+	<p class="muted small">
+		{m.invite_page_past({}, options)}: {been.map((part) => partName(part, locale)).join(', ')}
+	</p>
+{/if}
+<p class="muted small">
+	{m.invite_page_kept({ days: INVITE_KEPT_DAYS }, options)}
+	<a class="tap" href={resolve('/privacy')}>{m.invite_page_privacy({}, options)}</a>
+</p>
+
+<style>
+	.bare {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1rem;
+		min-width: 0;
+		margin: 0;
+		padding: 0;
+		border: none;
+	}
+
+	.bare .bare {
+		gap: 0.5rem;
+	}
+
+	.bare:focus,
+	h2:focus,
+	.error:focus {
+		outline: none;
+	}
+
+	legend {
+		margin-bottom: 0.5rem;
+		padding: 0;
+		font-weight: 700;
+	}
+
+	.bare > .parts {
+		container-type: inline-size;
+	}
+
+	.parts {
+		display: grid;
+		gap: 0.5rem;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.part {
+		display: grid;
+		gap: 0.1rem;
+	}
+
+	/* The whole of it is the tick's place to tap. */
+	.pick {
+		grid-template-columns: auto minmax(0, 1fr);
+		column-gap: 0.75rem;
+		padding: 0.75rem;
+		font-weight: 400;
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+		cursor: pointer;
+	}
+
+	.pick:has(:checked) {
+		border-color: var(--color-text);
+		box-shadow: inset 0 0 0 1px var(--color-text);
+	}
+
+	.pick > span {
+		grid-column: 2;
+	}
+
+	/* Labels have the narrow face; this is to be read. */
+	.pick > span:not(.name) {
+		font-family: var(--font-body);
+	}
+
+	.pick input {
+		grid-row: 1;
+		width: 1.35rem;
+		height: 1.35rem;
+		margin: 0.1rem 0 0;
+	}
+
+	/* Large text on a small phone: the lines need the tick's column too. */
+	@container (max-width: 14rem) {
+		.pick > span {
+			grid-column: 1 / -1;
+		}
+	}
+
+	.name {
+		font-size: 1.05rem;
+		font-weight: 700;
+	}
+
+	.stands {
+		color: var(--color-muted);
+	}
+
+	.code {
+		margin: 0;
+		font-weight: 700;
+	}
+
+	.send {
+		display: grid;
+		gap: 0.5rem;
+	}
+
+	.send button {
+		width: 100%;
+		min-height: 2.75rem;
+	}
+
+	.answered {
+		display: grid;
+		justify-items: start;
+		gap: 0.75rem;
+		overflow-wrap: anywhere;
+	}
+
+	.still {
+		display: grid;
+		justify-items: start;
+		gap: 0.5rem;
+	}
+
+	.still p {
+		margin: 0;
+	}
+
+	.answered > * {
+		margin: 0;
+	}
+
+	.own {
+		font-weight: 700;
+	}
+</style>
