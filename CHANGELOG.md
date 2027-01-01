@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Flyttplanen ligger på Flytten, och du kan avsluta sökandet när kontraktet är skrivet
+
+På Flytten ser ni nu de närmaste uppgifterna och bockar av dem där, och Visa alla visar resten på samma sida.
+
+Den egna sidan Flyttplan är borta, men gamla notiser och länkar leder rätt. När ett kontrakt är skrivet frågar Flytten om du har slutat leta bostad. Svarar du ja får du inga fler notiser om nya bostäder, och bara Flytten och Vi är kvar som flikar. Era bostäder ligger då överst under Vi, och Leta igen tar tillbaka allt. Ni svarar var för sig.
+
+Spec: 7.19, 9.
+
 ## 2027-01-01 — Improved — Mindre text och fler ikoner
 
 Korten i Hitta och raderna på en bostads sida är kortare, och raderna under Vi och Flytten och på bostadens sida har fått ikoner.
@@ -82,7 +90,7 @@ Spec: 7.19.
 
 De som bär skriver lådans nummer i sin telefon och ser vilket rum den ska till, utan konto.
 
-Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, eller under Flytten när flytten närmar sig, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något.
+Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, eller under Flytten när flytten närmar sig, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, med ytterdörren om ni har pekat ut den, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något, och går att öppna igen även utan täckning.
 
 Vad som ligger i lådorna, adressen, era namn och datum visas aldrig. Länken slutar gälla av sig själv, och ni kan stänga av den eller förlänga den om flytten skjuts upp.
 

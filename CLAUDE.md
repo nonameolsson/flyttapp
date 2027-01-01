@@ -136,7 +136,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   floor plans, left as `floorPlans` in the raw record for `src/lib/listings/floor-plans.ts`); `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the
   `ingest_listings()` database function.
-- The tabs are Flytten (`/move`, first and only while there is a move, see `src/lib/move-plan.ts` below), Hitta (`/`: the feed of homes nobody has acted on), På gång
+- The tabs are Flytten (`/move`, first and only while there is a move, see `src/lib/move-plan.ts` below; once a member's search is over only it and Vi show, `tabsShown()`, and Hitta's and På gång's pages count under Vi), Hitta (`/`: the feed of homes nobody has acted on), På gång
   (`/ongoing`: those the household has, `src/lib/listings/ongoing.ts` sorts them by what
   they ask for, `src/lib/server/ongoing.ts` loads them, scores the saved ones and counts what is due today for
   the tab's dot; `status-actions.ts` beside it has the form actions it shares with the feed; also `compare/`, `shortlists/`) and Vi (`/us`: a list of the pages about
@@ -417,17 +417,19 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   reminders, logged in `queue_reminder`. The app never computes queue points.
 - `src/lib/move-plan.ts`: the moving plan of a signed home (spec 7.19): the
   starting tasks and their dates (`suggestedDate()`, `noticeAdvice()`), what
-  moves with the move-in date, the forms and the reminder text. The page is
-  `src/routes/(app)/listings/[id]/move/`; `src/lib/server/move-plan.ts` picks
+  moves with the move-in date, the forms and the reminder text. It stands on Flytten,
+  `MovePlan.svelte` in `src/lib/move-plan/` (the next four, or all); `src/routes/(app)/listings/[id]/move/` shows
+  it only for another signed home and otherwise redirects there; `src/lib/server/move-plan.ts` picks
   the home the tab Flytten is about (`currentMove()`; `loadMoveTab()` for the tabs, in the browser `unread.move`)
-  and `src/lib/move-next.ts` what is next (`planSlip()`, pure, so a tick on Flytten shows at once; its form actions are `src/lib/server/move-actions.ts`, shared with the plan). `src/routes/(app)/move/` is the tab: the next thing, then `AnswerRows`
+  and `src/lib/move-next.ts` what is next (`planSlip()`, pure, so a tick on Flytten shows at once; the plan's form actions are `src/lib/server/plan-actions.ts`, for both pages). `src/routes/(app)/move/` is the tab: the plan, then `AnswerRows`
   (shared with Vi), at most six. A new part of the move is a row there that comes when it is needed;
   `src/lib/server/move-reminders.ts` sends what `pending_move_reminders()`
   says is due, after the queue reminders, logged in `move_reminder`.
   A task's `home_of` says whose old home it is about, `assignee_id` who does it;
   titles (`taskTitle()`) need the reader and the members' names.
   `user_preferences.alerts_paused` (search over) stops alerts, digests and
-  vacancy page notices for that member, never reminders.
+  vacancy page notices for that member, never reminders, and takes away the tabs for searching;
+  asked once per signed home (`search_asked_listing_id`), changed only through `src/lib/server/search-over.ts`.
 - `src/lib/inspection.ts`: the move-in inspection (issue #224, spec 7.19),
   `src/routes/(app)/listings/[id]/move/inspection/`: rooms, meters, keys, faults
   found later and what the browser keeps until it is saved;
@@ -481,6 +483,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   or what is in a box. `src/lib/server/helper-link.ts` keeps an opened link in a cookie, so
   that `hooks.server.ts` can answer a label's code with the room in place of the login page.
   `helpers/[token]/now` answers a page that is open already, without counting a view.
+  `src/lib/helpers/copy.ts` keeps the page on the helper's phone and `static/helpers-worker.js` shows it
+  without reception, for two days at most: change both together. The front door in the sketch is
+  only the one a member has chosen (`plan_door.is_front`), put in a wall by `frontOf()`.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
@@ -771,7 +776,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   room, where a number goes on the drawing (`placeLabels()`), which part of the picture to print
   (`partToPrint()`) and what there is to print (`furnishingOf()`, for all of the home's drawings). `src/lib/server/plan-print.ts` loads it and makes the picture black and white with
   `sharp` (imported only there), `src/lib/server/plan-pdf.ts` draws both PDFs, `furniture/print.pdf`
-  streams them, and `PrintFurnishing.svelte` has the buttons on the furniture page and the moving plan
+  streams them, and `src/lib/move-plan/PrintFurnishing.svelte` has the buttons on the furniture page and the moving plan
   (task `furnishing`).
 - `src/lib/listings/`: listing text parsing (Facebook paste, condition
   keywords), the manual entry form, status and notes helpers (time zones,
@@ -846,7 +851,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   instead (`src/app.html`: a script for iPhone, `text-scale` for Android).
 - `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
   Keeps the app's own files (this version's and the one before), never pages
-  or data.
+  or data. `src/lib/install/worker.ts` registers it, never on a page that a link opens
+  (`LINK_PATHS` in `src/lib/auth.ts`).
 - `messages/sv.json`, `messages/en.json`: UI text (Paraglide). Swedish is the
   base locale. Add every new string to both files.
 - `.claude/`: Impeccable design skills (`/impeccable`, see impeccable.style),
@@ -1070,6 +1076,14 @@ app from a member's point of view, not only in the code:
   can use today, unless the request already covers it.
 - Say briefly in the plan or the pull request which other parts of the app are
   affected, and what you changed, simplified or suggest removing because of it.
+
+**Keep the public page true, not complete** (`/welcome`, spec 7.22). When a
+pull request changes what members can do or see, check the page and correct
+anything that is no longer true, including its pictures of the app. Mention a
+new feature only if it would help a visitor decide to sign up, and then reword
+or replace a line before adding one. Never mention what members don't have yet,
+such as admin tests. Most features need no change: write
+`Public page: no change` in the pull request.
 
 ## Working style
 

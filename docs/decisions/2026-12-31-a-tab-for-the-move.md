@@ -1,6 +1,7 @@
 # A signed contract gives the app a tab for the move: Flytten
 
 Date: 2026-12-31. Status: 🟡 Default. Affects: §7.3, §7.19, §9.
+The plan's own page was later replaced: [the plan on Flytten](2027-01-01-the-plan-on-flytten.md).
 
 The last step of the simpler app, after
 [the three tabs](2026-12-31-three-tabs.md). The moving plan stood as a line at

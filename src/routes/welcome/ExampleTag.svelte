@@ -24,15 +24,6 @@
 	<div class="coupon-body">
 		<h3 class="coupon-heading"><span class="coupon-title">{home.address}</span></h3>
 		<p class="coupon-meta">{typeLabel[home.type]()} · {distanceText(home.km)}</p>
-		<div class="stamps">
-			{#if result.overBudget}<span class="stamp" in:land>{m.listing_over_budget()}</span>{/if}
-			{#if fewRooms}<span class="stamp" in:land>{m.welcome_few_rooms()}</span>{/if}
-			<!-- One verdict: "good match" beside a warning would take it back. -->
-			{#if result.score >= STRONG && !result.overBudget && !fewRooms}
-				<span class="stamp good" in:land>{m.listing_strong_match()}</span>
-			{/if}
-			{#if home.daysOld === 0}<span class="stamp new">{m.listing_new()}</span>{/if}
-		</div>
 		<dl class="fact-boxes">
 			<div>
 				<dt class="box-label">{m.listing_box_rent()}</dt>
@@ -47,6 +38,15 @@
 				<dd>{home.size}</dd>
 			</div>
 		</dl>
+		<div class="stamps">
+			{#if result.overBudget}<span class="stamp" in:land>{m.listing_over_budget()}</span>{/if}
+			{#if fewRooms}<span class="stamp" in:land>{m.welcome_few_rooms()}</span>{/if}
+			<!-- One verdict: "good match" beside a warning would take it back. -->
+			{#if result.score >= STRONG && !result.overBudget && !fewRooms}
+				<span class="stamp good" in:land>{m.listing_strong_match()}</span>
+			{/if}
+			{#if home.daysOld === 0}<span class="stamp new">{m.listing_new()}</span>{/if}
+		</div>
 	</div>
 </div>
 

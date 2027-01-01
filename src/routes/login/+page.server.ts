@@ -49,6 +49,8 @@ export const load: PageServerLoad = ({ url }) => ({
 	linkError: url.searchParams.get('error') === 'link',
 	// The link a member shares with the person they invited (WaitingInvite.svelte).
 	invited: url.searchParams.has('invited'),
+	// The code on a moving box, scanned by someone who is not signed in (spec 7.19).
+	label: url.searchParams.has('label'),
 	accountDeleted: url.searchParams.has('account_deleted')
 });
 
