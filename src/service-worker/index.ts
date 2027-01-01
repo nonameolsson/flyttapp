@@ -2,13 +2,15 @@
 // quickly. Pages and data always come from the network, because they are
 // personal and must stay behind login. The exceptions are two prerendered pages:
 // /offline, shown when a navigation fails for lack of a connection, and /slow,
-// when it has had no answer for a while. At the moving boxes' address both show the
+// when it has had no answer for a while, and a start page with only the app's
+// key on it, while the first page is on its way (start-page.ts). At the moving boxes' address both show the
 // boxes this phone has kept (NoPage.svelte), which are not in any cache here. It also shows push alerts (spec 7.4).
 
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self as sw } from '$app/service-worker';
 import { LatePage, mayBeSlow } from '#lib/no-page/late-page.ts';
+import { isStarting, startPage } from '#lib/no-page/start-page.ts';
 import { showAppBadge } from '#lib/notifications/app-badge.ts';
 
 const CACHE = `flyttapp-${version}`;
@@ -90,13 +92,13 @@ sw.addEventListener('fetch', (event) => {
 			);
 			return asked;
 		};
-		const answer = mayBeSlow(url.pathname) ? latePage.within(event.request.url, ask) : ask();
-		event.respondWith(
-			answer.then(
-				(response) => response ?? kept(SLOW),
-				() => kept(OFFLINE)
-			)
-		);
+		const answer = async () => {
+			if (!mayBeSlow(url.pathname)) return ask();
+			const starting = await isStarting(sw.clients);
+			const response = await latePage.within(event.request.url, ask, starting);
+			return response ?? (starting ? startPage() : kept(SLOW));
+		};
+		event.respondWith(answer().catch(() => kept(OFFLINE)));
 		return;
 	}
 
@@ -129,7 +131,7 @@ sw.addEventListener('fetch', (event) => {
 	);
 });
 
-// /slow asks to be told when the page it stands in for has come (or failed).
+// /slow and the start page ask to be told when the page they stand in for has come (or failed).
 sw.addEventListener('message', (event) => {
 	const { type, url } = (event.data ?? {}) as { type?: string; url?: string };
 	const port = event.ports[0];

@@ -303,7 +303,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `NoPage.svelte`, prerendered and in both languages, shown at the address that did not come (so `paths.relative` is off in
   `vite.config.ts`). `late-page.ts` holds the
   time limit and keeps the late page, which `/slow` opens when it comes; an
-  address that must be asked for only once goes in `mayBeSlow()`.
+  address that must be asked for only once goes in `mayBeSlow()`. `start-page.ts` is the house key
+  an iPhone's home screen app shows until its first page has come (`isStarting()`), one string of HTML
+  in the service worker, drawn as `static/startup` is: change both together.
 - `src/lib/motion/`: the open tab's mark sliding to the next tab
   (`tab-mark.ts`, `{@attach travellingMark}` on every row of tabs), page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`), stamps

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Fixed — Husnyckeln syns medan appen startar på iPhone
+
+Öppnar du appen från hemskärmen på en iPhone ser du husnyckeln tills första sidan har kommit, i stället för en tom färg.
+
+Du behöver inte ta bort appen och lägga till den igen. Efter den här uppdateringen syns nyckeln från och med andra gången du öppnar appen. Kommer sidan genast hoppar appen över nyckeln.
+
+Spec: 9.
+
 ## 2027-01-01 — Added — Länk till dem som hjälper er flytta
 
 De som bär skriver lådans nummer i sin telefon och ser vilket rum den ska till, utan konto.
