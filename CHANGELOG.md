@@ -19,6 +19,7 @@ Spec: 7.8, 9.
 Öppnar du appen från hemskärmen på en iPhone ser du husnyckeln tills första sidan har kommit, i stället för en tom färg.
 
 Du behöver inte ta bort appen och lägga till den igen. Efter den här uppdateringen syns nyckeln från och med andra gången du öppnar appen. Kommer sidan genast hoppar appen över nyckeln.
+
 ## 2027-01-01 — Improved — Du ser när AI arbetar
 
 När AI läser en planritning går ett ljus fram och tillbaka över ritningen, så att du ser att något händer.
