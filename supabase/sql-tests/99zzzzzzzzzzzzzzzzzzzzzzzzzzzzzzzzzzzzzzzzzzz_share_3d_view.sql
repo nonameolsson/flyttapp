@@ -175,6 +175,15 @@ select test.assert(
 	public.shared_model(:'token') #> '{model,doors}' = '[{"x": 0.5, "y": 0.3, "width_cm": 73}]'
 		and public.shared_model(:'token') #>> '{model,furniture,0,height_cm}' = '85',
 	'a measured door and a piece''s height show');
+update public.furniture set choice = 'sell' where name = 'Soffa';
+select test.assert(
+	not jsonb_path_exists(public.shared_model(:'token') #> '{model,furniture}', '$[*] ? (@.name == "Soffa")'),
+	'what does not come along is not in the shared home');
+update public.furniture set choice = 'buy' where name = 'Soffa';
+select test.assert(
+	jsonb_path_exists(public.shared_model(:'token') #> '{model,furniture}', '$[*] ? (@.name == "Soffa")'),
+	'what is to be bought is');
+update public.furniture set choice = null where name = 'Soffa';
 reset role;
 
 -- Another household sees nothing of it and changes nothing.

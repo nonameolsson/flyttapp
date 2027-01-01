@@ -20,6 +20,8 @@ type Options = {
 	/** Where unsaved changes are kept on this device. */
 	key: string;
 	items: MoveItem[];
+	/** How many pieces of furniture are left to decide about. */
+	undecided: number;
 	me: string;
 };
 
@@ -38,6 +40,7 @@ const nowText = (later = 0) => new Date(Date.now() + later).toISOString();
  */
 export class ListSync {
 	items = $state.raw<MoveItem[]>([]);
+	undecided = $state(0);
 	pending = $state<PendingItems>({});
 	sending = $state(false);
 	/** The last attempt did not reach the server. */
@@ -59,6 +62,7 @@ export class ListSync {
 	constructor(options: Options) {
 		this.#options = options;
 		this.items = options.items;
+		this.undecided = options.undecided;
 	}
 
 	/** The lists as the member sees them. */
@@ -226,12 +230,14 @@ export class ListSync {
 			});
 			const answer = (await response.json()) as {
 				items?: MoveItem[] | null;
+				undecided?: number | null;
 				problem?: ItemProblem;
 			};
 			if (response.status === 422) return { problem: answer.problem ?? 'invalid' };
 			if (!response.ok || !answer.items) return null;
 			this.#version += 1;
 			this.items = answer.items;
+			this.undecided = answer.undecided ?? this.undecided;
 			return {};
 		} catch {
 			return null;
@@ -254,10 +260,14 @@ export class ListSync {
 			});
 			// Not modified (304) is not ok either.
 			if (!response.ok) return false;
-			const answer = (await response.json()) as { items: MoveItem[] };
+			const answer = (await response.json()) as {
+				items: MoveItem[];
+				undecided: number | null;
+			};
 			if (version !== this.#version || this.sending) return false;
 			this.#etag = response.headers.get('etag') ?? '';
 			this.items = answer.items;
+			this.undecided = answer.undecided ?? this.undecided;
 			return true;
 		} catch {
 			// No connection.

@@ -1398,6 +1398,8 @@ export type Database = {
 					in_parts: boolean;
 					/** False for a piece that will not come along (spec 7.21). */
 					coming: boolean;
+					/** Null while not decided; 'buy' is not owned yet (spec 7.21). */
+					choice: 'bring' | 'sell' | 'give' | 'throw' | 'buy' | null;
 					created_at: string;
 				};
 				Insert: {
@@ -1407,6 +1409,7 @@ export type Database = {
 					height_cm?: number | null;
 					in_parts?: boolean;
 					coming?: boolean;
+					choice?: 'bring' | 'sell' | 'give' | 'throw' | 'buy' | null;
 				};
 				Update: {
 					name?: string;
@@ -1415,6 +1418,7 @@ export type Database = {
 					height_cm?: number | null;
 					in_parts?: boolean;
 					coming?: boolean;
+					choice?: 'bring' | 'sell' | 'give' | 'throw' | 'buy' | null;
 				};
 				Relationships: [];
 			};
@@ -1917,8 +1921,9 @@ export type Database = {
 					note: string | null;
 					created_at: string;
 					done_at: string | null;
-					/** Set by the database. */
+					/** Set by the database, as is the piece of furniture it is about (spec 7.21). */
 					done_by: string | null;
+					furniture_id: string | null;
 				};
 				Insert: {
 					id: string;
@@ -1927,7 +1932,15 @@ export type Database = {
 					name: string;
 				} & MoveItemFields;
 				Update: { name?: string; done_at?: string | null } & MoveItemFields;
-				Relationships: [];
+				Relationships: [
+					{
+						foreignKeyName: 'move_item_furniture_id_fkey';
+						columns: ['furniture_id'];
+						isOneToOne: true;
+						referencedRelation: 'furniture';
+						referencedColumns: ['id'];
+					}
+				];
 			};
 			move_part: {
 				Row: MovePartFields &
@@ -3618,6 +3631,7 @@ export type HousingQueueRow = Required<HousingQueueFields> & {
 export type MoveTaskKind =
 	| 'notice'
 	| 'contract'
+	| 'sorting'
 	| 'movers'
 	| 'electricity'
 	| 'broadband'

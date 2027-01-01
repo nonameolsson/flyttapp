@@ -12,6 +12,24 @@ Skriv gatuadress och parkering på det ni behöver hjälp med under Medhjälpare
 
 Spec: 7.19, 8, 10.
 
+## 2027-01-01 — Added — Bestäm vad som händer med varje möbel
+
+Ni kan säga vilka möbler som följer med i flytten, och vilka ni säljer, ger bort eller slänger.
+
+Välj vid varje möbel under Vi > Era möbler, och tryck på Resten följer med när ni är klara. Det ni ska bli av med hamnar på listan Bli av med, och visas inte längre på ritningarna. Ångrar ni er står möbeln kvar på sin plats. Ni kan också lägga till en möbel ni inte har än och prova den på ritningen. Den hamnar på listan Köpa.
+
+Spec: 7.19, 7.21, 8. Page: /us/furniture.
+
+## 2027-01-01 — Improved — Introduktionen passar den som redan hittat bostad
+
+Den som är ny i appen säger först om ni letar bostad eller redan har hittat en.
+
+Har ni hittat en skriver ni adressen och inflyttningsdagen, och kommer direkt till flyttplanen. Letar ni får ni också svara på om andrahand går bra.
+
+Den som bjuds in slipper frågorna om önskemål när ni redan har bostäder på gång, och kommer direkt dit ni är.
+
+Spec: 7.1, 7.13.
+
 ## 2027-01-01 — Added — Bjud in vänner till flytten
 
 Ni kan skicka en länk där vännerna svarar vad de kan hjälpa till med.

@@ -11,7 +11,7 @@ import type { Database } from '#lib/supabase/database.types.ts';
 type Client = SupabaseClient<Database>;
 
 const COLUMNS =
-	'id, list, name, quantity, price, sold_for, link, room, needed, how, assignee_id, note, created_at, done_at, done_by';
+	'id, list, name, quantity, price, sold_for, link, room, needed, how, assignee_id, note, created_at, done_at, done_by, furniture_id, furniture (width_cm, depth_cm)';
 
 export async function loadItems(supabase: Client, planId: string): Promise<MoveItem[] | null> {
 	const { data, error } = await supabase
@@ -22,6 +22,16 @@ export async function loadItems(supabase: Client, planId: string): Promise<MoveI
 		.order('id');
 	if (error) console.error('Loading the lists for a move failed', error.code, error.message);
 	return data;
+}
+
+/** How many pieces of furniture nobody has decided about; null when it could not be read. */
+export async function loadUndecided(supabase: Client): Promise<number | null> {
+	const { count, error } = await supabase
+		.from('furniture')
+		.select('id', { count: 'exact', head: true })
+		.is('choice', null);
+	if (error) console.error('Counting undecided furniture failed', error.code, error.message);
+	return error ? null : (count ?? 0);
 }
 
 /**

@@ -18,28 +18,27 @@
 	 * The wizard's progress as a row of key tags hanging from the rule: one
 	 * per step. A finished tag shows what was chosen, typed in carbon; the
 	 * current tag is outlined; tags still to come are dashed, like missing
-	 * data elsewhere in the app. Finished tags link back to their step. On a
-	 * replay, every tag with a saved value counts as finished, wherever it
-	 * sits, so the member sees what is set and can go straight to it.
+	 * data elsewhere in the app. Finished tags link back to their step. Every tag
+	 * with a saved value counts as finished, wherever it sits, so the member
+	 * sees what is set and can go straight to it, also after going back.
 	 */
 	let {
 		tags,
 		current,
-		replay = false,
 		saved = null
 	}: {
 		tags: RingTag[];
 		current: WizardStep;
-		replay?: boolean;
 		/** The step whose answer was just written: its tag swings and is announced. */
 		saved?: WizardStep | null;
 	} = $props();
 
 	const labels: Record<WizardStep, () => string> = {
-		household: m.onboarding_tag_household,
+		household: m.onboarding_tag_name,
 		name: m.onboarding_tag_name,
 		town: m.onboarding_tag_town,
 		home: m.onboarding_tag_home,
+		new_home: m.onboarding_tag_new_home,
 		invite: m.onboarding_tag_invite,
 		device: m.onboarding_tag_device
 	};
@@ -59,11 +58,7 @@
 	<ol>
 		{#each tags as tag, i (tag.step)}
 			{@const state =
-				i === currentIndex
-					? 'current'
-					: i < currentIndex || (replay && tag.value)
-						? 'done'
-						: 'todo'}
+				i === currentIndex ? 'current' : i < currentIndex || tag.value ? 'done' : 'todo'}
 			<li class="hook {state}" class:just-saved={tag.step === saved}>
 				{#if state === 'done'}
 					<a class="ring-tag" href="{resolve('/onboarding')}?step={tag.step}">
@@ -81,7 +76,7 @@
 						{#if state === 'current' && tag.value}
 							<span class="ring-value" title={tag.value}>{wrappable(tag.value)}</span>
 						{/if}
-						{#if tag.note}<span class="ring-note">{tag.note}</span>{/if}
+						{#if tag.value && tag.note}<span class="ring-note">{tag.note}</span>{/if}
 					</span>
 				{/if}
 			</li>
@@ -98,9 +93,9 @@
 <style>
 	.ring ol {
 		list-style: none;
-		display: grid;
-		grid-auto-flow: column;
-		grid-auto-columns: minmax(0, 1fr);
+		/* Five beside each other, also at 320px; with large text they take a second row. */
+		display: flex;
+		flex-wrap: wrap;
 		gap: 0.4rem;
 		max-width: 30rem;
 		margin: 0 auto;
@@ -112,6 +107,7 @@
 		display: grid;
 		grid-template-rows: auto 1fr;
 		justify-items: center;
+		flex: 1 1 3.3rem;
 		min-width: 0;
 	}
 
@@ -213,9 +209,7 @@
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 
 	/* Up to two lines, so "Vårt hushåll" or "9 500 kr" fit a narrow tag. */
@@ -241,12 +235,12 @@
 		line-height: 1.2;
 		color: var(--color-muted);
 		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		text-align: center;
+		overflow-wrap: anywhere;
 	}
 
 	.ring-skipped {
+		white-space: normal;
 		padding: 0 0.2rem;
 		border: 1px dashed var(--color-border);
 		border-radius: var(--radius);

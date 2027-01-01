@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { error, json } from '@sveltejs/kit';
 import { parseItemChange } from '#lib/move-lists.ts';
-import { loadItems, saveItemChange } from '#lib/server/move-lists.ts';
+import { loadItems, loadUndecided, saveItemChange } from '#lib/server/move-lists.ts';
 import { planOf } from '#lib/server/moving-boxes.ts';
 import type { RequestHandler } from './$types';
 
@@ -20,9 +20,13 @@ async function plan(locals: App.Locals, listingId: string): Promise<string> {
 
 /** Asked every few seconds: a page that has it all already gets no body. */
 export const GET: RequestHandler = async ({ locals, params, request }) => {
-	const items = await loadItems(locals.supabase, await plan(locals, params.id));
+	const planId = await plan(locals, params.id);
+	const [items, undecided] = await Promise.all([
+		loadItems(locals.supabase, planId),
+		loadUndecided(locals.supabase)
+	]);
 	if (!items) error(500, 'failed');
-	const body = JSON.stringify({ items });
+	const body = JSON.stringify({ items, undecided });
 	const etag = `"${createHash('sha256').update(body).digest('base64url')}"`;
 	const headers = { 'cache-control': 'private, no-store', etag };
 	// A server on the way may mark it as weak when it compresses the answer.
@@ -40,5 +44,9 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	if (saved === 'failed') error(500, 'failed');
 	if (saved === 'full') return json({ problem: 'full' }, { status: 422 });
 	// Null when only the reading failed: the page then asks again.
-	return json({ items: await loadItems(locals.supabase, planId) });
+	const [items, undecided] = await Promise.all([
+		loadItems(locals.supabase, planId),
+		loadUndecided(locals.supabase)
+	]);
+	return json({ items, undecided });
 };

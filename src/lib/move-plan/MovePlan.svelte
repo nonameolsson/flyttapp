@@ -228,6 +228,7 @@
 
 	const hints: Partial<Record<Task['kind'], () => string>> = {
 		electricity: () => m.move_hint_electricity(),
+		sorting: () => m.move_hint_sorting(),
 		packing: () => m.move_hint_packing(),
 		mail: () => m.move_hint_mail(),
 		furnishing: () => m.move_hint_furnishing(),
@@ -586,6 +587,13 @@
 				{#if task.note}<p class="note">{task.note}</p>{/if}
 				{#if task.kind === 'photos' && inspectable}
 					<p><a class="tap" href={inspectionUrl}>{m.inspection_link()} →</a></p>
+				{/if}
+				{#if task.kind === 'sorting' && !task.done_at}
+					<p class="ways-on">
+						<a class="tap" href={resolve('/(app)/us/furniture')}>{m.move_sorting_furniture()} →</a>
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `listsUrl` -->
+						<a class="tap" href="{listsUrl}?list=part">{m.move_sorting_list()} →</a>
+					</p>
 				{/if}
 				{#if task.kind === 'boxes'}
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `boxesUrl` -->
@@ -1209,6 +1217,14 @@
 
 	.hint {
 		color: var(--color-muted);
+	}
+
+	.ways-on {
+		display: flex;
+		flex-wrap: wrap;
+		/* Each keeps its height for the thumb when they stand on two lines. */
+		gap: 1.6rem 1.25rem;
+		padding-block: 0.2rem;
 	}
 
 	.furnishing {
