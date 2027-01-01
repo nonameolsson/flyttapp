@@ -13,6 +13,7 @@ Ovanifrån står väggarna längst bort i full höjd, så att ni ser var fönstr
 Utsikten är påhittad och likadan för alla bostäder, och det står på bilden. Ytterdörren är stängd, eftersom appen inte vet vad som finns utanför.
 
 Spec: 7.21.
+
 ## 2027-01-01 — Improved — Flyttplanen ligger på Flytten, och du kan avsluta sökandet när kontraktet är skrivet
 
 På Flytten ser ni nu de närmaste uppgifterna och bockar av dem där, och Visa alla visar resten på samma sida.
