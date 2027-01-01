@@ -136,7 +136,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   floor plans, left as `floorPlans` in the raw record for `src/lib/listings/floor-plans.ts`); `index.ts` runs them for `/api/fetch-listings` once per
   distinct area key and saves each household's share through the
   `ingest_listings()` database function.
-- The tabs are Hitta (`/`: the feed of homes nobody has acted on), På gång
+- The tabs are Flytten (`/move`, first and only while there is a move, see `src/lib/move-plan.ts` below), Hitta (`/`: the feed of homes nobody has acted on), På gång
   (`/ongoing`: those the household has, `src/lib/listings/ongoing.ts` sorts them by what
   they ask for, `src/lib/server/ongoing.ts` loads them, scores the saved ones and counts what is due today for
   the tab's dot; `status-actions.ts` beside it has the form actions it shares with the feed; also `compare/`, `shortlists/`) and Vi (`/us`: a list of the pages about
@@ -156,7 +156,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/us/UsSections.svelte`, on a wide screen only. `household/[...rest]/+server.ts`
   redirects the old `/household/...` addresses (`src/lib/legacy-routes.ts`).
   A home saved in Hitta stays in the list until the member goes to another tab
-  (`acted-on.svelte.ts`, `inFeedView()`). The app opens on På gång once a day when something is due.
+  (`acted-on.svelte.ts`, `inFeedView()`). The app opens on På gång (or Flytten, for a moving task) once a day when something is due.
   Each page saves only its own preference columns:
   `parseSearchForm()` and `parseAlertForm()` in `src/lib/preferences.ts`.
 - `src/lib/area.ts`: search areas (spec 7.10) and their form;
@@ -413,7 +413,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   starting tasks and their dates (`suggestedDate()`, `noticeAdvice()`), what
   moves with the move-in date, the forms and the reminder text. The page is
   `src/routes/(app)/listings/[id]/move/`; `src/lib/server/move-plan.ts` picks
-  what `MoveSlip.svelte` on På gång says (plan, offer or nothing);
+  the home the tab Flytten is about (`currentMove()`; `loadMoveTab()` for the tabs, in the browser `unread.move`)
+  and `src/lib/move-next.ts` what is next (`planSlip()`, pure, so a tick on Flytten shows at once; its form actions are `src/lib/server/move-actions.ts`, shared with the plan). `src/routes/(app)/move/` is the tab: the next thing, then `AnswerRows`
+  (shared with Vi), at most six. A new part of the move is a row there that comes when it is needed;
   `src/lib/server/move-reminders.ts` sends what `pending_move_reminders()`
   says is due, after the queue reminders, logged in `move_reminder`.
   A task's `home_of` says whose old home it is about, `assignee_id` who does it;

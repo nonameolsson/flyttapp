@@ -257,6 +257,7 @@ describe('the pages kept', () => {
 
 	it('fetches what each tab leads on to ahead', () => {
 		expect(nextPages('/')).toEqual(['/ongoing', '/us', '/search']);
+		expect(nextPages('/', true)).toEqual(['/move', '/ongoing', '/us', '/search']);
 		expect(nextPages('/us')).toContain('/finances/summary');
 		expect(nextPages('/search')).toEqual([
 			'/',
@@ -275,7 +276,7 @@ describe('the pages kept', () => {
 			'/compare',
 			'/compare/plans',
 			'/listings/[id]',
-			...['/', '/search', '/us'].flatMap(nextPages),
+			...['/', '/search', '/us'].flatMap((path) => nextPages(path)),
 			'/admin',
 			'/admin/log',
 			...nextPages('/admin').filter((path) => path.startsWith('/admin/'))

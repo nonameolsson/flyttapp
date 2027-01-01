@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { tick as afterUpdate } from 'svelte';
 	import { onMount } from 'svelte';
+	import { browser } from '$app/env';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { hasKeptInspection } from '#lib/inspection.ts';
 	import { listingName } from '#lib/listings/labels.ts';
@@ -28,9 +30,11 @@
 		refocus,
 		sameTap
 	} from '#lib/optimistic/optimistic.svelte.ts';
+	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatQueueDate } from '#lib/queues.ts';
+	import TickSlip from '#lib/move-plan/TickSlip.svelte';
 	import PrintFurnishing from '../PrintFurnishing.svelte';
 	import PlanForm from './PlanForm.svelte';
 	import TaskForm from './TaskForm.svelte';
@@ -40,6 +44,8 @@
 
 	type Task = NonNullable<typeof data.plan>['tasks'][number];
 
+	/** Flytten is about this home: it then has the way to the boxes and the home. */
+	const inTab = $derived((browser ? unread.move : data.move)?.id === data.listing.id);
 	const inspectionUrl = $derived(
 		resolve('/(app)/listings/[id]/move/inspection', { id: data.listing.id })
 	);
@@ -65,6 +71,18 @@
 			// Storage off: nothing was kept.
 		}
 	});
+
+	// The task that Flytten, a notice or "Show it" led to is marked, and a screen
+	// reader starts there: it would otherwise look like all the others.
+	let sought = $state('');
+	afterNavigate(({ to }) => seek(to?.url.hash ?? ''));
+	function seek(hash: string) {
+		sought = hash.startsWith('#task-') ? hash.slice('#task-'.length) : '';
+		if (!sought) return;
+		const row = document.getElementById(`task-${sought}`);
+		row?.scrollIntoView({ block: 'center' });
+		row?.focus({ preventScroll: true });
+	}
 
 	// Ticks and removals show at the tap and are saved in the background.
 	const changes = new Optimistic<Task | null>();
@@ -196,19 +214,6 @@
 
 	/** What was just done, in a slip at the bottom of the screen; a tick with its undo. */
 	let notice = $state<{ text: string; undo: Task | null } | null>(null);
-	let noticeHeld = $state(false);
-	$effect(() => {
-		if (!notice) {
-			noticeHeld = false;
-			return;
-		}
-		if (noticeHeld) return;
-		const shown = notice;
-		const timer = setTimeout(() => {
-			if (notice === shown) notice = null;
-		}, 10_000);
-		return () => clearTimeout(timer);
-	});
 
 	function tick(task: Task): SubmitFunction {
 		const done = !task.done_at;
@@ -339,9 +344,13 @@
 </svelte:head>
 
 <p class="back">
-	<a class="tap" href={resolve('/(app)/listings/[id]', { id: data.listing.id })}>
-		← {listingName(data.listing)}
-	</a>
+	{#if inTab}
+		<a class="tap" href={resolve('/(app)/move')}>← {m.nav_move()}</a>
+	{:else}
+		<a class="tap" href={resolve('/(app)/listings/[id]', { id: data.listing.id })}>
+			← {listingName(data.listing)}
+		</a>
+	{/if}
 </p>
 <h1 id="move-title" tabindex="-1">{m.move_title()}</h1>
 
@@ -389,8 +398,10 @@
 			<a class="tap" href={boxesUrl}>{m.boxes_link()}</a>
 		</p>
 	{/if}
-	<!-- Always near the top: a box is looked up long after its task is done. -->
-	<p class="boxes"><a class="button secondary" href={boxesUrl}>{boxesLink}</a></p>
+	{#if !inTab}
+		<!-- Always near the top: a box is looked up long after its task is done. Flytten has its own way there. -->
+		<p class="boxes"><a class="button secondary" href={boxesUrl}>{boxesLink}</a></p>
+	{/if}
 
 	<div class="tools">
 		<details
@@ -450,6 +461,7 @@
 			<h2 id="search-title">{m.move_search_title()}</h2>
 			<p>{m.move_search_body()}</p>
 			<form method="POST" action="?/search" use:enhance={answerSearch} class="answers">
+				<input type="hidden" name="plan" value={plan.id} />
 				<button type="submit" name="over" value="yes">{m.move_search_yes()}</button>
 				<button type="submit" name="over" value="no" class="secondary">
 					{m.move_search_no()}
@@ -510,7 +522,13 @@
 					{@const title = titleOf(task)}
 					{@const asap = !task.done_at && isAsap(task, plan.move_in_on)}
 					{#if entry.moveInAt === i}{@render moveInDay()}{/if}
-					<li class="task" class:done={task.done_at} id="task-{task.id}">
+					<li
+						class="task"
+						class:done={task.done_at}
+						class:sought={sought === task.id}
+						id="task-{task.id}"
+						tabindex="-1"
+					>
 						<form method="POST" action="?/done" use:enhance={(input) => tick(task)(input)}>
 							<input type="hidden" name="id" value={task.id} />
 							<input type="hidden" name="done" value={task.done_at ? 'no' : 'yes'} />
@@ -665,35 +683,7 @@
 	</div>
 {/if}
 
-{#if notice}
-	<div
-		class="undo-slip"
-		role="status"
-		onpointerenter={() => (noticeHeld = true)}
-		onpointerleave={() => (noticeHeld = false)}
-		onfocusin={() => (noticeHeld = true)}
-		onfocusout={() => (noticeHeld = false)}
-	>
-		<span class="undo-text">{notice.text}</span>
-		{#if notice.undo}
-			<form method="POST" action="?/done" use:enhance={undoTick}>
-				<input type="hidden" name="id" value={notice.undo.id} />
-				<input type="hidden" name="done" value="no" />
-				<button type="submit" class="link">{m.feed_undo()}</button>
-			</form>
-		{/if}
-		<button
-			type="button"
-			class="link close"
-			aria-label={m.feed_notice_close()}
-			onclick={() => (notice = null)}
-		>
-			<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
-				<path d="M3 3l6 6M9 3l-6 6" />
-			</svg>
-		</button>
-	</div>
-{/if}
+<TickSlip bind:notice submit={undoTick} />
 
 <style>
 	.back {
@@ -821,6 +811,18 @@
 		gap: 0 0.25rem;
 		margin: 0 0 0 -0.6rem;
 		padding: 0.5rem 0 0.25rem;
+	}
+
+	.task:focus {
+		outline: none;
+	}
+
+	.task.sought,
+	.task.sought:focus {
+		background: color-mix(in srgb, var(--color-action) 9%, var(--color-surface));
+		outline: 2px solid var(--color-action);
+		outline-offset: -1px;
+		border-radius: var(--radius);
 	}
 
 	.task + .task {
