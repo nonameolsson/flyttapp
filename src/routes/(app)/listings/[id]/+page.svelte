@@ -64,7 +64,6 @@
 		descriptionAnswer,
 		factsText,
 		rulesInText,
-		openingText,
 		tellingFacts
 	} from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
@@ -2011,10 +2010,15 @@
 	);
 	/** The way there, on the card about the viewing. */
 	let mapUrl = $derived(externalMapUrl(listing));
+	/** One change of status, with who made it and when. */
+	const historyEntry = (change: (typeof current.history)[number]) =>
+		m.status_history_entry({
+			status: statusText(change.status, byQueue),
+			who: memberName(change.changed_by),
+			date: formatDateTime(change.changed_at, timeZone)
+		});
 	/** When the application went off, and by whom. */
 	let sent = $derived(current.history.find((change) => change.status === 'applied') ?? null);
-	/** The latest a member wrote; a letter that was sent is said by its date. */
-	let spokenNote = $derived(latestOf(notes.filter((note) => !isSentNote(note.body))));
 	let applicationAnswer = $derived(
 		[
 			sent
@@ -2027,7 +2031,8 @@
 						: m.row_application_new()
 					: m.row_application_letter(),
 			papersCount,
-			spokenNote && `${memberName(spokenNote.author_id)}: ${openingText(spokenNote.body)}`
+			// How many there are: what a note says may have nothing to do with the application.
+			notes.length > 0 && m.row_application_notes({ count: notes.length })
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -3146,27 +3151,20 @@
 	{/if}
 	{#if status !== 'applied' && placed}<div class="part">{@render queuePlace()}</div>{/if}
 	{#if current.history.length > 0}
-		<div class="part">
-			<details class="history-fold">
-				<summary>{m.status_history()}</summary>
-				<ul class="history small">
-					{#each current.history as change (change.id)}
-						<li>
-							{m.status_history_entry({
-								status: statusText(change.status, byQueue),
-								who: memberName(change.changed_by),
-								date: formatDateTime(change.changed_at, timeZone)
+		<Fold title={m.status_history()} answer={historyEntry(current.history[0])}>
+			<ul class="history small">
+				{#each current.history as change (change.id)}
+					<li>
+						{historyEntry(change)}
+						{#if change.answer_by}
+							· {m.status_history_answer({
+								date: formatShortDate(change.answer_by, timeZone)
 							})}
-							{#if change.answer_by}
-								· {m.status_history_answer({
-									date: formatShortDate(change.answer_by, timeZone)
-								})}
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			</details>
-		</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</Fold>
 	{/if}
 {/snippet}
 
@@ -5527,10 +5525,17 @@
 
 	.more-endings summary,
 	.day summary {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		min-height: 2.75rem;
-		color: var(--color-muted);
-		font-size: 0.85rem;
+		font-size: 0.95rem;
 		cursor: pointer;
+	}
+
+	/* The chevron at the far end, as on every other fold on the page (Fold.svelte). */
+	.more-endings summary::before,
+	.day summary::before {
+		grid-area: 1 / 2;
 	}
 
 	/* A row each, tall enough for a thumb: as `.tap` they would overlap. */
@@ -5998,21 +6003,6 @@
 
 	.answer-day.pressing {
 		color: var(--color-error);
-	}
-
-	.history-fold summary {
-		min-height: 2.75rem;
-		font-size: 0.85rem;
-		letter-spacing: 0.1em;
-		cursor: pointer;
-	}
-
-	.history-fold .history {
-		margin: 0 0 0.5rem;
-	}
-
-	.history-fold[open] {
-		flex-basis: 100%;
 	}
 
 	.notes {

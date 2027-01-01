@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Närmare till knappen som skickar brevet
+
+Under brevet till hyresvärden står nu knapparna som kopierar och skickar det före Underlaget som PDF.
+
+Raden Er ansökan visar hur många anteckningar ni har, i stället för början av den senaste. Historik säger vad som hände senast, utan att du öppnar den.
+
+Spec: 7.2, 7.6.
+
 ## 2027-01-01 — Improved — Färre saker att fälla ut på en bostads sida
 
 På en bostads sida ligger inget längre gömt tre steg ner.
