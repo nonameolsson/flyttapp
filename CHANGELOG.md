@@ -4,6 +4,18 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Det här kan appen
+
+En sida under Vi visar vad appen kan, från första sökningen till inflyttningen.
+
+Tryck på en rad för att öppna den. Det som gäller en bostad öppnas på den av era bostäder som har kommit längst. Har ni skrivit på för ett hem står flytten först.
+
+Sidan ersätter Visa introduktionen igen, som låg under Konto.
+
+Page: /us/features
+
+Spec: 7.13.
+
 ## 2027-01-01 — Added — Vänner kan hjälpa till en del av tiden
 
 Den som bara kan en del av tiden kan säga det i inbjudan, och alla ser vad som är tungt innan de svarar.
