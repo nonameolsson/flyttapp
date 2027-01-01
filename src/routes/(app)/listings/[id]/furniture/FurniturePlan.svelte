@@ -59,6 +59,8 @@
 	import { RoomPhotos } from './room-photos.svelte.ts';
 	import RoomPhotoTools from './RoomPhotoTools.svelte';
 	import SunTools from './SunTools.svelte';
+	import { HomeOutside } from './home-outside.svelte.ts';
+	import ViewTools from './ViewTools.svelte';
 	import { WayIn } from './way-in.svelte.ts';
 	import WayTools from './WayTools.svelte';
 	import type { PageProps } from './$types';
@@ -538,6 +540,13 @@
 		read: () => reading?.north ?? null,
 		facing: () => data.facing
 	});
+	/** What is really outside the windows, once it is known where the home is and how it is turned. */
+	const homeOutside = new HomeOutside({
+		listing: () => data.listing,
+		north: () => homeSun.north,
+		shown: () => in3d && !unsupported
+	});
+	onDestroy(() => homeOutside.close());
 	/** What is on no wall, and so not in 3D. */
 	const leftOver = $derived.by(() => {
 		const home = homeSun.home;
@@ -955,6 +964,7 @@
 				page.url.searchParams.has('pieces') ||
 				(data.furniture.length > 0 && data.places.length === 0)
 		),
+		view: false,
 		fix: false,
 		share: false
 	});
@@ -1220,6 +1230,7 @@
 				{rooms}
 				home={homeSun.home}
 				sunlight={painting ? null : homeSun.light}
+				outside={homeOutside.seen}
 				{drawingCm}
 				{ratio}
 				{pieces}
@@ -1641,6 +1652,15 @@
 							saved={data.scale?.north != null}
 							onscale={data.scale ? null : changeScale}
 							readNorth={reading?.north != null}
+							onturn={changeNorth}
+						/>
+					</Fold>
+					<Fold row title={m.view_title()} answer={homeOutside.answer} bind:open={rows.view}>
+						<ViewTools
+							outside={homeOutside}
+							inAd={data.floorInAd}
+							isInside={view.where !== null}
+							onscale={data.scale ? null : changeScale}
 							onturn={changeNorth}
 						/>
 					</Fold>
