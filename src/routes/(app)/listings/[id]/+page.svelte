@@ -132,6 +132,9 @@
 	import { externalMapUrl, listingPin, NEAR_HOME_KM, placeFeatures } from '#lib/map/pins.ts';
 	import MessageComposer from './MessageComposer.svelte';
 	import RatingCard from './RatingCard.svelte';
+	import Opinions from './Opinions.svelte';
+	import { opinionStage, standingAt, standingText } from '#lib/listings/opinions.ts';
+	import { askOther, opinionChanges } from '#lib/listings/opinion-changes.ts';
 	import { itemLabel } from '#lib/viewing.ts';
 	import ViewingFindings from './ViewingFindings.svelte';
 	import ReplyReader from './ReplyReader.svelte';
@@ -1846,6 +1849,73 @@
 	let otherMember = $derived(
 		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
 	);
+	// Asking each other (spec 7.3): what there is to ask now, and where the two stand.
+	let otherId = $derived(Object.keys(data.members).find((id) => id !== data.userId) ?? null);
+	let askStage = $derived(
+		otherId === null || current.hidden
+			? null
+			: opinionStage(current.history, Boolean(ratings.mine || ratings.other), new Date())
+	);
+	let standing = $derived(
+		askStage &&
+			standingAt(
+				opinionChanges.over(data.listing.id, data.opinions),
+				askStage,
+				data.userId,
+				new Date()
+			)
+	);
+	let standingLine = $derived(
+		askStage && standing
+			? standingText(standing, askStage, {
+					me: data.userId,
+					name: otherMember ?? m.member_unknown(),
+					savedBy: current.history.find((change) => change.status === 'saved')?.changed_by ?? null
+				})
+			: ''
+	);
+	/** While a question is open, to either of them, its own section has the next step. */
+	let canAsk = $derived(standing !== null && !standing.asked && !standing.waiting);
+	const askSubmit: SubmitFunction = (input) => {
+		const stage = askStage;
+		const other = otherId;
+		if (sameTap() || !stage || !other) return input.cancel();
+		questionSaid = '';
+		const answer = opinionChanges.submit({
+			key: listing.id,
+			change: () => askOther(listing.id, other, data.userId, stage),
+			failed: failedText(),
+			retry: true
+		})(input);
+		// The button went with the question, which stands above: shown, with its way back.
+		void tick().then(() => {
+			const question = document.getElementById('question');
+			question?.scrollIntoView({ block: 'nearest' });
+			if (!document.activeElement || document.activeElement === document.body)
+				question?.querySelector('button')?.focus({ preventScroll: true });
+		});
+		return answer;
+	};
+	let questionSaid = $state('');
+	function questionTakenBack(done: boolean) {
+		questionSaid = done ? m.opinion_taken_back() : '';
+		if (!done) return;
+		void refocus(
+			() =>
+				[...document.querySelectorAll<HTMLElement>('.ask-other')].find((button) =>
+					button.checkVisibility()
+				) ?? document.querySelector<HTMLElement>('[aria-controls="tag-more"]')
+		);
+	}
+	// A notice or a step on På gång leads to the question (#question).
+	afterNavigate(() => {
+		if (location.hash !== '#question') return;
+		void tick().then(() => {
+			const question = document.getElementById('question');
+			question?.scrollIntoView({ block: 'center' });
+			question?.querySelector('h2')?.focus({ preventScroll: true });
+		});
+	});
 	let ratingError = $derived(form && 'ratingError' in form ? (form.ratingError ?? null) : null);
 	$effect(() => {
 		if (ratingError) folds.visit = true;
@@ -3187,6 +3257,16 @@
 	</details>
 {/snippet}
 
+<!-- Asks the other member what they think of the home (spec 7.3). -->
+{#snippet askButton()}
+	{#if canAsk && askStage && otherMember}
+		<form method="POST" action="?/ask" use:enhance={askSubmit}>
+			<input type="hidden" name="stage" value={askStage} />
+			<button type="submit" class="link ask-other">{m.opinion_ask({ name: otherMember })}</button>
+		</form>
+	{/if}
+{/snippet}
+
 <!-- Said before it is saved, where the answer was given. -->
 {#snippet confirmStep()}
 	<div class="confirm-step">
@@ -3366,6 +3446,7 @@
 				<button type="button" class="link" onclick={() => void answerWith('offered')}>
 					{m.now_got_it()}
 				</button>
+				{#if !saidYes && !standing?.other?.answer}{@render askButton()}{/if}
 			</div>
 		</div>
 	{/if}
@@ -3527,6 +3608,7 @@
 						<button type="button" class="link" onclick={() => void answerWith('declined')}>
 							{m.going_on_no()}
 						</button>
+						{#if !standing?.other?.answer}{@render askButton()}{/if}
 					</div>
 				{/if}
 			{:else}
@@ -4049,6 +4131,7 @@
 								</ShareListing>
 							{/key}
 							<div class="more-actions">
+								{@render askButton()}
 								{#if !applicationFirst}
 									<button type="button" class="link" onclick={() => void changeStatus()}>
 										{m.listing_change_status()}
@@ -4110,6 +4193,22 @@
 			</div>
 		</div>
 
+		<p class="visually-hidden" role="status">{questionSaid}</p>
+		{#if standing && askStage && otherId && (standing.asked || standingLine)}
+			{#key `${listing.id}/${askStage}`}
+				<Opinions
+					listingId={listing.id}
+					stage={askStage}
+					{standing}
+					line={standingLine}
+					me={data.userId}
+					other={{ id: otherId, name: otherMember ?? m.member_unknown() }}
+					again={askSubmit}
+					ontakenback={questionTakenBack}
+					failed={failedText}
+				/>
+			{/key}
+		{/if}
 		{#if applicationFirst}{@render now()}{/if}
 		{#if data.movePlan || data.inspected || status === 'signed'}
 			<!-- Once signed, the move is what comes next (spec 7.19): the plan, or the offer to make one. -->

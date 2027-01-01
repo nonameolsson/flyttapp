@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Fråga varandra om en bostad
+
+Du kan fråga den andra i hushållet vad den tycker om en bostad, och svaret ges med ett tryck.
+
+Tryck på Mer och sedan Fråga på bostadens sida. Frågan följer var ni är: om ni vill se bostaden, gå vidare efter visningen eller tacka ja till ett erbjudande. Den som får frågan får en notis och ser den i På gång, och bostadens sida visar vad ni båda tycker. Ett svar ändrar inget annat, och en fråga går att ta tillbaka.
+
+Spec: 7.3, 7.4, 7.15. Page: /ongoing.
+
 ## 2027-01-01 — Added — Se vad som saknas innan ni söker
 
 På en bostad ni inte har sökt än står nu vilka papper som saknas eller är för gamla, och vems de är.

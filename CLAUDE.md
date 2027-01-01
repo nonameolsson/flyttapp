@@ -260,6 +260,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/server/status-notices.ts` sends it. Call `tellOtherMember()` after
   every `saveStatus()` in a route: it sends about 17 seconds later with
   `waitUntil()`, and the hourly run sends what was held or failed.
+- `src/lib/listings/opinions.ts`: asking the other member about a home (spec 7.3, issue #406): what is
+  asked at which stage (`opinionStage()`), where the two stand and the wording; pure. `opinion-changes.ts`
+  beside it holds the changes at the tap, `src/lib/server/opinions.ts` the form actions, and
+  `Opinions.svelte` on the listing page shows it (`#question`). Written only through the database functions,
+  which queue the notices (`opinion_notice`, `src/lib/opinion-notices.ts`, sent by `status-notices.ts`).
+  An answer never changes a status, hides a home or moves the score.
 - `src/lib/device.ts`: which phone and browser this is, and how it installs
   the app (pure, tested); `src/lib/install/` holds the live install state
   (`beforeinstallprompt`, caught early in `src/app.html`), the illustrated

@@ -25,6 +25,8 @@ export type NoticeListing = {
 	kept_waiting_at: string | null;
 	/** The latest letter they say they sent; only looked up for a home with such a question. */
 	letter_at?: string | null;
+	/** The reader has a question about it they have not answered. */
+	asked?: boolean;
 	listing_status: {
 		status: ListingStatusName;
 		viewing_at: string | null;
@@ -162,6 +164,8 @@ export function noticeView(
 		const since = (at: string | null | undefined) =>
 			!!at && Date.parse(at) > Date.parse(item.created_at);
 		answered = status !== 'applied' || since(listing.kept_waiting_at) || since(listing.letter_at);
+	} else if (kind === 'question' && listing) {
+		answered = listing.asked === false;
 	} else if (kind === 'listing_change' && listing && item.change) {
 		answered = changeOver(item.change, listing, status, timeZone, now);
 	}
@@ -176,6 +180,7 @@ export function noticeView(
 	const outOfSearch =
 		kind !== 'status_change' &&
 		kind !== 'note' &&
+		kind !== 'opinion' &&
 		(mark === 'hidden' || mark === 'removed' || mark === 'rejected' || mark === 'declined');
 	const over = passed || answered || outOfSearch;
 	return {

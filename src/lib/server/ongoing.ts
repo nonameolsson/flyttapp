@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { lettingOf } from '#lib/letting.ts';
 import { sortOngoing, viewingOver, type OngoingHome } from '#lib/listings/ongoing.ts';
+import { isOpenQuestion, opinionStage } from '#lib/listings/opinions.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { isSentNote } from '#lib/messages.ts';
 import { scoreListing, type ScoringPreferences } from '#lib/scoring.ts';
@@ -13,31 +14,70 @@ type Client = SupabaseClient<Database>;
 /** Far more homes than a household follows; the newest, should there be more. */
 const LIMIT = 300;
 
+const UNTOUCHED = { status: 'new', viewing_at: null, answer_by: null, changed_by: null } as const;
+
 /**
  * The homes the household has acted on, for På gång (spec 7.3), also those
  * whose ad is gone: an offer usually comes after it is taken down. Null when
- * they could not be read.
+ * they could not be read. A home the other member asks `me` about is here
+ * also when nobody has acted on it.
  */
-export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | null> {
-	const { data, error } = await supabase
-		.from('listing')
-		.select(
-			`id, title, address, type, rent_sek, rooms, closes_at, contract_type, removed_at, kept_waiting_at,
-			listing_source (source),
-			listing_image (url, position),
-			listing_status!inner (status, viewing_at, answer_by, changed_at, changed_by),
-			listing_hidden (hidden_at)`
-		)
-		.is('removed_by_admin_at', null)
-		.order('first_seen_at', { ascending: false })
-		.limit(LIMIT);
+export async function loadOngoing(supabase: Client, me: string): Promise<OngoingHome[] | null> {
+	const [acted, questions] = await Promise.all([
+		supabase
+			.from('listing')
+			.select(
+				`id, title, address, type, rent_sek, rooms, closes_at, contract_type, removed_at, kept_waiting_at,
+				listing_source (source),
+				listing_image (url, position),
+				listing_status!inner (status, viewing_at, answer_by, changed_at, changed_by),
+				listing_hidden (hidden_at)`
+			)
+			.is('removed_by_admin_at', null)
+			.order('first_seen_at', { ascending: false })
+			.limit(LIMIT),
+		supabase
+			.from('listing_opinion')
+			.select('listing_id, stage, asked_by, asked_at, answered_at')
+			.eq('user_id', me)
+			.not('asked_at', 'is', null)
+	]);
+	const { error } = acted;
+	// Without the questions the page only leaves them out.
+	if (questions.error) console.error('Loading the questions failed', questions.error.message);
+	const open = (questions.data ?? []).filter(isOpenQuestion);
+	const here = new Set(acted.data?.map(({ id }) => id));
+	const elsewhere = [...new Set(open.map((question) => question.listing_id))].filter(
+		(id) => !here.has(id)
+	);
+	let data = acted.data ?? [];
+	if (!error && elsewhere.length > 0) {
+		const { data: asked, error: askedError } = await supabase
+			.from('listing')
+			.select(
+				`id, title, address, type, rent_sek, rooms, closes_at, contract_type, removed_at, kept_waiting_at,
+				listing_source (source),
+				listing_image (url, position),
+				listing_status (status, viewing_at, answer_by, changed_at, changed_by),
+				listing_hidden (hidden_at)`
+			)
+			.is('removed_by_admin_at', null)
+			.in('id', elsewhere);
+		if (askedError) console.error('Loading the homes asked about failed', askedError.message);
+		data = [...data, ...(asked ?? [])];
+	}
 	if (error) {
 		console.error('Loading the homes under way failed', error.code, error.message);
 		return null;
 	}
 	const rows = data.flatMap((row) => {
+		if (row.listing_hidden) return [];
 		const status = currentStatus(row.listing_status);
-		return !status || status.status === 'new' || row.listing_hidden ? [] : [{ row, status }];
+		if (status && status.status !== 'new') return [{ row, status }];
+		const question = open.find(({ listing_id }) => listing_id === row.id);
+		return question
+			? [{ row, status: { ...UNTOUCHED, ...status, changed_at: question.asked_at! } }]
+			: [];
 	});
 
 	const rated = new Set<string>();
@@ -90,6 +130,11 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 
 	return rows.map(({ row, status }) => {
 		const given = overall.get(row.id) ?? [];
+		const stage = opinionStage(
+			row.listing_status,
+			rated.has(row.id) || otherRated.has(row.id),
+			new Date()
+		);
 		return {
 			id: row.id,
 			title: row.title,
@@ -111,6 +156,10 @@ export async function loadOngoing(supabase: Client): Promise<OngoingHome[] | nul
 			answerBy: status.answer_by,
 			notInterested: false,
 			rated: rated.has(row.id),
+			// One about an earlier stage has had its time.
+			asked: open.some((question) => question.listing_id === row.id && question.stage === stage)
+				? stage
+				: null,
 			otherRated: otherRated.has(row.id),
 			changedBy: status.changed_by,
 			score: null,
@@ -222,6 +271,7 @@ export async function countDueToday(
 				answerBy: status.answer_by,
 				notInterested: false,
 				rated: false,
+				asked: null,
 				otherRated: false,
 				changedBy: null,
 				score: null,
