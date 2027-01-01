@@ -670,6 +670,19 @@
 		growsFirst: true,
 		onmoving: (moving) => (sheetMoving = moving)
 	});
+
+	/** The map reaches down to the tabs, however much there is above it: search chips, a notice. */
+	function fitted(frame: HTMLElement) {
+		const main = frame.closest('main');
+		const fit = () =>
+			frame.style.setProperty('--map-top', `${frame.getBoundingClientRect().top + scrollY}px`);
+		fit();
+		if (!main) return;
+		const above = new ResizeObserver(fit);
+		// Whatever grows above it makes the page taller.
+		above.observe(main);
+		return () => above.disconnect();
+	}
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} bind:innerWidth />
@@ -860,6 +873,7 @@
 <div class="map-view">
 	<div
 		class="map-frame"
+		{@attach fitted}
 		style:--map-tools="{toolsHeight}px"
 		style:--sheet-room="calc({mapHeight - noteHeight}px - 1rem)"
 		bind:clientHeight={mapHeight}
@@ -926,7 +940,8 @@
 					<a class="tool" href={resolve('/(app)/search/places')}>{m.map_place_add()}</a>
 				{/if}
 				<!-- Away while "Near me" is on: the map is about the surroundings then. -->
-				{#if outside.length > 0 && !near.on}
+				<!-- Nor on a map with little height, where the list of places leads there. -->
+				{#if outside.length > 0 && !near.on && (wide || side || !tight)}
 					<button type="button" class="outside" onclick={showOutside}>
 						{outside.length <= 2
 							? m.map_outside_one({
@@ -1187,9 +1202,21 @@
 					{/if}
 				</div>
 			{:else}
-				<p class="sheet-summary" role="status">
-					{m.map_on_map({ count: pins.features.length })}
-				</p>
+				<div class="sheet-summary">
+					<span role="status">{m.map_on_map({ count: pins.features.length })}</span>
+					{#if withoutPosition > 0 && !wide}
+						<button
+							type="button"
+							class="link"
+							aria-label="{m.map_missing_position({
+								count: withoutPosition
+							})}. {m.map_missing_show()}"
+							onclick={onmissing}
+						>
+							{m.map_missing_position({ count: withoutPosition })}
+						</button>
+					{/if}
+				</div>
 			{/if}
 
 			{#if rows.length > 0}
@@ -1243,7 +1270,8 @@
 	</div>
 
 	<p class="map-note">
-		{#if withoutPosition > 0}
+		<!-- On a phone the sheet says it, unless it holds a home or the nearest ones. -->
+		{#if withoutPosition > 0 && (wide || selectedItem || byDistance.length > 0)}
 			<span>{m.map_missing_position({ count: withoutPosition })}</span>
 			<button type="button" class="link" onclick={onmissing}>{m.map_missing_show()}</button>
 		{/if}
@@ -1264,7 +1292,7 @@
 	   down to the tabs, and the sheet sits on it. */
 	.map-frame {
 		position: relative;
-		height: calc(100dvh - 8.5rem - var(--app-tabs-height) - var(--tab-bar-height));
+		height: calc(100dvh - var(--map-top, 16.5rem) - var(--tab-bar-height) - 0.5rem);
 		/* On a small or sideways screen low enough that the sheet stays above the tabs. */
 		min-height: min(24rem, max(18rem, 100dvh - 15rem));
 	}
@@ -1473,6 +1501,10 @@
 	}
 
 	.sheet-summary {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1rem;
 		margin: 0;
 		padding: 0.5rem 0.75rem;
 		background: var(--color-surface);
@@ -1484,6 +1516,20 @@
 		text-transform: uppercase;
 		font-size: 0.85rem;
 		color: var(--color-muted);
+	}
+
+	.sheet-summary button {
+		position: relative;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+	}
+
+	/* A finger's height, past the line it stands on. */
+	.sheet-summary button::after {
+		content: '';
+		position: absolute;
+		inset: -0.75rem -0.5rem;
 	}
 
 	.sheet-card {
@@ -1940,6 +1986,24 @@
 
 		.map-panel.grown {
 			max-height: calc(100% - 1rem);
+		}
+	}
+
+	@media (orientation: portrait) and (max-width: 39.99rem) {
+		.map-frame {
+			min-height: 15rem;
+		}
+
+		.sheet-card {
+			/* As much of the map stays in sight above the sheet, however low it is. */
+			max-height: max(
+				11rem,
+				calc(100dvh - var(--map-top, 16.5rem) - var(--tab-bar-height) - 4.5rem)
+			);
+		}
+
+		.tight .sheet-card {
+			max-height: var(--sheet-room);
 		}
 	}
 

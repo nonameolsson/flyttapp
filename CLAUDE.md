@@ -293,6 +293,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   where it was left, `TabIcon.svelte` holds the icons of the tab bar at
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
+  `tab-stack.ts` keeps only the open tab's pages in the browser's history, from an entry called
+  the base (`openAtBase()` and `layBehind()` in the (app) layout), so that the swipe back follows the
+  arrow: change tab only through `openTab()`. A page pushed without a tap is skipped by an iPhone's swipe.
+  A task that comes up from below with Cancel is named in `isTask()` (`top-bar.ts`).
+  `last-place.ts` is where the member was when the phone closed the app; the service worker starts there.
 - `src/lib/install/startup-images.ts`: the installed app's splash screen (spec 9):
   the iPhone screen sizes (also those of Display Zoom's Larger Text) with four pictures
   each in `static/startup` (light and dark, upright and sideways); `hooks.server.ts` puts the links in `src/app.html`. A new iPhone size is a line there and a run of
@@ -304,7 +309,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `NoPage.svelte`, prerendered and in both languages, shown at the address that did not come (so `paths.relative` is off in
   `vite.config.ts`). `late-page.ts` holds the
   time limit and keeps the late page, which `/slow` opens when it comes; an
-  address that must be asked for only once goes in `mayBeSlow()`.
+  address that must be asked for only once goes in `mayBeSlow()`. `start-page.ts` is the house key
+  an iPhone's home screen app shows until its first page has come (`isStarting()`), one string of HTML
+  in the service worker, drawn as `static/startup` is: change both together.
 - `src/lib/motion/`: the open tab's mark sliding to the next tab
   (`tab-mark.ts`, `{@attach travellingMark}` on every row of tabs), page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`), stamps
@@ -808,6 +815,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   compares it with `src/routes`). `ahead.ts` fetches the tabs, the open tab's
   sections and the homes on screen, with `WARM_HEADER`: a `load` that makes
   something costly must not do so for such a request (see `listings/[id]`).
+  `glimpse.ts` and `HomeGlimpse.svelte` are what shows of a tapped home until its page has come, read from
+  the open page's `listings`, `homes`, `notifications` or `columns`: a new list of homes is found there only
+  under those names. `awaited.svelte.ts` holds that page's question when it fails or is late, so that the error page does
+  not replace the list. The glimpse has a history entry of its own (the way back closes it), which the
+  (app) layout's `arrive()` steps off before it opens the page.
 - `src/lib/pull/`: pull down to refresh the feed (spec 7.2), only in the installed
   app. `pull.ts` is the arithmetic, `PullToRefresh.svelte` the touch and the tag.
   It calls `reloadPage()` (`src/lib/instant/instant.ts`), which asks the server

@@ -30,6 +30,8 @@ export type TopBar = {
 		label: string;
 		/** It leads to the page's own start, whatever page it was opened from. */
 		within?: true;
+		/** The page is a task of its own, which this leaves: "Cancel" in place of the arrow. */
+		cancels?: true;
 	};
 	/**
 	 * The heading stays on the page, because it is a name (of any length) and
@@ -123,7 +125,10 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		back: toFind(),
 		ownHeading: true
 	}),
-	'/(app)/listings/new': () => ({ title: m.new_listing_title(), back: toFind() }),
+	'/(app)/listings/new': () => ({
+		title: m.new_listing_title(),
+		back: { ...toFind(), label: m.nav_cancel(), cancels: true }
+	}),
 	'/(app)/listings/ask': () => ({ title: m.ask_title(), back: toFind() }),
 	'/(app)/listings/[id]': ({ listing, tab }) => ({
 		title: listing ? listingName(listing) : '',
@@ -263,12 +268,16 @@ export function compareBackHref(columns: { id: string }[]): string {
 	return `${ongoing}?${COMPARE_PARAM}=${columns.map((c) => c.id).join(',')}`;
 }
 
+/** A task of its own, which comes up from below on a phone and is left with Cancel. */
+export const isTask = (routeId: string | null): boolean => routeId === '/(app)/listings/new';
+
 /**
  * The viewing checklist, the move-in inspection and the moving boxes have their
- * own bar at the bottom, and nothing else to do there.
+ * own bar at the bottom, and nothing else to do there. Nor has a task.
  */
 export function hidesTabs(routeId: string | null): boolean {
 	return (
+		isTask(routeId) ||
 		routeId === '/(app)/listings/[id]/viewing' ||
 		routeId === '/(app)/listings/[id]/move/inspection' ||
 		routeId === '/(app)/listings/[id]/move/boxes'

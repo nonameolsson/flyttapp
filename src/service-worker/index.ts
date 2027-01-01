@@ -2,13 +2,16 @@
 // quickly. Pages and data always come from the network, because they are
 // personal and must stay behind login. The exceptions are two prerendered pages:
 // /offline, shown when a navigation fails for lack of a connection, and /slow,
-// when it has had no answer for a while. At the moving boxes' address both show the
+// when it has had no answer for a while, and a start page with only the app's
+// key on it, while the first page is on its way (start-page.ts). At the moving boxes' address both show the
 // boxes this phone has kept (NoPage.svelte), which are not in any cache here. It also shows push alerts (spec 7.4).
 
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self as sw } from '$app/service-worker';
+import { lastPath } from '#lib/nav/last-place.ts';
 import { LatePage, mayBeSlow } from '#lib/no-page/late-page.ts';
+import { isStarting, startPage } from '#lib/no-page/start-page.ts';
 import { showAppBadge } from '#lib/notifications/app-badge.ts';
 
 const CACHE = `flyttapp-${version}`;
@@ -63,6 +66,8 @@ async function kept(path: string): Promise<Response> {
 }
 
 const latePage = new LatePage<Response>();
+/** When a tapped notification opened the app, which then starts where that leads. */
+let openedByPush = -Infinity;
 
 sw.addEventListener('fetch', (event) => {
 	if (event.request.method !== 'GET') return;
@@ -90,13 +95,22 @@ sw.addEventListener('fetch', (event) => {
 			);
 			return asked;
 		};
-		const answer = mayBeSlow(url.pathname) ? latePage.within(event.request.url, ask) : ask();
-		event.respondWith(
-			answer.then(
-				(response) => response ?? kept(SLOW),
-				() => kept(OFFLINE)
-			)
-		);
+		const answer = async () => {
+			if (!mayBeSlow(url.pathname)) return ask();
+			const starting = await isStarting(sw.clients);
+			// Closed by the phone a while ago: on with the page the member was on.
+			if (starting && url.pathname === '/' && !url.search && Date.now() - openedByPush > 10_000) {
+				const last = await lastPath();
+				if (last) {
+					// The first page is on its way already, and is not needed.
+					event.waitUntil(event.preloadResponse.catch(() => undefined));
+					return startPage(last);
+				}
+			}
+			const response = await latePage.within(event.request.url, ask, starting);
+			return response ?? (starting ? startPage() : kept(SLOW));
+		};
+		event.respondWith(answer().catch(() => kept(OFFLINE)));
 		return;
 	}
 
@@ -129,7 +143,7 @@ sw.addEventListener('fetch', (event) => {
 	);
 });
 
-// /slow asks to be told when the page it stands in for has come (or failed).
+// /slow and the start page ask to be told when the page they stand in for has come (or failed).
 sw.addEventListener('message', (event) => {
 	const { type, url } = (event.data ?? {}) as { type?: string; url?: string };
 	const port = event.ports[0];
@@ -241,6 +255,7 @@ sw.addEventListener('notificationclick', (event) => {
 				if (await askToShow(open, path)) return;
 				return open.navigate(target).then(() => undefined);
 			}
+			openedByPush = Date.now();
 			return sw.clients.openWindow(target).then(() => undefined);
 		});
 	event.waitUntil(Promise.all([opened, markOpened(path)]));
