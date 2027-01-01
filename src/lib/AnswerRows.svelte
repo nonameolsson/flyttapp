@@ -7,13 +7,13 @@
 </script>
 
 <ul data-sveltekit-preload-code="viewport">
-	{#each rows as { href, label, icon, answer, figures, alert, late, fresh } (label)}
+	{#each rows as { href, label, icon, answer, later, figures, alert, late, fresh } (label)}
 		<li>
 			{#if href}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the page -->
 				<a class="line" {href}>{@render content()}</a>
 			{:else}
-				<div class="line">{@render content()}</div>
+				<div class="line closed">{@render content()}</div>
 			{/if}
 			{#snippet content()}
 				<span class="pictured"><RowIcon name={icon} /></span>
@@ -22,6 +22,7 @@
 					<span class="answer" class:figures class:late class:fresh>
 						{answer}
 						{#if alert}<span class="alert">{answer && '· '}{alert}</span>{/if}
+						{#if later && !href}<span class="later">{later}</span>{/if}
 					</span>
 				{/if}
 			{/snippet}
@@ -90,6 +91,21 @@
 		font-weight: 700;
 	}
 
+	/* Nothing to open yet: quieter than the rows that lead somewhere. */
+	.closed .label {
+		font-weight: 400;
+	}
+
+	.closed .pictured,
+	.closed .label {
+		color: var(--color-muted);
+	}
+
+	.later {
+		display: block;
+		font-style: italic;
+	}
+
 	.label,
 	.answer {
 		grid-column: 2;
@@ -112,6 +128,8 @@
 	.answer {
 		font-size: 0.95rem;
 		color: var(--color-muted);
+		text-wrap: pretty;
+		hyphenate-limit-chars: 12 5 5;
 	}
 
 	.figures {

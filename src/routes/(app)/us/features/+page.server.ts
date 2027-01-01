@@ -37,36 +37,51 @@ export const load: PageServerLoad = async ({ locals }) => {
 		.map((history) => currentStatus(history)!)
 		.filter(({ listing_id }) => !notWanted.has(listing_id))
 		.sort((a, b) => b.changed_at.localeCompare(a.changed_at));
-	const id =
-		FURTHEST.map((status) => now.find((row) => row.status === status)?.listing_id).find(Boolean) ??
-		newest.data?.find((home) => !notWanted.has(home.id))?.id;
-	const { data: home } = id
+	/** Under way, the one furthest along first. */
+	const ongoing = FURTHEST.flatMap((status) => now.filter((row) => row.status === status));
+	const fresh = newest.data?.find((home) => !notWanted.has(home.id))?.id;
+	// The signed home last: it still has its costs and its check.
+	const ids = [
+		...ongoing.slice(0, 20).map((row) => row.listing_id),
+		fresh,
+		loaded?.move?.id
+	].filter((id) => id !== undefined);
+	const homes = ids.length
 		? await supabase
 				.from('listing')
 				.select(
 					'id, title, address, type, contract_type, listing_source (source, floor_plans:raw_payload->floorPlans)'
 				)
-				.eq('id', id)
-				.maybeSingle()
-		: { data: null };
+				.in('id', ids)
+		: { data: [], error: null };
+	if (homes.error)
+		console.error('Loading a home to show failed', homes.error.code, homes.error.message);
 
-	const status = now.find((row) => row.listing_id === id)?.status ?? 'new';
+	const found = ids.flatMap((id) => homes.data?.find((home) => home.id === id) ?? []);
+	const statusOf = (id: string) => now.find((row) => row.listing_id === id)?.status ?? 'new';
+	const home = found.at(0);
+	const check = found.find((home) =>
+		signingShown(
+			statusOf(home.id),
+			lettingOf(
+				home.contract_type,
+				home.listing_source.map(({ source }) => source)
+			)
+		)
+	);
 	const move = loaded?.move;
 	return {
 		ai,
-		home: home && {
-			id: home.id,
-			name: listingName(home),
-			plan: floorPlansOf(home.id, home.listing_source).length > 0,
-			contacted: status !== 'new',
-			signing: signingShown(
-				status,
-				lettingOf(
-					home.contract_type,
-					home.listing_source.map(({ source }) => source)
-				)
-			)
-		},
-		move: move ? { id: move.id, planned: move.plan !== null } : null
+		home: home
+			? {
+					id: home.id,
+					name: listingName(home),
+					plan: floorPlansOf(home.id, home.listing_source).length > 0,
+					contacted: statusOf(home.id) !== 'new'
+				}
+			: null,
+		check: check ? { id: check.id, name: listingName(check) } : null,
+		several: ongoing.length > 1,
+		move: move ? { id: move.id, name: listingName(move), planned: move.plan !== null } : null
 	};
 };

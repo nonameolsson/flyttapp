@@ -339,6 +339,7 @@
 	let statusSteps = $state<HTMLFieldSetElement>();
 	/** What is seldom needed, behind one button on the tag: the ad, Share, the status, Hide. */
 	let moreOpen = $state(false);
+	let share = $state<{ show: () => Promise<void> }>();
 	function toggleMore() {
 		// Save turned into this button under the finger.
 		if (sameTap()) return;
@@ -1862,12 +1863,6 @@
 		if (location.hash === '#money') void tick().then(() => costFold?.show());
 		if (location.hash === '#reply') void tick().then(() => replyFold?.show());
 		if (location.hash === '#check') void tick().then(() => checkFold?.show());
-		if (location.hash === '#share') {
-			moreOpen = true;
-			void tick().then(() =>
-				document.getElementById('tag-more')?.scrollIntoView({ block: 'center' })
-			);
-		}
 		// "Write again" there brings the short letter that asks how it goes.
 		if (location.hash === '#follow-up')
 			void tick().then(() => {
@@ -1894,6 +1889,12 @@
 	let linked = $state<string | null>(null);
 	let toShow = $state<string | null>(null);
 	let newNotes = $derived(newNotesFrom(notes, linked, data.userId));
+	// After the navigation's own scroll to the top, which would undo this one.
+	afterNavigate(() => {
+		if (location.hash !== '#share') return;
+		moreOpen = true;
+		void tick().then(() => share?.show());
+	});
 	afterNavigate(() => {
 		linked = toShow = linkedNote(location.hash);
 		if (linked || location.hash === '#notes') void tick().then(() => notesFold?.show());
@@ -4315,7 +4316,13 @@
 						</div>
 						<div class="tag-more" id="tag-more" hidden={!moreOpen}>
 							{#key listing.id}
-								<ShareListing {listing} ownShown={data.ownShown} {otherMember} {timeZone}>
+								<ShareListing
+									bind:this={share}
+									{listing}
+									ownShown={data.ownShown}
+									{otherMember}
+									{timeZone}
+								>
 									<ul class="source-links">
 										{#each listing.sources as source (source.source)}
 											<li>

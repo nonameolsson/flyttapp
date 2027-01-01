@@ -5,6 +5,8 @@ export type AnswerRow = {
 	/** Left out for what has nowhere to go yet: the row only says what it is. */
 	href?: string;
 	label: string;
+	/** When a row without `href` opens, said after its answer. */
+	later?: string;
 	icon: RowIconName;
 	/** What is behind it, said in a few words. */
 	answer: string;

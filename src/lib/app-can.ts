@@ -17,20 +17,23 @@ export type CanWhere = {
 		plan: boolean;
 		/** Saved or further on: its landlord may have answered. */
 		contacted: boolean;
-		/** The check before signing is on its page. */
-		signing: boolean;
 	} | null;
+	/** A home with the check before signing on its page: a queue's own landlord has none. */
+	check: { id: string; name: string } | null;
+	/** At least two homes under way, so that there is something to compare. */
+	several: boolean;
 	/** The signed home that Flytten is about, and whether its plan is made. */
-	move: { id: string; planned: boolean } | null;
+	move: { id: string; name: string; planned: boolean } | null;
 	/** Whether AI answers at all. */
 	ai: boolean;
 };
 
 export type CanGroup = { title: string; lead: string; rows: AnswerRow[] };
 
-export function appCan({ home, move, ai }: CanWhere): CanGroup[] {
+export function appCan({ home, check, several, move, ai }: CanWhere): CanGroup[] {
 	const homePage = home ? resolve('/(app)/listings/[id]', { id: home.id }) : undefined;
 	const onHome = (hash: string) => homePage && `${homePage}${hash}`;
+	const anyHome = m.can_later_home();
 	const id = move?.planned ? move.id : undefined;
 
 	const find: CanGroup = {
@@ -52,8 +55,14 @@ export function appCan({ home, move, ai }: CanWhere): CanGroup[] {
 			{
 				href: `${resolve('/(app)')}?layout=map`,
 				label: m.can_map_label(),
-				icon: 'pin',
+				icon: 'map',
 				answer: m.can_map()
+			},
+			{
+				href: resolve('/(app)/settings'),
+				label: m.settings_nav_alerts(),
+				icon: 'bell',
+				answer: m.can_alerts()
 			},
 			{
 				href: resolve('/(app)/listings/new'),
@@ -74,10 +83,16 @@ export function appCan({ home, move, ai }: CanWhere): CanGroup[] {
 		title: m.can_choose_title(),
 		lead: '',
 		rows: [
-			{ href: onHome('#money'), label: m.can_cost_label(), icon: 'money', answer: m.can_cost() },
+			{
+				href: onHome('#money'),
+				label: m.can_cost_label(),
+				icon: 'money',
+				answer: m.can_cost(),
+				later: anyHome
+			},
 			{
 				href: resolve('/(app)/search/places'),
-				label: m.can_travel_label(),
+				label: m.search_nav_places(),
 				icon: 'pin',
 				answer: m.can_travel()
 			},
@@ -85,27 +100,35 @@ export function appCan({ home, move, ai }: CanWhere): CanGroup[] {
 				href: home?.plan
 					? resolve('/(app)/listings/[id]/furniture', { id: home.id })
 					: resolve('/(app)/us/furniture'),
-				label: m.furniture_title(),
+				// Each page's own name: the home's drawing, or the list of furniture.
+				label: home?.plan ? m.fit_title() : m.furniture_title(),
 				icon: 'sofa',
 				answer: m.can_furniture()
 			},
 			{
-				href: `${resolve('/(app)/ongoing')}?compare=`,
+				href: several ? `${resolve('/(app)/ongoing')}?compare=` : undefined,
 				label: m.can_compare_label(),
-				icon: 'eye',
-				answer: m.can_compare()
+				icon: 'columns',
+				answer: m.can_compare(),
+				later: m.can_later_two()
 			},
 			...(ai
 				? [
 						{
 							href: resolve('/(app)/listings/ask'),
 							label: m.ask_title(),
-							icon: 'news' as const,
+							icon: 'chat' as const,
 							answer: m.can_ask()
 						}
 					]
 				: []),
-			{ href: onHome('#share'), label: m.can_share_label(), icon: 'link', answer: m.can_share() }
+			{
+				href: onHome('#share'),
+				label: m.can_share_label(),
+				icon: 'link',
+				answer: m.can_share(),
+				later: anyHome
+			}
 		]
 	};
 
@@ -127,13 +150,14 @@ export function appCan({ home, move, ai }: CanWhere): CanGroup[] {
 			},
 			{
 				href: onHome('#letter'),
-				label: m.can_letter_label(),
-				icon: 'person',
-				answer: ai ? m.can_letter_ai() : m.can_letter()
+				label: m.message_title(),
+				icon: 'letter',
+				answer: ai ? m.can_letter_ai() : m.can_letter(),
+				later: anyHome
 			},
 			{
 				href: resolve('/(app)/finances/autofill'),
-				label: m.can_autofill_label(),
+				label: m.autofill_title(),
 				icon: 'phone',
 				answer: m.can_autofill()
 			},
@@ -142,8 +166,9 @@ export function appCan({ home, move, ai }: CanWhere): CanGroup[] {
 						{
 							href: home?.contacted ? onHome('#reply') : undefined,
 							label: m.can_reply_label(),
-							icon: 'news' as const,
-							answer: m.can_reply()
+							icon: 'letter' as const,
+							answer: m.can_reply(),
+							later: m.can_later_saved()
 						}
 					]
 				: [])
@@ -152,26 +177,36 @@ export function appCan({ home, move, ai }: CanWhere): CanGroup[] {
 
 	const visit: CanGroup = {
 		title: m.can_visit_title(),
-		lead: '',
+		// The intro that names the home is far up the page by now.
+		lead: home ? m.can_opens_on({ home: home.name }) : '',
 		rows: [
 			{
 				href: home ? resolve('/(app)/listings/[id]/viewing', { id: home.id }) : undefined,
 				label: m.can_viewing_label(),
 				icon: 'eye',
-				answer: m.can_viewing()
+				answer: m.can_viewing(),
+				later: anyHome
 			},
 			{
-				href: home?.signing ? onHome('#check') : undefined,
-				label: m.can_sign_label(),
+				href: check ? `${resolve('/(app)/listings/[id]', { id: check.id })}#check` : undefined,
+				label: m.signing_title(),
 				icon: 'shield',
-				answer: m.can_sign()
+				answer:
+					check && check.id !== home?.id
+						? `${m.can_sign()}. ${m.can_opens_on({ home: check.name })}`
+						: m.can_sign(),
+				later: m.can_later_check()
 			}
 		]
 	};
 
 	const moving: CanGroup = {
 		title: m.can_move_title(),
-		lead: id ? '' : move ? m.can_move_lead_plan() : m.can_move_lead_none(),
+		lead: !move
+			? m.can_move_lead_none()
+			: [m.can_opens_on({ home: move.name }), id ? '' : m.can_move_lead_plan()]
+					.filter(Boolean)
+					.join(' '),
 		rows: [
 			{
 				href: move ? resolve('/(app)/move') : undefined,

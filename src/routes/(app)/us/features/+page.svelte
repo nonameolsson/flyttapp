@@ -15,7 +15,7 @@
 </svelte:head>
 
 <h1>{m.can_title()}</h1>
-<p class="intro">{data.home ? m.can_intro({ home: data.home.name }) : m.can_intro_none()}</p>
+<p class="intro">{m.can_intro()} {data.home ? m.can_intro_home({ home: data.home.name }) : ''}</p>
 
 {#each groups as { title, lead, rows } (title)}
 	<section>

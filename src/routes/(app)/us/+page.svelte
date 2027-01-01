@@ -173,6 +173,12 @@
 			title: m.us_group_app(),
 			rows: [
 				{
+					href: resolve('/(app)/us/features'),
+					label: m.can_title(),
+					icon: 'grid',
+					answer: m.us_can()
+				},
+				{
 					href: resolve('/(app)/settings'),
 					label: m.settings_nav_alerts(),
 					icon: 'bell',
@@ -189,12 +195,6 @@
 					label: m.settings_nav_account(),
 					icon: 'person',
 					answer: data.profile.email
-				},
-				{
-					href: resolve('/(app)/us/features'),
-					label: m.can_title(),
-					icon: 'eye',
-					answer: m.us_can()
 				},
 				...(news > 0 ? [] : [whatsNewRow]),
 				// Only admins see it; the page itself checks again.

@@ -3425,7 +3425,7 @@ export type NotificationKind =
 	| 'vacancy_page'
 	/** The daily digest of new listings (spec 7.4). */
 	| 'digest'
-	/** The other member's replay of the setup steps renamed the household or changed its town (spec 7.1). */
+	/** The person was invited or added to a household (spec 7.1). */
 	| 'household_changed'
 	/** A moving-plan task whose date is near (spec 7.19). */
 	| 'move'

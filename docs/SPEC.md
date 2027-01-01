@@ -410,7 +410,7 @@ A home that shows signs of a rental scam carries a clear warning with the reason
 - Places for commute times (7.8), message templates (7.6), reminder times (7.7).
 - Source on/off toggles.
 - Household members and invitations.
-- 🟡 Default (built 2027-01-01): **What the app can do**, a page under Us in the group about the app. It stands in for a tour: one line for each of the app's main features, grouped by where a household is in its move, at most six to a group, with Moving first once a home is signed. A line opens the feature itself; one about a single home opens on the household's home that has come furthest, else its newest, and says which. A line that has nowhere to go yet says what it will do, without a link, and the group says what it waits for. Nothing is remembered about it and nothing points to it from other pages. It replaces showing the setup wizard again, whose answers are changed where they belong.
+- 🟡 Default (built 2027-01-01): **What the app can do**, a page under Us, first in the group about the app. It stands in for a tour: one line for each of the app's main features, grouped by where a household is in its move, at most six to a group, with Moving first once a home is signed. A line opens the feature itself; one about a single home opens on the household's home that has come furthest, else its newest, and says which. Lines have the name of the page they open. One that has nowhere to go yet is quieter, without a link, and it or its group says when it opens. Nothing is remembered about it; only the setup's last step mentions it. It replaces showing the setup wizard again, whose answers are changed where they belong.
 
 ### 7.14 Housing queues
 

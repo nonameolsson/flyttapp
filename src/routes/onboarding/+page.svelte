@@ -733,6 +733,7 @@
 			{#if invited}<p class="success" role="status">{invited}</p>{/if}
 			<p class="why">{finish.why}</p>
 			<DeviceStep why={finish.push} />
+			<p class="muted">{m.onboarding_can()}</p>
 			<form method="POST" action="?step=device&/finish" use:enhance={submitting}>
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 				{@render actions(finish.button)}
