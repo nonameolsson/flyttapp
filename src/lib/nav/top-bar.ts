@@ -247,8 +247,10 @@ export function topBar(routeId: string | null, data: TopBarData): TopBar | null 
 	// Under Vi while they have no tabs of their own.
 	if ((routeId === '/(app)' || routeId === '/(app)/ongoing') && !bar.back)
 		return { ...bar, back: toUs() };
-	// Hitta is not there to go back to, except from a view within it.
-	return bar.back?.href === resolve('/(app)') && !bar.back.within
+	// Hitta is not there to go back to, except from a view within it or its settings.
+	return bar.back?.href === resolve('/(app)') &&
+		!bar.back.within &&
+		!routeId?.startsWith('/(app)/search')
 		? { ...bar, back: bar.back.cancels ? { ...bar.back, href: toMove().href } : toMove() }
 		: bar;
 }
