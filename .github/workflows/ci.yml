@@ -9,6 +9,20 @@ permissions:
   contents: read
 
 jobs:
+  # The slowest check by far, so it has a job of its own beside the others.
+  # ESLint runs on two threads: each needs about 5 GB, and with four a runner
+  # (16 GB) ran out of memory. Plain `npm run lint` stays on one thread.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint -- --concurrency 2
+
   app:
     runs-on: ubuntu-latest
     steps:
@@ -18,7 +32,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
       - run: npm run check
       - run: npm test
       - run: npm run build
@@ -117,7 +130,7 @@ jobs:
   # Release workflow (release.yml).
   staging:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [app, database]
+    needs: [lint, app, database]
     runs-on: ubuntu-latest
     environment:
       name: staging
