@@ -1878,6 +1878,7 @@
 						? m.fit_3d_windows_yours()
 						: m.fit_3d_windows()
 					: m.fit_3d_no_windows()}
+				{#if windows?.length}{m.fit_3d_windows_high()}{/if}
 				{wayIn.doors.length > 0
 					? data.own.doors
 						? m.fit_3d_doors_yours()
