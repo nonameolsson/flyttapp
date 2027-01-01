@@ -10,7 +10,7 @@ import {
 	suggestedUntil
 } from '#lib/helper-link.ts';
 import { addDays } from '#lib/move-plan.ts';
-import { keptUntil, lastDayOf, withRoute } from '#lib/invite.ts';
+import { INVITE_DEFAULTS, keptUntil, lastDayOf, withRoute } from '#lib/invite.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { todayIn } from '#lib/queues.ts';
 import { inviteActions } from '#lib/server/invite-actions.ts';
@@ -21,7 +21,8 @@ const today = () => todayIn('Europe/Stockholm');
 
 /** Who helps with the move: the invite, the answers and the links (spec 7.19). */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
-	const [listing, plan, preview] = await Promise.all([
+	const from = today();
+	const [listing, plan, preview, asSeen] = await Promise.all([
 		locals.supabase
 			.from('listing')
 			.select('id, title, address, type, area')
@@ -32,11 +33,17 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.select('id, move_in_on')
 			.eq('listing_id', params.id)
 			.maybeSingle(),
-		locals.supabase.rpc('preview_helper_page', { p_listing_id: params.id })
+		locals.supabase.rpc('preview_helper_page', { p_listing_id: params.id }),
+		locals.supabase.rpc('preview_move_invite', {
+			p_listing_id: params.id,
+			p_on: from,
+			p_coming: false
+		})
 	]);
 	// An invalid id is not a server error.
 	if (listing.error?.code === '22P02') error(404, 'Not found');
-	if (listing.error || plan.error || preview.error) error(500, 'The links could not be loaded');
+	if (listing.error || plan.error || preview.error || asSeen.error)
+		error(500, 'The links could not be loaded');
 	if (!listing.data) error(404, 'Not found');
 	// The boxes belong to the plan, which is made first.
 	if (!plan.data || !preview.data)
@@ -52,14 +59,18 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.order('created_at', { ascending: false }),
 		locals.supabase
 			.from('move_part')
-			.select('id, kind, name, day, starts_at, ends_at, town, floor, lift, needed')
+			.select('id, kind, name, day, starts_at, ends_at, town, street, parking, floor, lift, needed')
 			.eq('plan_id', planId)
 			.order('created_at'),
-		locals.supabase.from('move_invite').select('open').eq('plan_id', planId).maybeSingle(),
+		locals.supabase
+			.from('move_invite')
+			.select('open, show_times, show_addresses, addresses_to, show_names, keep_days')
+			.eq('plan_id', planId)
+			.maybeSingle(),
 		locals.supabase
 			.from('move_helper')
 			.select(
-				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, move_helper_part (part_id, day, starts_at)'
+				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, move_helper_part (part_id, day, starts_at, time_known)'
 			)
 			.eq('plan_id', planId)
 			.order('created_at')
@@ -80,7 +91,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	);
 	if (views.some((view) => view.error)) error(500, 'The links could not be loaded');
 
-	const from = today();
+	const settings = invite.data ?? INVITE_DEFAULTS;
 	/** When the move is done, which the links are to last until. */
 	const lastDay = lastDayOf(moveOn, parts.data);
 	return {
@@ -89,6 +100,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		moveOn,
 		/** Where the new home is, for the part about moving in. */
 		town: listing.data.area,
+		street: listing.data.address,
+		/** The invite as it is today to who just looks. */
+		asSeen: asSeen.data,
+		settings,
 		today: from,
 		lastDay,
 		parts: withRoute(parts.data),
@@ -98,12 +113,20 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			moved: move_helper_part
 				.filter((said) => {
 					const part = parts.data.find(({ id }) => id === said.part_id);
-					return part && (part.day !== said.day || part.starts_at !== said.starts_at);
+					return (
+						part &&
+						(part.day !== said.day || (said.time_known && part.starts_at !== said.starts_at))
+					);
 				})
 				.map(({ part_id }) => part_id)
 		})),
 		open: invite.data?.open ?? false,
-		keptUntil: keptUntil(parts.data, moveOn),
+		keptUntil: keptUntil(
+			parts.data,
+			moveOn,
+			// The first that go: an answer is never kept for longer than it was promised.
+			Math.min(settings.keep_days, ...people.data.map((one) => one.keep_days))
+		),
 		days: {
 			first: from,
 			last: lastUntil(lastDay, from),

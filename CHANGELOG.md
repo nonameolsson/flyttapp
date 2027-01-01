@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Välj vad vännerna ser i inbjudan
+
+Ni väljer själva när tider och gatuadresser visas för vännerna som hjälper er att flytta.
+
+Skriv gatuadress och parkering på det ni behöver hjälp med under Medhjälpare. Under Det vännerna ser väljer ni sedan om det ska visas nu, en tid före flytten eller inte alls. Från början visas adressen en vecka före, bara för dem som har tackat ja, och ni får en notis när det händer. Ni kan också välja om vännerna ska se vilka som kommer och hur länge svaren sparas. På samma sida ser ni inbjudan så som vännerna ser den.
+
+Spec: 7.19, 8, 10.
+
 ## 2027-01-01 — Added — Bestäm vad som händer med varje möbel
 
 Ni kan säga vilka möbler som följer med i flytten, och vilka ni säljer, ger bort eller slänger.

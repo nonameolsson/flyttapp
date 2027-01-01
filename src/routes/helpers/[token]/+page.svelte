@@ -6,6 +6,7 @@
 	import { dropCopy, keepCopy, KEPT_AT, renewCopy } from '#lib/helpers/copy.ts';
 	import { hasBoxes } from '#lib/helper-link.ts';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
+	import PartAddresses from '#lib/helpers/PartAddresses.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
 	import { boxesFirst, partName, partWhen, partWhere, thanks } from '#lib/invite.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -182,6 +183,8 @@
 	{#if invite || yes.length > 0}
 		<InviteAnswer
 			parts={invite?.parts ?? []}
+			names={invite?.names}
+			keepDays={invite?.keep_days ?? mine?.keep_days ?? 14}
 			{locale}
 			{today}
 			{mine}
@@ -215,6 +218,7 @@
 								.filter(Boolean)
 								.join(' · ')}
 						</p>
+						<PartAddresses addresses={part.addresses} locale={link.locale} />
 					{/each}
 				</div>
 			{/if}

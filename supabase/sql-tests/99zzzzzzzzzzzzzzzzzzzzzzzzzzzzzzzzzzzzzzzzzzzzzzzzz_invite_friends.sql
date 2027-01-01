@@ -147,9 +147,10 @@ select test.assert(
 	:'payload'::jsonb #> '{invite,parts,1}' = jsonb_build_object(
 		'id', :'out_id', 'kind', 'out', 'name', null, 'day', pg_temp.today() + 5,
 		'starts_at', '09:00', 'ends_at', '12:00', 'town', 'Exempelstad', 'floor', 3, 'lift', false,
-		'needed', 4, 'coming', 1
+		'needed', 4, 'coming', 1, 'who', '[]'::jsonb, 'times_from', null, 'time_unsaid', false,
+		'addresses', '[]'::jsonb, 'addresses_from', null, 'addresses_if_coming', false
 	) and jsonb_array_length(:'payload'::jsonb #> '{invite,parts}') = 3
-		and (select count(*) from jsonb_object_keys(:'payload'::jsonb -> 'invite')) = 1,
+		and (select count(*) from jsonb_object_keys(:'payload'::jsonb -> 'invite')) = 3,
 	'the parts by day, with these fields and no others');
 select test.assert(position('emlig' in :'payload') = 0 and position('Alex' in :'payload') = 0,
 	'no name, note or address');

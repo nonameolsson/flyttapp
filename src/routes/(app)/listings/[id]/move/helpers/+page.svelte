@@ -10,12 +10,13 @@
 	import InviteParts from '#lib/helpers/InviteParts.svelte';
 	import InvitePeople from '#lib/helpers/InvitePeople.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
-	import { boxesFirst, byTime } from '#lib/invite.ts';
+	import { addressRule, boxesFirst, settingsSay } from '#lib/invite.ts';
 	import { formatShortDate, formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatQueueDate } from '#lib/queues.ts';
+	import type { MovePartKind } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import '#lib/finance/finance.css';
 
@@ -28,15 +29,15 @@
 	);
 	const ahead = $derived(data.parts.some(({ day }) => day >= data.today));
 	const answers = $derived(form && 'about' in form ? form : null);
-	/** The parts as the invite shows them. */
-	const shownParts = $derived(
-		data.parts
-			.map((part) => ({
-				...part,
-				coming: data.people.filter((one) => one.parts.includes(part.id)).length
-			}))
-			.sort(byTime)
-	);
+	/** When friends see the address that is being written. */
+	const rule = (part: { id?: string; kind: MovePartKind; day: string }) =>
+		addressRule(
+			data.settings,
+			part.day,
+			[...data.parts.filter(({ id }) => id !== part.id), part],
+			data.today,
+			data.language
+		);
 	let changingInvite = $state(false);
 	const invited = (done: () => string) =>
 		kept({
@@ -212,6 +213,8 @@
 		moveOn={data.moveOn}
 		today={data.today}
 		town={data.town}
+		street={data.street}
+		addressRule={rule}
 		form={answers}
 		onsaid={(text: string) => (said = text)}
 	/>
@@ -271,14 +274,21 @@
 				{#if working}{m.invite_open_links()}{/if}
 			</p>
 		{/if}
-		{#if !data.open && data.parts.length > 0}
-			<details>
-				<summary>{m.helpers_preview()}</summary>
-				<div class="preview" lang={draft.language}>
-					<p class="preview-name">{m.invite_page_title({}, { locale: draft.language })}</p>
-					<InviteAnswer parts={shownParts} locale={draft.language} today={data.today} own />
-				</div>
-			</details>
+		{#if data.parts.length > 0}
+			<div class="shows">
+				<h3>{m.invite_settings_title()}</h3>
+				<ul>
+					{#each settingsSay(data.settings, data.parts, data.today, data.language) as line (line)}<li>
+							{line}
+						</li>{/each}
+				</ul>
+				<a
+					class="tap"
+					href={resolve('/(app)/listings/[id]/move/helpers/shows', { id: data.listing.id })}
+				>
+					{m.invite_settings_open()}
+				</a>
+			</div>
 		{/if}
 		{#if !data.open && ahead}
 			<form
@@ -405,7 +415,14 @@
 		<div class="preview" lang={draft.language}>
 			{#if asksFirst}
 				<p class="preview-name">{m.invite_page_title({}, { locale: draft.language })}</p>
-				<InviteAnswer parts={shownParts} locale={draft.language} today={data.today} own />
+				<InviteAnswer
+					parts={data.asSeen?.parts ?? []}
+					names={data.settings.show_names}
+					keepDays={data.settings.keep_days}
+					locale={draft.language}
+					today={data.today}
+					own
+				/>
 			{:else}
 				<p class="preview-name">{m.helpers_page_title({}, { locale: draft.language })}</p>
 				{#if hasBoxes(shown)}<p>{m.helpers_page_lead({}, { locale: draft.language })}</p>{/if}
@@ -599,6 +616,16 @@
 	.invite > *,
 	.invite h2 {
 		margin: 0;
+	}
+
+	.shows h3,
+	.shows ul {
+		margin: 0;
+	}
+
+	.shows ul {
+		padding: 0;
+		list-style: none;
 	}
 
 	/* Not opened yet, which is no fault. */

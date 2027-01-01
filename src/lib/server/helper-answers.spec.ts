@@ -1,6 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
-import type { Database, PendingHelperAnswers } from '#lib/supabase/database.types.ts';
+import type {
+	Database,
+	PendingAddressNotice,
+	PendingHelperAnswers
+} from '#lib/supabase/database.types.ts';
 import { sendHelperAnswers } from './helper-answers.ts';
 import type { PushOutcome, PushSender } from './push.ts';
 
@@ -28,7 +32,11 @@ const recipient = (values: Partial<PendingHelperAnswers> = {}): PendingHelperAns
 });
 
 /** Just enough of the Supabase client, recording each write. */
-function fakeAdmin(recipients: PendingHelperAnswers[], pruneError: string | null = null) {
+function fakeAdmin(
+	recipients: PendingHelperAnswers[],
+	pruneError: string | null = null,
+	addresses: PendingAddressNotice[] = []
+) {
 	const writes: { table: string; op: string; value?: unknown }[] = [];
 	const wrote = (table: string, op: string, value?: unknown) => {
 		writes.push({ table, op, value });
@@ -39,7 +47,7 @@ function fakeAdmin(recipients: PendingHelperAnswers[], pruneError: string | null
 			Promise.resolve(
 				name === 'prune_move_helpers'
 					? { data: 2, error: pruneError && { message: pruneError } }
-					: { data: recipients, error: null }
+					: { data: name === 'pending_address_notices' ? addresses : recipients, error: null }
 			),
 		from: (table: string) => ({
 			select: () => ({ eq: () => ({ is: () => Promise.resolve({ count: 0, error: null }) }) }),
@@ -104,5 +112,40 @@ describe('sendHelperAnswers', () => {
 		const result = await sendHelperAnswers(admin, sender('sent'), DAY);
 		expect(result.sent).toBe(1);
 		expect(result.error).toContain('made up');
+	});
+
+	it('tells once that the addresses show, and again only if no device received it', async () => {
+		const { user_id, language, preferences, subscriptions, plan_id, listing_id } = recipient();
+		const due: PendingAddressNotice = {
+			user_id,
+			language,
+			preferences,
+			subscriptions,
+			plan_id,
+			listing_id,
+			told: null,
+			shown_on: '2027-01-13',
+			to: 'coming'
+		};
+		const told = (writes: { table: string }[]) =>
+			writes.filter(({ table }) => table === 'move_address_notice');
+		const first = fakeAdmin([], null, [due]);
+		const send = sender('sent');
+		expect(await sendHelperAnswers(first.admin, send, DAY)).toMatchObject({ addresses: 1 });
+		expect(send.mock.calls[0][1]).toMatchObject({ title: 'Nu visas adresserna på inbjudan' });
+		expect(told(first.writes)).toMatchObject([
+			{ op: 'upsert', value: { plan_id, user_id, shown_on: '2027-01-13' } }
+		]);
+
+		const held = fakeAdmin([], null, [due]);
+		expect(await sendHelperAnswers(held.admin, sender('sent'), NIGHT)).toMatchObject({
+			held: 1,
+			addresses: 0
+		});
+		expect(held.writes).toEqual([]);
+
+		const lost = fakeAdmin([], null, [due]);
+		expect(await sendHelperAnswers(lost.admin, sender('failed'), DAY)).toMatchObject({ failed: 1 });
+		expect(told(lost.writes).at(-1)).toMatchObject({ op: 'delete' });
 	});
 });

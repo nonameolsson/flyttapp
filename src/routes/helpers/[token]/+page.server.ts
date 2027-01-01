@@ -66,7 +66,8 @@ const REFUSED = {
 export const actions: Actions = {
 	/** A friend answers, or changes their answer from the same browser. */
 	answer: async ({ cookies, locals, params, request }) => {
-		const { values, error: wrong } = parseAnswerForm(await request.formData());
+		const form = await request.formData();
+		const { values, error: wrong } = parseAnswerForm(form);
 		if (wrong) return fail(400, { problem: wrong, values });
 		const guest = guestOf(cookies) ?? crypto.randomUUID();
 		const { error: refused } = await locals.supabase.rpc('answer_move_invite', {
@@ -75,7 +76,8 @@ export const actions: Actions = {
 			p_name: values.name,
 			p_parts: values.parts,
 			p_declined: values.declined,
-			p_note: values.note || null
+			p_note: values.note || null,
+			p_named: form.get('named') === 'yes'
 		});
 		if (refused) {
 			const known = REFUSED[refused.message as keyof typeof REFUSED];
@@ -83,6 +85,23 @@ export const actions: Actions = {
 			return fail(known ? 400 : 500, { problem: known ?? ('failed' as const), values });
 		}
 		rememberGuest(cookies, guest);
+		return { answered: true };
+	},
+
+	/** Whether the others with the link see this friend's name. */
+	named: async ({ cookies, locals, params, request }) => {
+		const guest = guestOf(cookies);
+		if (!guest) return fail(400, { notNamed: true });
+		const { error: refused } = await locals.supabase.rpc('name_move_helper', {
+			p_token: params.token,
+			p_guest: guest,
+			p_named: (await request.formData()).get('named') === 'yes'
+		});
+		if (refused) {
+			if (refused.message !== 'invite_closed')
+				console.error('Showing a friend’s name failed', refused.code);
+			return fail(400, { notNamed: true });
+		}
 		return { answered: true };
 	}
 };

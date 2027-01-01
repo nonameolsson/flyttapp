@@ -4,19 +4,22 @@
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import {
-		INVITE_KEPT_DAYS,
+		comesLater,
 		INVITE_LIMITS,
 		looksLikeCode,
+		noAddress,
 		partName,
 		partStands,
 		partWhen,
 		partWhere,
 		thanks,
+		whoComes,
 		type AnsweredPart,
 		type AnswerError,
 		type AnswerValues,
 		type InvitePart
 	} from '#lib/invite.ts';
+	import PartAddresses from '#lib/helpers/PartAddresses.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Language, MoveAnswer } from '#lib/supabase/database.types.ts';
 
@@ -24,6 +27,8 @@
 
 	let {
 		parts,
+		names: named = false,
+		keepDays,
 		locale,
 		today,
 		mine = null,
@@ -38,6 +43,10 @@
 	}: {
 		/** What is asked for; none once the invite is closed. */
 		parts: readonly InvitePart[];
+		/** Those who come are named to everyone with the link, if they agree. */
+		names?: boolean;
+		/** How long a new answer is kept after the last part. */
+		keepDays: number;
 		/** The page's own, which need not be the app's. */
 		locale: Language;
 		today: string;
@@ -67,7 +76,7 @@
 	const going = $derived(mine?.parts.filter(({ day }) => day >= today) ?? []);
 	const moved = $derived(going.some(({ was }) => was !== null));
 
-	const asking = $derived(!closed && (own || !mine || changing));
+	const asking = $derived(!closed && (!mine || changing));
 	const first = untrack(
 		() => values ?? (mine ? { ...mine, parts: mine.parts.map(({ id }) => id) } : null)
 	);
@@ -125,7 +134,7 @@
 		}
 	}
 
-	let sending = $state<'yes' | 'no' | null>(null);
+	let sending = $state<'yes' | 'no' | 'name' | null>(null);
 	let lost = $state(false);
 	/** What is wrong is taken away when that field is changed. */
 	let fixed = $state(false);
@@ -201,6 +210,24 @@
 			else focus(gone.length > 0 && !lost ? 'answer-parts' : 'answer-error');
 		};
 	};
+	let nameLost = $state(false);
+	/** To be named to the others, or not any more: theirs to say, apart from the answer. */
+	const nameMe: SubmitFunction = () => {
+		sending = 'name';
+		nameLost = false;
+		return async ({ result, update }) => {
+			if (result.type === 'success') {
+				await update({ reset: false });
+				onsent?.();
+			} else {
+				nameLost = true;
+				if (result.type === 'failure') await onrefused?.();
+			}
+			sending = null;
+			await tick();
+			focus('name-me');
+		};
+	};
 	/** Everything that is missing is said at once, before anything is sent. */
 	const checked: SubmitFunction = (input) => {
 		const yes = input.formData.get('answer') === 'yes';
@@ -231,6 +258,7 @@
 				{#each going as part (part.id)}
 					<li class="part">
 						{@render about(part)}
+						<PartAddresses addresses={part.addresses} {locale} />
 						{#if part.was}
 							<strong>
 								{m.invite_page_was({ when: partWhen(part.was, today, locale) }, options)}
@@ -245,12 +273,14 @@
 					<input type="hidden" name="name" value={mine.name} />
 					<input type="hidden" name="note" value={mine.note ?? ''} />
 					{#each going as { id } (id)}<input type="hidden" name="part" value={id} />{/each}
+					{#if mine.named}<input type="hidden" name="named" value="yes" />{/if}
 					<button type="submit" name="answer" value="yes" disabled={sending !== null}>
 						{sending ? m.invite_page_sending({}, options) : m.invite_page_still_yes({}, options)}
 					</button>
 				</form>
 			{/if}
-			<p>{m.invite_page_address({}, options)}</p>
+			{#each comesLater(going, locale) as line (line)}<p>{line}</p>{/each}
+			{#if noAddress(going)}<p>{m.invite_page_address({}, options)}</p>{/if}
 		{:else if ahead.length > 0}
 			<p>
 				{mine.declined
@@ -259,9 +289,29 @@
 			</p>
 		{/if}
 		{#if mine.note}<p class="note">”{mine.note}”</p>{/if}
+		{#if named && !closed && !own && going.length > 0}
+			<form class="still" method="POST" action="?/named" use:enhance={nameMe}>
+				<p>
+					{mine.named ? m.invite_page_named({}, options) : m.invite_page_not_named({}, options)}
+				</p>
+				<button
+					type="submit"
+					class="secondary"
+					id="name-me"
+					name="named"
+					value={mine.named ? 'no' : 'yes'}
+					disabled={sending !== null}
+				>
+					{mine.named ? m.invite_page_name_hide({}, options) : m.invite_page_name_show({}, options)}
+				</button>
+				{#if nameLost}
+					<p class="error" role="alert">{m.invite_error_lost({}, options)}</p>
+				{/if}
+			</form>
+		{/if}
 		{#if closed}
 			<p class="muted small">{m.invite_page_closed_mine({}, options)}</p>
-		{:else if ahead.length > 0}
+		{:else if ahead.length > 0 && !own}
 			<button type="button" class="secondary" onclick={change}>
 				{m.invite_page_change({}, options)}
 			</button>
@@ -302,11 +352,25 @@
 									}}
 								/>
 								{@render about(part)}
+								{#each part.addresses as { street }, i (i)}
+									<span>
+										{#if part.addresses.length > 1}
+											{i === 0
+												? m.invite_address_from({}, options)
+												: m.invite_address_to({}, options)}
+										{/if}
+										{street}
+									</span>
+								{/each}
 								<span class="stands">{partStands(part, locale)}</span>
+								{#if whoComes(part, locale)}
+									<span class="stands">{whoComes(part, locale)}</span>
+								{/if}
 							</label>
 						</li>
 					{/each}
 				</ul>
+				{#each comesLater(ahead, locale) as line (line)}<p class="later">{line}</p>{/each}
 			</fieldset>
 			<div class="field">
 				<label for="answer-name">{m.invite_page_name({}, options)}</label>
@@ -320,8 +384,19 @@
 					bind:value={name}
 					oninput={() => ((fixed = true), (missing.name = false))}
 					aria-invalid={wrong.name ? true : undefined}
-					aria-describedby={wrong.name ? 'name-error' : undefined}
+					aria-describedby={[named && 'name-seen', wrong.name && 'name-error']
+						.filter(Boolean)
+						.join(' ') || undefined}
 				/>
+				{#if named}
+					<!-- Who has said no to it says yes on the answer, not by changing it. -->
+					{#if !mine || mine.named}<input type="hidden" name="named" value="yes" />{/if}
+					<p class="muted small" id="name-seen">
+						{!mine || mine.named
+							? m.invite_page_name_seen({}, options)
+							: m.invite_page_not_named({}, options)}
+					</p>
+				{/if}
 				{#if wrong.name}
 					<p class="field-error" id="name-error" role="alert">{messages.name({}, options)}</p>
 				{/if}
@@ -382,7 +457,8 @@
 	</p>
 {/if}
 <p class="muted small">
-	{m.invite_page_kept({ days: INVITE_KEPT_DAYS }, options)}
+	{named ? m.invite_page_kept_named({}, options) : m.invite_page_kept_count({}, options)}
+	{m.invite_page_kept_days({ days: !asking && mine ? mine.keep_days : keepDays }, options)}
 	<a class="tap" href={resolve('/privacy')}>{m.invite_page_privacy({}, options)}</a>
 </p>
 
@@ -477,6 +553,10 @@
 
 	.stands {
 		color: var(--color-muted);
+	}
+
+	.later {
+		margin: 0.25rem 0 0;
 	}
 
 	.code {
