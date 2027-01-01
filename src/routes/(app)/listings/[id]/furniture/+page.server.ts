@@ -351,24 +351,8 @@ export const actions: Actions = {
 		return { doored: true };
 	},
 
-	/** Every room on the plan at once, as the member left them. */
-	rooms: async ({ request, locals, params }) => {
-		const form = await request.formData();
-		const { plan, turn } = drawingOf(form);
-		const rooms = turn(parseRooms(jsonOf(form, 'rooms')), (all) => all.map(mirrorBox));
-		if (!rooms || !plan) return fail(400, { roomsProblem: 'invalid' as const });
-		const { error: saveError } = await locals.supabase
-			.from('plan_rooms')
-			.upsert({ listing_id: params.id, plan_url: plan, rooms: rooms as unknown as Json });
-		if (saveError) {
-			console.error('Saving the rooms on a floor plan failed', saveError.code, saveError.message);
-			return fail(500, { roomsProblem: 'failed' as const });
-		}
-		return { roomed: true };
-	},
-
 	/**
-	 * The windows, the doors and a moved balcony, all at once. What the form leaves out is not
+	 * The rooms, the windows and the doors, all at once. What the form leaves out is not
 	 * changed, so that the AI's stand until a member has said otherwise.
 	 */
 	openings: async ({ request, locals, params }) => {

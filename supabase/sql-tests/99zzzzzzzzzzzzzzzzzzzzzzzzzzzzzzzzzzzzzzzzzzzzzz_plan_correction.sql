@@ -82,6 +82,28 @@ update public.plan_reading set reading = reading || '{"windows": [{"x1": 0.2, "y
 set role authenticated;
 select test.assert((select windows = '[]' from public.plan_correction), 'no windows is an answer too');
 
+-- A balcony outside the landlord's picture, with a window in its wall, its door and a chair on it.
+select public.save_plan_openings('00000000-0000-0000-0000-0000e3990b01', 'p',
+	'[{"x1": -0.3, "y1": 0.2, "x2": -0.3, "y2": 0.3}]',
+	'[{"x": 0.5, "y": 0.2, "was_x": 0.5, "was_y": 0.2}, {"x": 0.1, "y": 0.2, "was_x": 0.1, "was_y": 0.2},
+		{"x": -0.05, "y": 0.5, "was_x": 0.2, "was_y": 0.5}]',
+	'[{"name": "Balkong", "x1": -0.3, "y1": 0.1, "x2": -0.05, "y2": 1.4}]');
+insert into public.furniture (name, width_cm, depth_cm) values ('Solstol', 60, 60);
+insert into public.furniture_place (listing_id, plan_url, furniture_id, x, y)
+select '00000000-0000-0000-0000-0000e3990b01', 'p', id, -0.2, 0.3 from public.furniture where name = 'Solstol';
+insert into public.plan_measure (listing_id, plan_url, room, x, y, width_cm) values
+	('00000000-0000-0000-0000-0000e3990b01', 'p', 'Balkong', -0.2, 0.3, 200);
+select test.assert(
+	(select rooms #>> '{0,x1}' = '-0.3' from public.plan_rooms)
+		and (select width_cm = 80 from public.plan_door where x < 0)
+		and (select count(*) = 1 from public.furniture_place where x < 0),
+	'what is outside the picture is kept');
+select test.assert_raises(
+	$$update public.furniture_place set x = -0.6$$, 'furniture_place_x_check', 'but not far from it');
+select public.save_plan_openings('00000000-0000-0000-0000-0000e3990b01', 'p', '[]',
+	'[{"x": 0.5, "y": 0.2, "was_x": 0.5, "was_y": 0.2}, {"x": 0.1, "y": 0.2, "was_x": 0.1, "was_y": 0.2},
+		{"x": 0.2, "y": 0.5, "was_x": -0.05, "was_y": 0.5}]', null);
+
 -- Mirrored, the way the app saves it.
 insert into public.plan_correction (listing_id, plan_url, mirrored) values
 	('00000000-0000-0000-0000-0000e3990b01', 'p', true)

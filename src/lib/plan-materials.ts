@@ -3,7 +3,14 @@
 // the walls and sizes are the floor plan's. The model call is in src/lib/server/plan-materials.ts.
 import type { ModelMessage } from 'ai';
 import { z } from 'zod';
-import { MAX_ROOMS, onDrawing, roomAt, type Point, type Room } from '#lib/furniture.ts';
+import {
+	isByDrawing,
+	MAX_ROOMS,
+	onDrawing,
+	roomAt,
+	type Point,
+	type Room
+} from '#lib/furniture.ts';
 import type { Size } from '#lib/plan-reading.ts';
 
 export const FLOOR_KINDS = ['wood', 'tiles', 'plain'] as const;
@@ -186,7 +193,7 @@ export function parseMaterials(value: unknown): Materials | null {
 	for (const item of rooms as unknown[]) {
 		if (typeof item !== 'object' || item === null) return null;
 		const { x, y, floor, wall } = item as Record<string, unknown>;
-		if (!isShare(x) || !isShare(y)) return null;
+		if (!isByDrawing(x) || !isByDrawing(y)) return null;
 		const look = { floor: parseSurface(floor, FLOOR_KINDS), wall: parseSurface(wall, WALL_KINDS) };
 		if ((floor && !look.floor) || (wall && !look.wall)) return null;
 		looks.push({ x, y, ...look });

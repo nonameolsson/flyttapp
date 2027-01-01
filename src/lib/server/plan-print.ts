@@ -4,6 +4,7 @@ import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { listingName } from '#lib/listings/labels.ts';
 import { coverDrawn } from '#lib/plan-clear.ts';
 import {
+	onPaper,
 	partToPrint,
 	furnishingOf,
 	numberFurniture,
@@ -245,10 +246,10 @@ export async function printPicture(
 					rooms
 				)
 			: null;
-	const grey = new Uint8Array(width * height);
-	for (let i = 0, at = 0; i < grey.length; i++, at += 4) {
+	const drawing = new Uint8Array(width * height);
+	for (let i = 0, at = 0; i < drawing.length; i++, at += 4) {
 		const from = cover?.[at + 3] ? cover : data;
-		grey[i] = Math.round(0.299 * from[at] + 0.587 * from[at + 1] + 0.114 * from[at + 2]);
+		drawing[i] = Math.round(0.299 * from[at] + 0.587 * from[at + 1] + 0.114 * from[at + 2]);
 	}
 	const ratio = width / height;
 	// The scale that the app shows. The rooms are the drawing's own: the paper has its walls.
@@ -263,22 +264,30 @@ export async function printPicture(
 			y2: place.y + half.y
 		};
 	});
+	const keep = [...rooms, ...standing].map(({ x1, y1, x2, y2 }) => ({
+		x1: x1 * width,
+		y1: y1 * height,
+		x2: x2 * width,
+		y2: y2 * height
+	}));
+	// A balcony can be outside the landlord's picture: the paper is then larger than it.
+	const { grey, size, left, top } = onPaper(drawing, { width, height }, keep);
 	const part = partToPrint(
 		grey,
-		{ width, height },
-		[...rooms, ...standing].map(({ x1, y1, x2, y2 }) => ({
-			x1: x1 * width,
-			y1: y1 * height,
-			x2: x2 * width,
-			y2: y2 * height
+		size,
+		keep.map(({ x1, y1, x2, y2 }) => ({
+			x1: x1 + left,
+			y1: y1 + top,
+			x2: x2 + left,
+			y2: y2 + top
 		}))
 	);
-	const tone = await toneUnder(grey, { width, height });
+	const tone = await toneUnder(grey, size);
 	for (let i = 0; i < grey.length; i++) {
 		const plain = tone[i] < LIGHT ? grey[i] : Math.min(255, (grey[i] * 255) / (tone[i] * EVEN));
 		grey[i] = DARKEST + Math.round((plain * (255 - DARKEST)) / 255);
 	}
-	const jpeg = await sharp(grey, { raw: { width, height, channels: 1 } })
+	const jpeg = await sharp(grey, { raw: { ...size, channels: 1 } })
 		.extract({
 			left: part.x1,
 			top: part.y1,
@@ -291,10 +300,10 @@ export async function printPicture(
 	return {
 		jpeg: new Uint8Array(jpeg),
 		part: {
-			x1: part.x1 / width,
-			y1: part.y1 / height,
-			x2: part.x2 / width,
-			y2: part.y2 / height
+			x1: (part.x1 - left) / width,
+			y1: (part.y1 - top) / height,
+			x2: (part.x2 - left) / width,
+			y2: (part.y2 - top) / height
 		},
 		ratio,
 		drawingCm

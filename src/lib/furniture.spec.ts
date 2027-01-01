@@ -8,6 +8,7 @@ import {
 	movedRoom,
 	newRoom,
 	onDrawing,
+	OUTSIDE,
 	parseCount,
 	parseDoorPlace,
 	parseDoorWidth,
@@ -84,7 +85,7 @@ describe('a door', () => {
 
 	it('is known by its place on the drawing', () => {
 		expect(parseDoorPlace(form({ x: '0.4321', y: '0.5' }))).toEqual({ x: 0.4321, y: 0.5 });
-		expect(parseDoorPlace(form({ x: '1.2', y: '0.5' }))).toBeNull();
+		expect(parseDoorPlace(form({ x: '1.6', y: '0.5' }))).toBeNull();
 		expect(parseDoorPlace(form({ x: '0.4' }))).toBeNull();
 	});
 });
@@ -171,7 +172,7 @@ describe('rooms', () => {
 			null,
 			[1],
 			[{ ...room, name: '' }],
-			[{ ...room, x2: 1.1 }],
+			[{ ...room, x2: 1.6 }],
 			[{ ...room, x2: 0.1 }],
 			Array(41).fill(room)
 		])
@@ -288,5 +289,27 @@ describe('new furniture and rooms', () => {
 		expect(unlikelyWidth(400, 1.1, 74)).toBe('small');
 		expect(unlikelyWidth(400, 1.1, null)).toBeNull();
 		expect(unlikelyWidth(100, 1.1, null)).toBe('small');
+	});
+});
+
+describe('outside the drawing', () => {
+	const balcony = { name: 'Balkong', x1: -0.3, y1: 0.2, x2: -0.05, y2: 0.5 };
+	it('keeps a balcony on the paper around the picture', () => {
+		expect(parseRooms([balcony])).toEqual([balcony]);
+		expect(parseRooms([{ ...balcony, x1: -0.6 }])).toBeNull();
+	});
+	it('moves a room past the edge only when it may be there', () => {
+		expect(movedRoom(balcony, { x: -0.4, y: 0.2 }, OUTSIDE).x1).toBe(-0.4);
+		expect(movedRoom(balcony, { x: -0.4, y: 0.2 }).x1).toBe(0);
+		expect(resizedRoom(balcony, 0, { x: -0.9, y: 0.2 }, OUTSIDE).x1).toBe(-0.5);
+	});
+	it('keeps furniture that stands on it', () => {
+		const sent = {
+			plan: 'p',
+			furniture: '11111111-1111-1111-1111-111111111111',
+			place: { x: -0.2, y: 0.3, turn: 0 }
+		};
+		expect(parsePlaceChange(sent)?.place).toEqual(sent.place);
+		expect(parsePlaceChange({ ...sent, place: { x: -0.7, y: 0.3, turn: 0 } })).toBeNull();
 	});
 });

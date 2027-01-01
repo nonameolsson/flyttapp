@@ -827,9 +827,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   pure), `src/lib/server/furniture-estimate.ts` loads it for the feed and the listing page, and
   `src/lib/room-text.ts` words it: never that something fits. `src/lib/server/plan-ahead.ts` reads plans in the
   hourly run (`pending_plan_readings()`, stage `plan_readings`) and looks up the shape (`ratio`) of older drawings.
-  Windows, doors and the balcony are corrected (issue #399) in `openings.svelte.ts` beside the page (the draft; `OpeningTools.svelte`
+  Rooms, windows, doors and the balcony are corrected together (issue #399) in `openings.svelte.ts` beside the page (the draft; `OpeningTools.svelte`
   under the picture, `things` on `PlanBoard.svelte`) with the rules in `src/lib/plan-openings.ts` (pure: what goes to which wall,
-  `movedBalcony()`, `leftOut()`, `withOwn()` lays them over the reading), saved in `plan_correction` by `save_plan_openings()`, which also
+  `movedBalcony()`, `withRoomSides()` what goes with a moved wall, `OUTSIDE` in `furniture.ts` how far outside the landlord's picture a balcony may be, as in the database's checks: clamp a place in the home with `byDrawing()`, and only what is on the picture itself, as the scale's line, with `onDrawing()`; `paper` in `PlanBoard.svelte` is the empty paper shown around it, `leftOut()`, `withOwn()` lays them over the reading), saved in `plan_correction` by `save_plan_openings()`, which also
   moves the doors' `plan_door` rows. Every change to the draft goes through `#change()`, which makes it undoable; `src/lib/kept-openings.ts` keeps it in
   sessionStorage (`dropKeptOpenings()` at sign-out), and `marksOf()` is what the drawing shows of a saved correction. A mirrored plan is only `plan_correction.mirrored`: everything is saved as the landlord's drawing has it,
   turned when it is loaded and back when it is saved (`src/lib/plan-mirror.ts`). Whoever loads something with a place on a plan turns it

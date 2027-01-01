@@ -12,6 +12,8 @@ Date: 2027-01-01. Status: 🟡 Default. Affects: §7.21, §8.
 - Nothing can be saved outside the drawing. A balcony at its edge therefore
   becomes smaller, and the page says so, instead of every position in the app
   being allowed outside the picture.
+  (Replaced the same day: see
+  [the later decision](2027-01-01-correct-the-plan-in-one-place.md).)
 - Mirroring is one mark on the plan, and everything stays saved as the
   landlord's drawing has it. Mirroring twice then gives back exactly what was
   there, and nothing that is saved has to be rewritten.

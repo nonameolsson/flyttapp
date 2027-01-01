@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Rätta hela planritningen på ett ställe
+
+Rum, fönster, dörrar och balkong rättas nu tillsammans, och ni kan lägga till en balkong som saknas.
+
+Under Rätta ritningen trycker ni på det som är fel och drar det rätt, och sparar allt med en knapp. Lägg till balkong ställer en balkong utanför dörren ut, och ni drar den till rätt vägg eller väljer väggen i en lista. Slutar ritningen precis vid väggen blir det tomt papper runt den, så att balkongen får plats. Flyttar ni en vägg följer fönstren i den med. Även ändringar av rum går att ångra.
+
+Spec: 7.21.
+
 ## 2027-01-01 — Added — Flyttdagen på en skärm
 
 Flyttdagens tider, adresser och telefonnummer finns på en sida, som också öppnas utan täckning.

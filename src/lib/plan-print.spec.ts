@@ -6,6 +6,7 @@ import {
 	drawnPart,
 	furnishingOf,
 	numberFurniture,
+	onPaper,
 	partToPrint,
 	placeLabels,
 	placeName,
@@ -300,5 +301,20 @@ describe('partToPrint', () => {
 
 	it('prints all of it while no rooms or furniture are known', () => {
 		expect(partToPrint(page([title, footer]), size, []).y2).toBe(586);
+	});
+});
+
+describe('onPaper', () => {
+	const size = { width: 2, height: 1 };
+	it('leaves a picture that holds everything as it is', () => {
+		const grey = Uint8Array.of(1, 2);
+		const all = onPaper(grey, size, [{ x1: 0, y1: 0, x2: 2, y2: 1 }]);
+		expect(all).toEqual({ grey, size, left: 0, top: 0 });
+	});
+	it('adds white paper for a balcony outside it', () => {
+		const wider = onPaper(Uint8Array.of(1, 2), size, [{ x1: -0.5, y1: 0, x2: 1, y2: 1.5 }]);
+		expect(wider.size).toEqual({ width: 3, height: 2 });
+		expect([wider.left, wider.top]).toEqual([1, 0]);
+		expect([...wider.grey]).toEqual([255, 1, 2, 255, 255, 255]);
 	});
 });
