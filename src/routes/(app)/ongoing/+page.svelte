@@ -14,9 +14,11 @@
 	} from '#lib/listings/compare.ts';
 	import {
 		answerState,
+		formatAgo,
+		formatComingDay,
 		formatNumber,
+		formatPastDay,
 		formatRent,
-		formatShortDate,
 		formatShortDateTime,
 		formatTime,
 		formatUntil,
@@ -32,11 +34,20 @@
 		type StatusTold
 	} from '#lib/listings/listing-changes.ts';
 	import ListingPhoto from '#lib/listings/ListingPhoto.svelte';
-	import { seenHomes, sortOngoing, type OngoingHome, type Step } from '#lib/listings/ongoing.ts';
+	import {
+		isPressing,
+		isSilent,
+		seenHomes,
+		sortOngoing,
+		viewingOver,
+		type OngoingHome,
+		type Step
+	} from '#lib/listings/ongoing.ts';
 	import QueueAskSlip from '#lib/listings/QueueAskSlip.svelte';
 	import MoveSlip from '#lib/move-plan/MoveSlip.svelte';
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 	import { isViewingTime } from '#lib/viewing.ts';
 	import ViewingSlip from '#lib/viewing/ViewingSlip.svelte';
 	import type { PageProps } from './$types';
@@ -89,7 +100,26 @@
 		)
 	);
 	let todo = $derived(ongoing.todo.filter(({ home }) => !nowOn.has(home.id)));
-	let seen = $derived(seenHomes(homes, now).slice(0, COMPARE_MAX));
+	/** A long list is read in two parts: what presses, and what comes after it. */
+	const LONG = 6;
+	let todoParts = $derived.by(() => {
+		const first = todo.filter((step) => isPressing(step, timeZone, now));
+		if (todo.length < LONG || first.length === 0 || first.length === todo.length)
+			return [{ id: 'all', title: '', steps: todo }];
+		const then = todo.slice(first.length);
+		return [
+			{ id: 'first', title: m.ongoing_first(), steps: first },
+			{ id: 'then', title: m.ongoing_then(), steps: then }
+		];
+	});
+	let seen = $derived(seenHomes(homes, now));
+	/** The link to compare stands after the last home that waits for what they thought of it. */
+	let lastSeen = $derived(
+		todo.findLast(({ kind }) => kind === 'rate' || kind === 'decide')?.home.id ?? null
+	);
+	/** Saved homes that can still be applied for, when nothing has a day to keep. */
+	let notApplied = $derived(ongoing.saved.filter((home) => !home.adGone && !home.closes_at).length);
+	let savedInTodo = $derived(ongoing.todo.filter(({ kind }) => kind === 'apply').length);
 	/** Everything that can be picked, in the order the page has it. */
 	let all = $derived([
 		...ongoing.todo.map(({ home }) => home),
@@ -98,6 +128,7 @@
 		...ongoing.signed,
 		...ongoing.ended
 	]);
+	let todoShown = $derived(todo.length > 0 || nowOn.size === 0);
 	let toRegister = $derived(homes.filter((home) => home.byQueue && home.status === 'saved'));
 
 	// Homes picked to compare (two or three) or to share as a list: only in the
@@ -106,12 +137,17 @@
 	let shownParams = $derived((page.shallow?.url ?? page.url).searchParams);
 	let picking = $derived(shownParams.has(COMPARE_PARAM));
 	let picked = $derived(parsePickedIds(shownParams.get(COMPARE_PARAM)));
+	/** Picking begun from the homes seen has those first. */
+	let toPick = $derived.by(() => {
+		if (!page.state.seenFirst) return all;
+		const ids = new Set(seen.map(({ id }) => id));
+		return [...seen, ...all.filter(({ id }) => !ids.has(id))];
+	});
 	let pickedHere = $derived(picked.filter((id) => homes.some((home) => home.id === id)));
 	const pickAddress = (ids: readonly string[]) =>
 		`${resolve('/(app)/ongoing')}?${COMPARE_PARAM}=${ids.join(',')}`;
 
 	let title = $state<HTMLElement>();
-	let pickButton = $state<HTMLButtonElement>();
 	let wasPicking = untrack(() => picking);
 	$effect(() => {
 		if (picking === wasPicking) return;
@@ -119,12 +155,21 @@
 		if (picking) {
 			scrollTo({ top: 0, behavior: 'instant' });
 			title?.focus({ preventScroll: true });
-		} else void refocus(() => pickButton);
+		} else void refocus(() => pickStart());
 	});
 
-	function startPicking() {
+	/** What began the picking: the page has the button in two places, one shown at a time. */
+	let begunBySeen = false;
+	const pickStart = () =>
+		[
+			...document.querySelectorAll<HTMLElement>(begunBySeen ? '.pick-seen' : '.pick-start'),
+			...document.querySelectorAll<HTMLElement>('.pick-start')
+		].find((button) => button.checkVisibility());
+
+	function startPicking(seenFirst = false) {
+		begunBySeen = seenFirst;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in pickAddress()
-		void pushState(pickAddress([]), { ...page.state, picking: true });
+		void pushState(pickAddress([]), { ...page.state, picking: true, seenFirst });
 	}
 
 	function pick(id: string) {
@@ -148,6 +193,8 @@
 	// A saved home marked as applied for, with the way to take it back.
 	let told = $state.raw<StatusTold | null>(null);
 	let held = $state(false);
+	/** The heading of the list the home was in. */
+	let toldFrom = 'saved-title';
 	let said = $state('');
 	let slipHeight = $state(0);
 	$effect(() => {
@@ -167,18 +214,27 @@
 			status: statusText(step.row.status, homes.find((home) => home.id === id)?.byQueue ?? false)
 		});
 
-	const applied = (home: OngoingHome): ReturnType<typeof changeStatus> => {
+	const headingOf = (id: string) => () =>
+		document.getElementById(id) ?? document.getElementById('todo-title') ?? title;
+
+	/** One tap for how a home stands now; `heading` is where the keyboard goes as the home moves. */
+	const markAs = (
+		home: OngoingHome,
+		status: ListingStatusName,
+		heading: string
+	): ReturnType<typeof changeStatus> => {
 		return (input) => {
 			if (sameTap()) return input.cancel();
 			return changeStatus(
 				{ ...home, name: listingName(home) },
-				() => ({ status: 'applied', viewing_at: null, answer_by: null }),
+				() => ({ status, viewing_at: null, answer_by: null }),
 				{
 					onchanged: (change) => {
 						held = false;
 						told = change;
 						said = toldText(change);
-						void refocus(() => document.getElementById('saved-title') ?? title);
+						toldFrom = heading;
+						void refocus(headingOf(heading));
 					},
 					onfailed: () => {
 						if (told?.id === home.id) told = null;
@@ -188,12 +244,12 @@
 		};
 	};
 
-	const day = (value: string) => unbroken(formatShortDate(value, timeZone, now));
+	const ago = (value: string) => unbroken(formatAgo(value, timeZone, now));
 
 	/** When they saw it, and what they thought once both have said. */
 	const seenText = (home: OngoingHome) =>
 		[
-			m.ongoing_seen({ date: day(home.viewingAt!) }),
+			m.ongoing_seen({ date: unbroken(formatPastDay(home.viewingAt!, timeZone, now)) }),
 			home.mean === null ? '' : m.rating_mark_mean({ mean: formatNumber(home.mean) })
 		]
 			.filter(Boolean)
@@ -201,10 +257,7 @@
 
 	/** What the step is about, in one line. */
 	function stepText({ kind, home, due, today }: Step): string {
-		if (kind === 'answer')
-			return m.ongoing_offer({
-				day: due ? offerDayText(due, timeZone, now) : m.offer_slip_no_day()
-			});
+		if (kind === 'answer') return due ? offerDayText(due, timeZone, now) : m.offer_slip_no_day();
 		if (kind === 'when' || !due) return m.status_viewing_no_time();
 		if (kind === 'viewing')
 			return today
@@ -214,7 +267,7 @@
 			return `${seenText(home)} · ${m.ongoing_other_rated({ name: data.other.name })}`;
 		if (kind === 'rate' || kind === 'decide') return seenText(home);
 		const by = (home.byQueue ? m.ongoing_register_by : m.ongoing_apply_by)({
-			date: day(due),
+			date: unbroken(formatComingDay(due, timeZone, now)),
 			when: formatUntil(due, timeZone, now) ?? ''
 		});
 		// They may still write to the landlord, but the ad is no longer there to read.
@@ -264,7 +317,7 @@
 	const facts = (home: OngoingHome) =>
 		[
 			home.rent_sek === null ? null : formatRent(home.rent_sek),
-			home.rooms === null ? null : m.listing_rooms({ rooms: formatNumber(home.rooms) })
+			home.rooms === null ? null : unbroken(m.listing_rooms({ rooms: formatNumber(home.rooms) }))
 		]
 			.filter(Boolean)
 			.join(' · ');
@@ -273,8 +326,9 @@
 	function rowText(home: OngoingHome): string {
 		const gone = home.adGone ? m.ongoing_ad_gone() : '';
 		if (home.status === 'applied') {
-			const date = day(home.changedAt);
-			return (home.byQueue ? m.ongoing_registered : m.ongoing_applied)({ date }) + byWhom(home);
+			const date = ago(home.changedAt);
+			const sent = (home.byQueue ? m.ongoing_registered : m.ongoing_applied)({ date });
+			return [sent + byWhom(home), gone].filter(Boolean).join(' · ');
 		}
 		if (home.status === 'viewing_booked' && home.viewingAt)
 			return `${seenText(home)} · ${m.ongoing_said_yes()}`;
@@ -303,7 +357,15 @@
 	});
 
 	const pickText = (home: OngoingHome) =>
-		[statusText(home.status, home.byQueue), facts(home)].filter(Boolean).join(' · ');
+		[
+			home.status === 'viewing_booked' && viewingOver(home, now)
+				? m.ongoing_pick_seen()
+				: statusText(home.status, home.byQueue),
+			home.mean === null ? '' : m.rating_mark_mean({ mean: formatNumber(home.mean) }),
+			facts(home)
+		]
+			.filter(Boolean)
+			.join(' · ');
 </script>
 
 <svelte:head>
@@ -322,35 +384,77 @@
 	</span>
 {/snippet}
 
+{#snippet score(home: OngoingHome)}
+	{#if home.status === 'saved' && home.score !== null}
+		<span class="score">
+			<span aria-hidden="true">{home.score}</span>
+			<span class="visually-hidden">{m.ongoing_score({ score: home.score })}</span>
+		</span>
+	{/if}
+{/snippet}
+
+{#snippet mark(home: OngoingHome, status: 'applied' | 'rejected', heading: string)}
+	<form class="mark" method="POST" action="?/status" use:enhance={markAs(home, status, heading)}>
+		<input type="hidden" name="id" value={home.id} />
+		<input type="hidden" name="status" value={status} />
+		<button type="submit" class="link">
+			{status === 'rejected'
+				? m.ongoing_came_to_nothing()
+				: home.byQueue
+					? m.status_next_registered()
+					: m.status_next_applied()}<span class="visually-hidden">: {listingName(home)}</span>
+		</button>
+	</form>
+{/snippet}
+
+{#snippet tools()}
+	<a class="button secondary" href="{resolve('/(app)')}?view=saved&layout=map">
+		{m.ongoing_map()}
+	</a>
+	<button type="button" class="secondary pick-start" onclick={() => startPicking()}>
+		<span class="short">{m.ongoing_pick()}<span class="visually-hidden">:</span></span>
+		<span class="why">{m.ongoing_pick_why()}</span>
+	</button>
+{/snippet}
+
+{#snippet compareSeen()}
+	{#if seen.length > COMPARE_MAX}
+		<p class="compare-seen">
+			<button type="button" class="link pick-seen" onclick={() => startPicking(true)}>
+				{m.ongoing_pick_seen_among({ count: seen.length })}
+			</button>
+		</p>
+	{:else if seen.length > 1}
+		<p class="compare-seen">
+			<a class="tap" href="{resolve('/(app)/compare')}?ids={seen.map(({ id }) => id).join(',')}">
+				{m.ongoing_compare_seen({ count: seen.length })}
+			</a>
+		</p>
+	{/if}
+{/snippet}
+
 {#snippet rows(homes: OngoingHome[])}
 	<ul class="rows">
 		{#each homes as home (home.id)}
-			<li class:saved={home.status === 'saved'}>
+			<li class:acts={home.status === 'saved' || isSilent(home, timeZone, now)}>
 				<a class="row" href={resolve('/(app)/listings/[id]', { id: home.id })}>
 					{@render photo(home)}
 					<span class="words">
 						<span class="name">{listingName(home)}</span>
 						<span class="line">{rowText(home)}</span>
 					</span>
-					{#if home.status === 'saved' && home.score !== null}
-						<span class="score">
-							<span aria-hidden="true">{home.score}</span>
-							<span class="visually-hidden">{m.ongoing_score({ score: home.score })}</span>
-						</span>
-					{/if}
+					{@render score(home)}
 				</a>
 				{#if home.status === 'saved'}
-					<form method="POST" action="?/status" use:enhance={applied(home)}>
-						<input type="hidden" name="id" value={home.id} />
-						<input type="hidden" name="status" value="applied" />
-						<button type="submit" class="link">
-							{home.byQueue ? m.status_next_registered() : m.status_next_applied()}<span
-								class="visually-hidden"
-							>
-								: {listingName(home)}
-							</span>
-						</button>
-					</form>
+					<div class="row-actions">{@render mark(home, 'applied', 'saved-title')}</div>
+				{:else if isSilent(home, timeZone, now)}
+					<!-- A long silence: ask again, or let it go. -->
+					<div class="row-actions">
+						<a class="tap" href="{resolve('/(app)/listings/[id]', { id: home.id })}#letter">
+							{m.ongoing_write_again()}<span class="visually-hidden">: {listingName(home)}</span>
+						</a>
+						{@render mark(home, 'rejected', 'waiting-title')}
+					</div>
 				{/if}
 			</li>
 		{/each}
@@ -367,14 +471,7 @@
 			{m.ongoing_pick_stop()}
 		</button>
 	{:else if all.length > 0}
-		<div class="tools">
-			<a class="button secondary" href="{resolve('/(app)')}?view=saved&layout=map">
-				{m.ongoing_map()}
-			</a>
-			<button type="button" class="secondary" bind:this={pickButton} onclick={startPicking}>
-				{m.ongoing_pick()}
-			</button>
-		</div>
+		<div class="tools" class:on-wide={todoShown}>{@render tools()}</div>
 	{/if}
 </div>
 <p class="visually-hidden" role="status">{said}</p>
@@ -383,7 +480,7 @@
 	<section>
 		<p class="muted">{m.ongoing_pick_hint({ max: COMPARE_MAX })}</p>
 		<ul class="rows">
-			{#each all as home (home.id)}
+			{#each toPick as home (home.id)}
 				{@const isPicked = pickedHere.includes(home.id)}
 				<li>
 					<label class="row pick">
@@ -398,6 +495,7 @@
 							<span class="name">{listingName(home)}</span>
 							<span class="line">{pickText(home)}</span>
 						</span>
+						{@render score(home)}
 					</label>
 				</li>
 			{/each}
@@ -444,44 +542,69 @@
 		<!-- On a wide screen what to do stands beside the rest. -->
 		<div class="ongoing-columns">
 			<div>
-				{#if todo.length > 0 || nowOn.size === 0}
+				{#if todoShown}
 					<section class="group" aria-labelledby="todo-title">
-						<h2 id="todo-title" class="group-title">{m.ongoing_todo()}</h2>
+						<div class="todo-head">
+							<h2 id="todo-title" class="group-title" tabindex="-1">
+								{m.ongoing_todo()}
+								{#if todo.length > 0}<span class="view-count">{todo.length}</span>{/if}
+							</h2>
+							<!-- On a phone: above everything they would push down what there is to do. -->
+							<div class="tools on-phone">{@render tools()}</div>
+						</div>
 						{#if todo.length === 0}
-							<p class="muted">{m.ongoing_nothing()}</p>
-						{:else}
+							{#if notApplied > 0}
+								<p class="muted">
+									{notApplied === 1
+										? m.ongoing_nothing_saved_one()
+										: m.ongoing_nothing_saved({ count: notApplied })}
+									<a class="tap" href="#saved-title">{m.ongoing_nothing_saved_open()}</a>
+								</p>
+							{:else}
+								<p class="muted">{m.ongoing_nothing()}</p>
+							{/if}
+						{/if}
+						{#each todoParts as part (part.id)}
+							{#if part.title}<h3 class="part">{part.title}</h3>{/if}
 							<ul class="todo" data-sveltekit-preload-code="viewport">
-								{#each todo as step, i (step.home.id)}
+								{#each part.steps as step (step.home.id)}
 									{@const { href, label } = stepButton(step)}
 									{@const name = listingName(step.home)}
-									<li class="step" class:first={i === 0 && step.today}>
+									{@const first = step.today && step === todo[0]}
+									<li class="step" class:first>
 										{@render photo(step.home)}
 										<div class="words">
-											<h3 class="name">
+											<svelte:element this={part.title ? 'h4' : 'h3'} class="name">
 												<a href={resolve('/(app)/listings/[id]', { id: step.home.id })}>{name}</a>
-											</h3>
+											</svelte:element>
+											{#if step.kind === 'answer'}
+												<p class="offer"><span class="stamp">{m.ongoing_offer_stamp()}</span></p>
+											{/if}
 											<p class="line" class:pressing={pressing(step)}>{stepText(step)}</p>
+											{#if step.kind === 'apply' && facts(step.home)}
+												<p class="line">{facts(step.home)}</p>
+											{/if}
 										</div>
-										<!-- One filled button at most: what is due today. -->
-										<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in stepButton() -->
-										<a class="button" class:secondary={!(i === 0 && step.today)} {href}>
-											{label}<span class="visually-hidden">: {name}</span>
-										</a>
-										<!-- eslint-enable svelte/no-navigation-without-resolve -->
+										{#if step.kind === 'apply'}{@render score(step.home)}{/if}
+										<div class="step-actions">
+											<!-- One filled button at most: what is due today. -->
+											<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in stepButton() -->
+											<a class="button" class:secondary={!first} {href}>
+												{label}<span class="visually-hidden">: {name}</span>
+											</a>
+											<!-- eslint-enable svelte/no-navigation-without-resolve -->
+											{#if step.kind === 'apply'}
+												{@render mark(step.home, 'applied', 'todo-title')}
+											{/if}
+										</div>
 									</li>
+									{#if step.home.id === lastSeen && seen.length > 1}
+										<li>{@render compareSeen()}</li>
+									{/if}
 								{/each}
 							</ul>
-						{/if}
-						{#if seen.length > 1}
-							<p class="compare-seen">
-								<a
-									class="tap"
-									href="{resolve('/(app)/compare')}?ids={seen.map(({ id }) => id).join(',')}"
-								>
-									{m.ongoing_compare_seen({ count: seen.length })}
-								</a>
-							</p>
-						{/if}
+						{/each}
+						{#if !lastSeen}{@render compareSeen()}{/if}
 					</section>
 				{/if}
 			</div>
@@ -492,6 +615,11 @@
 							<h2 id="{group.id}-title" class="group-title" tabindex="-1">
 								{group.title} <span class="view-count">{group.homes.length}</span>
 							</h2>
+							{#if group.id === 'saved' && savedInTodo > 0}
+								<p class="muted small more-saved">
+									{m.ongoing_saved_in_todo({ count: savedInTodo })}
+								</p>
+							{/if}
 							{@render rows(group.homes)}
 						</section>
 					{/if}
@@ -535,7 +663,7 @@
 					told = null;
 					held = false;
 					said = m.feed_status_undone({ name: undone.name });
-					void refocus(() => document.getElementById('saved-title') ?? title);
+					void refocus(headingOf(toldFrom));
 				})(input);
 			}}
 		>
@@ -600,11 +728,53 @@
 		inset: 0;
 	}
 
-	.step .button {
-		position: relative;
+	.step:has(.score) {
+		grid-template-columns: 64px minmax(0, 1fr) auto;
+	}
+
+	.step-actions {
 		grid-column: 1 / -1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1rem;
+	}
+
+	.step .button,
+	.step .mark {
+		position: relative;
+	}
+
+	.step .button {
 		justify-content: center;
 		text-align: center;
+	}
+
+	/* What is rarest on the page is known at a glance, before its last day is near. */
+	.offer {
+		margin: 0.35rem 0 0.2rem;
+	}
+
+	.offer .stamp {
+		color: var(--color-accent);
+	}
+
+	.todo-head {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.part {
+		margin: 1rem 0 0.4rem;
+		font-size: 1.05rem;
+	}
+
+	.todo-head + .part {
+		margin-top: 0.25rem;
+	}
+
+	.more-saved {
+		margin: 0;
 	}
 
 	.photo {
@@ -713,17 +883,28 @@
 		grid-template-columns: 48px minmax(0, 1fr) auto;
 	}
 
-	.saved form {
-		margin: 0;
+	.row-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1.25rem;
+		min-height: 2.75rem;
 		/* Under the words: past the photo and its gap. */
 		padding-left: calc(48px + 0.75rem);
+		font-size: 0.95rem;
 	}
 
-	.saved form button {
+	.mark {
+		margin: 0;
+	}
+
+	.mark button,
+	.pick-seen {
 		min-height: 2.75rem;
+		font-size: inherit;
 	}
 
-	.saved .row {
+	.acts .row {
 		padding-bottom: 0;
 	}
 
@@ -743,6 +924,10 @@
 			text-decoration: underline;
 			text-underline-offset: 0.15em;
 		}
+	}
+
+	.row.pick:has(.score) {
+		grid-template-columns: 1.4rem 48px minmax(0, 1fr) auto;
 	}
 
 	.row.pick {
@@ -773,7 +958,13 @@
 
 	.tools {
 		display: flex;
+		flex-wrap: wrap;
 		gap: 0.5rem;
+	}
+
+	.tools.on-phone,
+	.tools .short {
+		display: none;
 	}
 
 	.opened-here {
@@ -798,16 +989,53 @@
 			grid-template-columns: 64px minmax(0, 1fr) auto;
 		}
 
-		.step .button {
+		.step:has(.score) {
+			grid-template-columns: 64px minmax(0, 1fr) auto auto;
+		}
+
+		.step-actions {
 			grid-column: auto;
+			flex-direction: column;
 		}
 	}
 
 	/* The phone's shell (PHONE_SHELL in src/lib/nav/top-bar.ts): the arrow leaves the picking. */
 	@media (max-width: 39.99rem),
 		(max-width: 63.99rem) and (max-height: 28rem) and (pointer: coarse) {
-		.pick-stop {
+		.pick-stop,
+		.tools.on-wide,
+		.tools .why {
 			display: none;
+		}
+
+		.tools.on-phone {
+			display: flex;
+		}
+
+		.tools .short {
+			display: inline;
+		}
+
+		.feed-header:has(.tools.on-wide) {
+			margin-bottom: 0;
+		}
+
+		/* The heading and the tools share the line under them, and part when the text is large. */
+		.todo-head {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: space-between;
+			gap: 0.25rem 0.5rem;
+			margin-bottom: 0.6rem;
+			padding-bottom: 0.5rem;
+			border-bottom: 1px dashed var(--color-keyline);
+		}
+
+		.todo-head .group-title {
+			margin: 0;
+			padding: 0;
+			border: 0;
 		}
 	}
 

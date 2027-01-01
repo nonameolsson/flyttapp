@@ -4852,7 +4852,6 @@
 	"ongoing_waiting": "Waiting for an answer",
 	"ongoing_saved": "Saved",
 	"ongoing_signed": "Contract signed",
-	"ongoing_offer": "Offer. {day}",
 	"ongoing_viewing_today": "Viewing today {time}",
 	"ongoing_seen": "You saw it {date}",
 	"ongoing_apply_by": "Apply by {date}, {when}",
@@ -5011,5 +5010,17 @@
 	"move_task_boxes": "Unpack the last boxes",
 	"move_hint_boxes": "Unpack them, put them in storage or give them away. You get one reminder on the day if a box is left. Remove the task if you do not want it.",
 	"move_reminder_boxes_body": "{count} boxes are left. Unpack them, put them in storage or give them away.",
-	"move_reminder_boxes_body_one": "1 box is left. Unpack it, put it in storage or give it away."
+	"move_reminder_boxes_body_one": "1 box is left. Unpack it, put it in storage or give it away.",
+	"ongoing_nothing_saved": "Nothing is urgent right now, but {count} saved homes have not been applied for.",
+	"ongoing_nothing_saved_one": "Nothing is urgent right now, but 1 saved home has not been applied for.",
+	"ongoing_nothing_saved_open": "To Saved",
+	"ongoing_offer_stamp": "Offer",
+	"ongoing_first": "First",
+	"ongoing_then": "Then",
+	"ongoing_saved_in_todo": "{count} more under To do.",
+	"ongoing_write_again": "Write again",
+	"ongoing_came_to_nothing": "It came to nothing",
+	"ongoing_pick_seen_among": "Select among the {count} you have seen",
+	"ongoing_pick_why": "Compare or share",
+	"ongoing_pick_seen": "Seen"
 }
