@@ -739,6 +739,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Which outer walls stand whole from above is `splitWalls()` in `src/lib/plan-windows.ts` (pure, also a window's
   parts); `PlanModel.svelte` builds those walls twice, low and whole, and shows one by the heading. The sky and trees
   outside are drawn by `src/lib/plan-outdoors.ts` (three.js too), never the home's real view, and the picture says so.
+  Light in a room comes from a fixed number of lamps at its windows (`lightWindows()`; another number makes the phone
+  prepare every material again). Soft shadows are painted on: `src/lib/plan-shades.ts` says where (pure, also the
+  skirting boards) and `src/lib/plan-painted.ts` draws them (three.js too). What must keep its exact colour is `toneMapped: false`.
   A photo of the household's own is never sent.
   Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
   `ViewingSync`, table `plan_measure`, `src/lib/server/plan-measures.ts`) and correct the plan in

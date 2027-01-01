@@ -12,10 +12,12 @@
 		LineBasicMaterial,
 		MeshBasicMaterial,
 		type Material,
-		type MeshLambertMaterial,
+		MeshStandardMaterial,
+		NeutralToneMapping,
 		PerspectiveCamera,
 		Raycaster,
 		Scene,
+		SpotLight,
 		Vector2,
 		Vector3,
 		WebGLRenderer
@@ -34,6 +36,7 @@
 		fovInside,
 		hides,
 		inRoom,
+		isRug,
 		kitchenUnits,
 		leavesOf,
 		PITCH,
@@ -47,7 +50,9 @@
 	} from '#lib/plan-model.ts';
 	import { Outdoors } from '#lib/plan-outdoors.ts';
 	import { isBetween, isGlass } from '#lib/plan-sun.ts';
+	import { Painted } from '#lib/plan-painted.ts';
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
+	import { shadesOf, skirtingOf } from '#lib/plan-shades.ts';
 	import { Surfaces, wallSide } from '#lib/plan-surfaces.ts';
 	import {
 		cutAt,
@@ -213,12 +218,26 @@
 	const furniture = new Group();
 	// Together they add up to π straight from above, so that a floor gets the colour it was given.
 	const PLAIN = { sun: 1, sky: 0.8, all: 1.41 };
+	/** In a room most of the light comes from its windows, by the lamps in them. */
+	const INDOORS = { sun: 0.25, sky: 1, all: 1.25 };
 	const sun = new DirectionalLight(0xffffff, PLAIN.sun);
 	const sky = new HemisphereLight(0xffffff, 0xe4ddd2, PLAIN.sky);
 	const all = new AmbientLight(0xffffff, PLAIN.all);
+	/**
+	 * The daylight from the windows of the room that one stands in. Always as many, and dark when
+	 * they are not needed: with another number the graphics card must prepare everything again.
+	 */
+	const LAMP = { perM2: 1.9, colour: 0xfffaf0, behindM: 0.25, wide: 1.35, fades: 1.6 };
+	const lamps = Array.from({ length: 4 }, () => {
+		const lamp = new SpotLight(LAMP.colour, 0, 0, LAMP.wide, 1, LAMP.fades);
+		scene.add(lamp, lamp.target);
+		return lamp;
+	});
 	/** The whole home as the sun meets it: the walls seen from above are cut, and it has no roof. */
 	const shade = new Group();
-	scene.add(building, shade, furniture, sun, sun.target, sky, all);
+	/** The shadow under each piece, in the same order. */
+	const under = new Group();
+	scene.add(building, shade, furniture, under, sun, sun.target, sky, all);
 	let renderer: WebGLRenderer | undefined;
 	/** The shadows are drawn again only when something that throws one has changed. */
 	const reshade = () => {
@@ -237,8 +256,9 @@
 		| 'closet'
 		| 'piece'
 		| 'chosen'
-		| 'glass',
-		MeshLambertMaterial
+		| 'glass'
+		| 'skirting',
+		MeshStandardMaterial
 	>;
 	/** Seen against the light, so they are the same whichever way they face the sun. */
 	let whites: Record<'ceiling' | 'frame' | 'shade', MeshBasicMaterial>;
@@ -247,7 +267,7 @@
 	const unseen = new MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 	let edge: LineBasicMaterial;
-
+	let painted: Painted;
 	let surfaces: Surfaces;
 	/** What everything is made of, apart from its colour. The home is built again only for this. */
 	const kinds = $derived(
@@ -273,7 +293,7 @@
 			material
 		);
 
-	function ground(area: Ground, material: MeshLambertMaterial) {
+	function ground(area: Ground, material: MeshStandardMaterial) {
 		const mesh = standing(area, -0.1, 0.1, material);
 		// Its sides would draw lines where two floors meet.
 		mesh.castShadow = false;
@@ -352,7 +372,7 @@
 	);
 
 	/** A door's floor goes on from a room beside it, or is plain where neither is known. */
-	function sillOf(door: Ground): MeshLambertMaterial {
+	function sillOf(door: Ground): MeshStandardMaterial {
 		const near = 0.05;
 		const beside = areas.find(
 			(area) =>
@@ -433,6 +453,20 @@
 		});
 	}
 
+	/** Where little light gets, and the skirting boards, on every wall that rooms have. */
+	function paintShades() {
+		if (!home) return;
+		const { floors } = home;
+		const faces = wallFaces(home).filter(({ room }) => !floors[room].outside);
+		building.add(painted.edges(shadesOf(faces, inside ? wallM : null)));
+		if (!inside) return;
+		for (const face of faces) {
+			// Tiles go all the way down.
+			const board = made[face.room]?.[1] === 'tiles' ? null : skirtingOf(face);
+			if (board) building.add(standing(board, 0, board.high, paints.skirting));
+		}
+	}
+
 	function fitKitchen() {
 		if (!home || units.length === 0) return;
 		const top = surfaces.plain('top');
@@ -440,7 +474,7 @@
 			const [wide, deep] = [unit.x2 - unit.x1, unit.z2 - unit.z1];
 			const [front, side] = [wide, deep].map((long) => surfaces.fronts('fronts', long, TOP_M.up));
 			building.add(standing(unit, 0, TOP_M.up, [side, side, top, top, front, front]));
-			building.add(standing(unit, TOP_M.up, TOP_M.high, top));
+			building.add(standing(unit, TOP_M.up, TOP_M.high, top), painted.under(unit));
 		}
 	}
 
@@ -484,10 +518,11 @@
 			raise(inner, false, building);
 			raiseSides(outer);
 		}
+		paintShades();
 		fitKitchen();
 		const tall = inside ? closetM : CLOSET_CUT_M;
 		for (const wardrobe of home.wardrobes) {
-			building.add(standing(wardrobe, 0, tall, paints.closet));
+			building.add(standing(wardrobe, 0, tall, paints.closet), painted.under(wardrobe));
 			// The lines between its doors go on over its top, so that they show from above too.
 			for (const line of leavesOf(wardrobe)) building.add(standing(line, 0.05, tall - 0.05, top));
 		}
@@ -505,6 +540,32 @@
 		}
 	}
 
+	/** Daylight into the room that one stands in, from just outside its largest windows. */
+	function lightWindows(share: number) {
+		const lights = (home?.lights ?? [])
+			.flatMap((light) => {
+				const into = light.into.find(({ room }) => room === view.where);
+				if (!into || inside?.outside) return [];
+				const isDoor = !!home?.doors.some(
+					(door) =>
+						door.x1 < light.x2 && door.x2 > light.x1 && door.z1 < light.z2 && door.z2 > light.z1
+				);
+				const wide = light.across === 'x' ? light.z2 - light.z1 : light.x2 - light.x1;
+				const [from, to] = isDoor ? [0, doorM] : [SILL_M, headM];
+				return [{ ...light, out: into.out, size: wide * (to - from), up: (from + to) / 2 }];
+			})
+			.sort((a, b) => b.size - a.size);
+		for (const [i, lamp] of lamps.entries()) {
+			const light = lights[i];
+			lamp.intensity = light ? LAMP.perM2 * light.size * share : 0;
+			if (!light) continue;
+			const [x, z] = [(light.x1 + light.x2) / 2, (light.z1 + light.z2) / 2];
+			const way = light.across === 'x' ? { x: light.out, z: 0 } : { x: 0, z: light.out };
+			lamp.position.set(x + way.x * LAMP.behindM, light.up, z + way.z * LAMP.behindM);
+			lamp.target.position.set(x - way.x * 2, light.up - 0.6, z - way.z * 2);
+		}
+	}
+
 	/** What stands in the sun's way, whole, and the light itself. */
 	function shine() {
 		shade.clear();
@@ -515,9 +576,11 @@
 		sun.target.position.set(x, 0, z);
 		sun.position.set(x - reach * 0.6, reach * 2, z + reach * 0.5);
 		sun.color.set(0xffffff);
-		sun.intensity = PLAIN.sun;
-		sky.intensity = PLAIN.sky;
-		all.intensity = PLAIN.all;
+		const plain = inside && !inside.outside ? INDOORS : PLAIN;
+		sun.intensity = plain.sun;
+		sky.intensity = plain.sky;
+		all.intensity = plain.all;
+		lightWindows(sunlight && !sunlight.plain ? 0.4 : 1);
 		if (sunlight && !sunlight.plain) {
 			const up = Math.sin((sunlight.elevation * Math.PI) / 180);
 			const flat = Math.cos((sunlight.elevation * Math.PI) / 180);
@@ -571,15 +634,24 @@
 
 	function furnish() {
 		furniture.clear();
+		under.clear();
 		reshade();
 		for (const { piece, place } of pieces) {
 			const arm = armAt(piece, place, roomAt(place, rooms), drawingCm, ratio);
 			const paint = selected === piece.id ? paints.chosen : paints.piece;
-			const group = pieceGroup(piece, paint, edge, arm);
+			// From above a piece is small, and its edges tell a sofa from a bed.
+			const group = pieceGroup(piece, paint, inside ? undefined : edge, arm);
 			const { x, z } = standsAt(place, drawingCm, ratio);
 			group.position.set(x, 0, z);
 			group.rotation.y = (-place.turn * Math.PI) / 180;
 			furniture.add(group);
+			const [w, d] = [piece.width_cm / 200, piece.depth_cm / 200];
+			const shadow = painted.under(
+				{ x1: x - w, x2: x + w, z1: z - d, z2: z + d },
+				group.rotation.y
+			);
+			if (isRug(piece.name)) shadow.scale.setScalar(0);
+			under.add(shadow);
 		}
 	}
 
@@ -614,13 +686,13 @@
 		camera.updateProjectionMatrix();
 		camera.updateMatrixWorld();
 		// A piece that the member would stand inside is left out while they do.
-		for (const group of furniture.children) {
+		for (const [i, group] of furniture.children.entries()) {
 			const { width: w, depth: d } = group.userData as { width: number; depth: number };
 			group.updateMatrixWorld();
 			const eye = group.worldToLocal(camera.position.clone());
 			const visible = !inside || Math.abs(eye.x) > w / 2 + 0.15 || Math.abs(eye.z) > d / 2 + 0.15;
 			if (visible !== group.visible) reshade();
-			group.visible = visible;
+			group.visible = under.children[i].visible = visible;
 		}
 	}
 
@@ -849,27 +921,33 @@
 			return;
 		}
 		renderer.shadowMap.enabled = true;
+		// Bright daylight on a pale wall stays a colour instead of turning white.
+		renderer.toneMapping = NeutralToneMapping;
 		renderer.shadowMap.autoUpdate = false;
 		canvas?.addEventListener('webglcontextlost', () => (lost = true));
 		canvas?.addEventListener('webglcontextrestored', () => {
 			lost = false;
 			reshade();
 		});
+		const solid = (token: string) =>
+			new MeshStandardMaterial({ color: paint(token).color, roughness: 0.9 });
 		paints = {
-			floor: paint('--color-model-floor'),
-			unknown: paint('--color-model-unknown'),
-			sill: Object.assign(paint('--color-model-floor'), UNDER),
-			outside: paint('--color-model-outside'),
+			floor: solid('--color-model-floor'),
+			unknown: solid('--color-model-unknown'),
+			sill: Object.assign(solid('--color-model-floor'), UNDER),
+			outside: solid('--color-model-outside'),
 			// Behind what is on it, or its ends show as dotted lines where two parts of a wall meet.
-			wall: Object.assign(paint('--color-model-wall'), UNDER),
-			top: paint('--color-model-cut'),
-			closet: paint('--color-model-closet'),
+			wall: Object.assign(solid('--color-model-wall'), UNDER),
+			top: solid('--color-model-cut'),
+			closet: solid('--color-model-closet'),
 			// Drawn behind their own edges.
-			piece: Object.assign(paint('--color-model-piece'), UNDER),
-			chosen: Object.assign(paint('--color-light'), UNDER),
-			glass: Object.assign(paint('--color-model-glass'), { transparent: true, opacity: 0.5 })
+			piece: Object.assign(solid('--color-model-piece'), UNDER),
+			chosen: Object.assign(solid('--color-light'), UNDER),
+			skirting: solid('--color-model-frame'),
+			glass: Object.assign(solid('--color-model-glass'), { transparent: true, opacity: 0.5 })
 		};
-		const white = (token: string) => new MeshBasicMaterial({ color: paint(token).color });
+		const white = (token: string) =>
+			new MeshBasicMaterial({ color: paint(token).color, toneMapped: false });
 		whites = {
 			ceiling: white('--color-model-ceiling'),
 			frame: white('--color-model-frame'),
@@ -877,6 +955,7 @@
 		};
 		outdoors = new Outdoors();
 		edge = new LineBasicMaterial({ color: paints.top.color });
+		painted = new Painted();
 		surfaces = new Surfaces(renderer.capabilities.getMaxAnisotropy());
 		ready = true;
 		return () => {
@@ -886,6 +965,7 @@
 			unseen.dispose();
 			surfaces.dispose();
 			edge.dispose();
+			painted.dispose();
 			UNIT.dispose();
 			sun.dispose();
 			renderer?.dispose();
