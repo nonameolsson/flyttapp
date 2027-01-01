@@ -81,7 +81,7 @@
 	/** The form that came back with errors or a failed save: "new" or a queue's id. */
 	const formId = $derived(form && 'id' in form ? form.id : null);
 	const formErrors = $derived<QueueErrors>((form && 'errors' in form && form.errors) || {});
-	/** Queues whose form has been opened: each holds the whole landlord list, so the rest wait. */
+	/** Queues whose form has been opened: until then its landlord list holds only its own. */
 	const opened = new SvelteSet<string>();
 	const formValues = $derived((form && 'values' in form && form.values) || null);
 
@@ -268,28 +268,29 @@
 							{#if form && 'saveError' in form && formId === queue.id}
 								<p class="error" role="alert">{m.error_generic()}</p>
 							{/if}
-							{#if opened.has(queue.id) || formId === queue.id}
-								<QueueForm
-									{queue}
-									{members}
-									landlords={data.landlords}
-									{areaLandlords}
-									defaultMember={me}
-									today={data.today}
-									values={formId === queue.id ? formValues : null}
-									errors={formId === queue.id ? formErrors : {}}
-								/>
-								<form method="POST" action="?/remove" use:enhance={remove(queue.id)}>
-									<input type="hidden" name="id" value={queue.id} />
-									<button
-										type="submit"
-										class="link tap"
-										aria-label={m.queue_remove_label({ queue: name })}
-									>
-										{m.queue_remove()}
-									</button>
-								</form>
-							{/if}
+
+							<QueueForm
+								{queue}
+								{members}
+								landlords={opened.has(queue.id) || formId === queue.id
+									? data.landlords
+									: data.landlords.filter(({ id }) => id === queue.landlord_id)}
+								{areaLandlords}
+								defaultMember={me}
+								today={data.today}
+								values={formId === queue.id ? formValues : null}
+								errors={formId === queue.id ? formErrors : {}}
+							/>
+							<form method="POST" action="?/remove" use:enhance={remove(queue.id)}>
+								<input type="hidden" name="id" value={queue.id} />
+								<button
+									type="submit"
+									class="link tap"
+									aria-label={m.queue_remove_label({ queue: name })}
+								>
+									{m.queue_remove()}
+								</button>
+							</form>
 						</details>
 					</li>
 				{:else}
