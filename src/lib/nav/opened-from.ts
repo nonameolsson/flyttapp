@@ -23,6 +23,10 @@ export type Opener = {
 	steps: number;
 	/** The tab the page was in: a home opened from it stays there (tabs.ts). */
 	tab?: Tab | null;
+	/** What that page was opened from in its turn, kept when its tab is left (tab-places.ts). */
+	behind?: Opener | null;
+	/** It was laid behind the open page (tab-stack.ts): the browser does not know how far down it was. */
+	laid?: true;
 };
 
 /** `on`: the path of the page that was opened. */
@@ -62,15 +66,26 @@ export function openerAt(entries: Entries, index: number, path: string): Opener 
 	);
 	const entry = entries[at];
 	if (typeof entry?.path !== 'string' || entry.on !== path) return null;
-	const { name, y, steps, tab } = entry;
+	const { name, y, steps, tab, behind, laid } = entry;
 	return {
 		path: entry.path,
 		name,
 		y,
 		steps: steps && steps + index - at,
-		...(tab && { tab })
+		...(tab && { tab }),
+		...(behind && { behind }),
+		...(laid && { laid })
 	};
 }
+
+/** The same with all the pages behind it, each with the one it was opened from. */
+export function trailAt(entries: Entries, index: number, path: string): Opener | null {
+	const from = openerAt(entries, index, path);
+	if (!from || from.steps < 1) return from;
+	return { ...from, behind: trailAt(entries, index - from.steps, pathname(from.path)) };
+}
+
+const pathname = (path: string) => path.split(/[?#]/)[0];
 
 /**
  * A page opened from one of its own (a home from its moving plan) is a step
@@ -90,11 +105,14 @@ function read(): Entries {
 }
 
 /** Call after a new page was opened, not after a step back or forward. Null: from nowhere. */
-export function rememberOpened(from: Opener | null) {
-	const index = historyIndex();
+export function rememberOpened(
+	from: Opener | null,
+	index = historyIndex(),
+	on = location.pathname
+) {
 	if (index === null) return;
 	try {
-		sessionStorage.setItem(KEY, JSON.stringify(withOpened(read(), index, location.pathname, from)));
+		sessionStorage.setItem(KEY, JSON.stringify(withOpened(read(), index, pathname(on), from)));
 	} catch {
 		// Storage is off or full: the arrow is a plain link.
 	}
@@ -132,6 +150,10 @@ export function openedFrom(): Opener | null {
 	const index = historyIndex();
 	return index === null ? null : openerAt(read(), index, location.pathname);
 }
+
+/** All that lies behind the page at `index`, for its tab to open there again. */
+export const trailTo = (index: number, path: string): Opener | null =>
+	trailAt(read(), index, pathname(path));
 
 /** A link on the page made it a step back, rather than the arrow or the phone's own way. */
 let byLink = false;

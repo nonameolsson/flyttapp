@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
-	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, onNavigate, pushState } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -29,6 +29,7 @@
 		openedFrom,
 		rememberLoaded,
 		rememberOpened,
+		trailTo,
 		type Opener
 	} from '#lib/nav/opened-from.ts';
 	import {
@@ -37,6 +38,14 @@
 		type TabPlace,
 		type TabPlaces
 	} from '#lib/nav/tab-places.ts';
+	import {
+		isStart,
+		readBase,
+		rememberBase,
+		stepBack,
+		stepsAbove,
+		turnInto
+	} from '#lib/nav/tab-stack.ts';
 	import {
 		homeTabFor,
 		isHomePage,
@@ -213,6 +222,8 @@
 	/** How far down to open the next page, and where its arrow leads, when it was open before. */
 	let returning: { path: string; y: number; opener: Opener | null } | null = null;
 	let lastIndex: number | null = null;
+	/** What the page behind the one being left was opened from, and so on. */
+	let leftBehind: Opener | null = null;
 	/**
 	 * The tab or arrow last tapped and the page it leads to. Another link may be
 	 * tapped before that page has loaded: it counts only for its own page.
@@ -239,6 +250,41 @@
 		void goto(path, { replaceState: replace });
 	}
 
+	/** The page to put at the start of the open tab's history, while the browser steps back to there. */
+	let rebasing: { path: string; y: number; opener: Opener | null } | null = null;
+
+	/** Opens a page in place of all that lies in the history, which only holds the open tab's pages (tab-stack.ts). */
+	async function openAtBase(path: string, y: number, from: Opener | null) {
+		const busy = rebasing !== null;
+		// Tapped again before the first one was there: the last one counts.
+		rebasing = { path, y, opener: from };
+		if (busy) return;
+		// Without a connection a page that is not in memory does not open, and nothing is to move.
+		const opens = navigator.onLine || inMemory(new URL(path, location.href));
+		const steps = opens ? stepsAbove(readBase(), historyIndex(), history.length) : null;
+		await stepBack(steps ?? 0);
+		const last = rebasing;
+		rebasing = null;
+		reopen(last.path, last.y, last.opener, steps !== null);
+	}
+
+	/**
+	 * Puts the page that the arrow leads to behind the open one, where it was before
+	 * its tab was left, so that the phone's own way back leads there too.
+	 */
+	function layBehind(from: Opener, index: number) {
+		const here = location.pathname + location.search + location.hash;
+		if (!turnInto(from.path)) return;
+		rememberBase({ index, path: from.path });
+		rememberOpened(from.behind ? { ...from.behind, steps: 0 } : null, index, from.path);
+		const laid: Opener = { ...from, behind: null, steps: 1, laid: true };
+		rememberOpened(laid, index + 1, here);
+		opener = { ...laid, openPath: pathOf(here) };
+		lastIndex = index + 1;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page that is open
+		void pushState(here, page.state);
+	}
+
 	/**
 	 * Back to the page this one was opened from is a real step back, so a list
 	 * is where the member left it. From a notification or a shared link there
@@ -255,7 +301,18 @@
 		if (bar?.back?.within) return;
 		const from = openedFrom();
 		tapped = { type: 'arrow', path: pathOf(from?.path ?? back?.href ?? '/') };
-		if (!from) return;
+		if (!from) {
+			// Up to the tab's start, which is then all there is.
+			if (
+				phone.current &&
+				back &&
+				Object.values(TAB_ROUTE).some((route) => resolve(route) === back.href)
+			) {
+				event.preventDefault();
+				void openAtBase(back.href, 0, null);
+			}
+			return;
+		}
 		event.preventDefault();
 		if (from.steps > 0) history.go(-from.steps);
 		// In its place: the browser's own way back then leads on, not into this page again.
@@ -268,17 +325,22 @@
 		tapped = { type: 'tab', path: pathOf(tabHref(tab)) };
 		if (!phone.current) return;
 		const start = resolve(TAB_ROUTE[tab]);
-		// While another page is on its way, the open tab leads back here instead.
-		if (openTabNow === tab) {
-			if (navigating.to || moreToCome() || location.pathname + location.search !== start) return;
-			event.preventDefault();
-			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-			scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
-		} else if (places[start]) {
-			event.preventDefault();
-			const { path, y, opener: from } = places[start];
-			reopen(path, y, from);
+		event.preventDefault();
+		if (openTabNow !== tab) {
+			const place = places[start];
+			return void openAtBase(place?.path ?? start, place?.y ?? 0, place?.opener ?? null);
 		}
+		// While another page is on its way, the open tab leads back here instead.
+		if (navigating.to || moreToCome() || location.pathname + location.search !== start) {
+			const base = readBase();
+			const steps = stepsAbove(base, historyIndex(), history.length);
+			// A real step back, so the list is where the member left it.
+			if (base && steps && !navigating.to && !rebasing && isStart(base.path, start))
+				return history.go(-steps);
+			return void openAtBase(start, 0, null);
+		}
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
 	}
 
 	function tabHref(tab: Tab): string {
@@ -287,11 +349,14 @@
 		return place && openTabNow !== tab ? place.path : start;
 	}
 
+	// To change tab, this runs for the step back to the base and not for the page that
+	// takes its place: SvelteKit sees the two as one navigation.
 	beforeNavigate(({ willUnload, from, to, cancel }) => {
 		if (willUnload) return;
 		// Without a connection only what is in memory can open: the page stays, and
 		// says so, rather than being replaced by the error page (spec 9).
 		if (
+			!rebasing &&
 			!navigator.onLine &&
 			to &&
 			!inMemory(to.url) &&
@@ -306,8 +371,10 @@
 			return;
 		}
 		// Before the home shows, so that no other tab is lit on the way in.
-		if (isHomePage(to?.route.id) && !isHomePage(page.route.id)) homeTab.now = openTabNow;
+		if (!rebasing && isHomePage(to?.route.id) && !isHomePage(page.route.id)) homeTab.now = openTabNow;
 		const { pathname, search, searchParams } = shownUrl;
+		const trail = lastIndex === null ? null : trailTo(lastIndex, pathname);
+		leftBehind = trail?.behind ?? null;
 		left = page.error
 			? null
 			: {
@@ -359,7 +426,9 @@
 			rememberOpened(openerOf(to, type, from?.route.id));
 		}
 		returning = null;
+		const before = lastIndex;
 		lastIndex = index;
+		keepBase(index, before, to.url, type);
 
 		const now = openedFrom();
 		opener = now && { ...now, openPath: to.url.pathname };
@@ -374,8 +443,26 @@
 		const tab = left?.tab;
 		if (left && tab && (left.opener?.tab ?? tab) === tab && tabOf(to) !== tab) {
 			const { path, y, opener: behind } = left;
-			places = rememberTabPlace(places, resolve(TAB_ROUTE[tab]), { path, y, opener: behind });
+			const trail = behind && { ...behind, behind: leftBehind };
+			places = rememberTabPlace(places, resolve(TAB_ROUTE[tab]), { path, y, opener: trail });
 		}
+
+		if (type === 'popstate' && left?.opener?.laid && pathOf(left.opener.path) === to.url.pathname)
+			scrollTo(0, left.opener.y);
+		if (phone.current && now?.steps === 0 && index !== null && index === readBase()?.index)
+			layBehind(now, index);
+	}
+
+	/** Where the open tab's history starts, and with which page. */
+	function keepBase(index: number | null, before: number | null, to: URL, type: string) {
+		if (index === null) return;
+		const base = readBase();
+		const isNew =
+			index === base?.index ||
+			(type === 'enter' && stepsAbove(base, index, history.length) === null);
+		if (isNew) rememberBase({ index, path: to.pathname + to.search });
+		// The feed changes its address without a navigation: as it was when it was left.
+		else if (base && before === base.index && left) rememberBase({ ...base, path: left.path });
 	}
 
 	/** A page as the transitions see it: which page it lies under, and which it was opened from. */
