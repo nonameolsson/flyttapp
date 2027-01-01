@@ -109,10 +109,10 @@
 </details>
 
 <style>
-	/* The whole row opens it: the name beside the chevron, the answer under the name. */
+	/* The whole row opens it: the name, the answer under it, and the chevron at the far end. */
 	summary {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0.1rem 0.6rem;
 		min-height: 2.75rem;
@@ -136,13 +136,12 @@
 		font-size: 1.2rem;
 	}
 
-	/* The icon where the chevron stands in the other folds, and the chevron at the far end. */
-	.with-icon > summary {
-		grid-template-columns: auto minmax(0, 1fr) auto;
+	summary::before {
+		grid-area: 1 / -2 / span 3;
 	}
 
-	.with-icon > summary::before {
-		grid-area: 1 / 3 / span 3;
+	.with-icon > summary {
+		grid-template-columns: auto minmax(0, 1fr) auto;
 	}
 
 	.pictured {
@@ -152,8 +151,10 @@
 		margin-right: 0.3rem;
 	}
 
-	.with-icon > summary .name {
-		grid-column: 2;
+	.name,
+	.answer-room,
+	.answer.alert {
+		grid-column: -3;
 	}
 
 	/* What is in a row runs from edge to edge, as the rows do. */
@@ -173,7 +174,6 @@
 
 	/* The answer leaves as the detail grows, so the rows below never jump up. */
 	.answer-room {
-		grid-column: 2;
 		display: grid;
 		grid-template-rows: minmax(0, 1fr);
 		transition:
@@ -214,7 +214,6 @@
 
 	/* Never cut and never folded away: it is there because it matters. */
 	.answer.alert {
-		grid-column: 2;
 		display: block;
 		font-weight: 700;
 		color: var(--color-error);

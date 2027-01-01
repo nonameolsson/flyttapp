@@ -192,7 +192,7 @@
 
 	let boxes = $derived.by((): AnswerRow | null => {
 		if (!data.plan) return null;
-		const row = { href: stageUrl, label: m.boxes_title(), icon: 'box' as const };
+		const row = { href: stageUrl, label: m.boxes_title(), icon: 'boxes' as const };
 		if (unsentBoxes) return { ...row, answer: m.move_tab_unsent(), late: true };
 		if (!data.boxes) return { ...row, answer: '' };
 		const { count, out, in: inside, done } = data.boxes;
@@ -274,7 +274,7 @@
 			plan && {
 				href: planUrl,
 				label: m.move_title(),
-				icon: 'checklist' as const,
+				icon: 'calendar' as const,
 				answer: m.move_progress({ done: plan.done, total: plan.total }),
 				figures: true,
 				alert: late

@@ -58,6 +58,12 @@ describe('tellingFacts', () => {
 		).toBe('Balkong eller uteplats, husdjur efter överenskommelse');
 	});
 
+	it('names only the first when there is room for one', () => {
+		expect(tellingFacts({ ...nothing, balcony: true, pets: true }, 1)).toBe(
+			'Balkong eller uteplats'
+		);
+	});
+
 	it('is null when the listing says none of them', () => {
 		expect(tellingFacts({ ...nothing, garden: false, smoking: false })).toBeNull();
 	});

@@ -108,7 +108,7 @@
 				{
 					href: resolve('/(app)/settings/household'),
 					label: m.settings_nav_household(),
-					icon: 'people',
+					icon: 'household',
 					answer: [
 						new Intl.ListFormat(getLocale()).format(data.members.map(({ name }) => name)),
 						data.waiting > 0 ? m.us_waiting() : ''

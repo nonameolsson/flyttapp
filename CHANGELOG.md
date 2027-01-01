@@ -11,6 +11,7 @@ Korten i Hitta och raderna på en bostads sida är kortare, och raderna under Vi
 På korten står nu bara de datum som avgör: när bostaden är ledig och sista dagen att söka. Inkomsten jämfört med hyran, vad ni bör fråga om, när annonsen publicerades och var den finns står på bostadens sida.
 
 Spec: 7.2, 9. Page: /us.
+
 ## 2027-01-01 — Improved — Appen är lättare att gå runt i på telefonen
 
 Sveper du tillbaka på en iPhone kommer du nu dit pilen leder, aldrig till en annan flik.

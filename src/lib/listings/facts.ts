@@ -49,11 +49,11 @@ function factsOf(listing: Facts): string[] {
 }
 
 /**
- * The facts that tell homes apart, for the page's closed row, two at most: what
+ * The facts that tell homes apart, for the page's closed row, `most` of them: what
  * most homes have in common (no garden, unfurnished, no smoking) waits in the full list.
  * Null when the listing says none of them.
  */
-export function tellingFacts(listing: Facts): string | null {
+export function tellingFacts(listing: Facts, most = 2): string | null {
 	const facts = factsOf({
 		...listing,
 		garden: listing.garden || null,
@@ -62,7 +62,7 @@ export function tellingFacts(listing: Facts): string | null {
 		// The later of the two years says more about the home's state.
 		build_year: listing.renovation_year ? null : listing.build_year
 	});
-	return inALine(facts.slice(0, 2));
+	return inALine(facts.slice(0, most));
 }
 
 /** "Husdjur efter överenskommelse", "pets on request": neither a yes nor a no. */

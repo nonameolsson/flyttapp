@@ -56,7 +56,7 @@
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import OfferRules from '#lib/listings/OfferRules.svelte';
-	import { commuteText, factorDetail, longestStops } from '#lib/listings/factor-detail.ts';
+	import { commuteText, factorDetail } from '#lib/listings/factor-detail.ts';
 	import {
 		costAnswer,
 		descriptionAnswer,
@@ -397,35 +397,25 @@
 		return listing.lat === null ? rows.map((row): TravelRow => ({ ...row, minutes: {} })) : rows;
 	});
 	let commute = $derived(commuteStops(travelRows, data.preferences));
-	/** The commute on the key tag, once the member lets it count (spec 6). */
-	let commuteLine = $derived(
-		data.preferences.weight_commute > 0
-			? commuteText(commute, data.preferences.commute_mode, 2)
-			: null
-	);
-	/** Under Travel times: the trips the tag leaves out, or where to when it has them all. */
+	/** Under Travel times: the two longest of the trips that the row Location counts, else of them all. */
 	let travelAnswer = $derived.by(() => {
 		const rows = travelRows;
 		if (rows.length === 0) return m.travel_no_places();
-		const onTag = commuteLine ? longestStops(commute, 2) : [];
-		const left = rows.filter((row) => !onTag.some((stop) => stop.name === row.place.name));
+		const counted = commuteText(commute, data.preferences.commute_mode, 2);
+		if (counted) return counted;
 		// The commute's own mode first: bus and train times are only for own places.
 		const modes: TravelMode[] = [data.preferences.commute_mode, 'walking', 'cycling', 'driving'];
-		const mode = modes.find((by) => left.some((row) => typeof row.minutes[by] === 'number'));
-		const timed = mode ? left.filter((row) => row.minutes[mode] !== undefined) : [];
+		const mode = modes.find((by) => rows.some((row) => typeof row.minutes[by] === 'number'));
 		const trips =
 			mode &&
 			commuteText(
-				// Without "and 2 more": beside the tag's own that would be counted twice.
-				longestStops(
-					timed.map((row) => ({ name: row.place.name, minutes: row.minutes[mode] })),
-					2
-				),
-				mode
+				rows
+					.filter((row) => row.minutes[mode] !== undefined)
+					.map((row) => ({ name: row.place.name, minutes: row.minutes[mode] })),
+				mode,
+				2
 			);
-		if (!trips) return m.travel_to({ places: rows.map((row) => row.place.name).join(', ') });
-		// The tag has the longest trips, so a short one here is not the whole answer.
-		return onTag.length > 0 ? m.travel_more({ trips }) : trips;
+		return trips || m.travel_to({ places: rows.map((row) => row.place.name).join(', ') });
 	});
 	let result = $derived(
 		scoreListing(
@@ -1767,22 +1757,24 @@
 	let ratingSaved = $derived(Boolean(form && 'ratingSaved' in form && form.ratingSaved));
 
 	// Each row's answer: what decides, in a line or two, and what needs a look below it in red.
-	let homeAnswer = $derived(
-		[
+	let homeAnswer = $derived.by(() => {
+		const toAsk =
+			askCount === 0
+				? null
+				: askCount === 1
+					? m.row_home_question()
+					: m.row_home_questions({ count: askCount });
+		// One fact makes room for what there is to ask.
+		const facts = [tellingFacts(told, toAsk ? 1 : 2), toAsk].filter(Boolean).join(' · ');
+		return [
 			data.furnitureRoom && 'left' in data.furnitureRoom
 				? roomText(data.furnitureRoom.left)
 				: drawings.length > 0 && m.row_home_plan(),
-			// What to ask is counted inside the row; here only when the ad says nothing else.
-			tellingFacts(told) ??
-				(askCount === 0
-					? m.facts_none()
-					: askCount === 1
-						? m.row_home_question()
-						: m.row_home_questions({ count: askCount }))
+			facts || m.facts_none()
 		]
 			.filter(Boolean)
-			.join('. ')
-	);
+			.join('. ');
+	});
 	/** The longest trip, which decides; without any, where it is. */
 	let placeAnswer = $derived(
 		listing.lat === null
@@ -1803,7 +1795,7 @@
 					compared?.state === 'compared' &&
 						compared.verdict === 'above' &&
 						!compared.farApart &&
-						m.row_rent_above({ percent: formatNumber(compared.difference) })
+						m.rent_compare_tag_above({ percent: formatNumber(compared.difference) })
 				]
 					.filter(Boolean)
 					.join(' · ')

@@ -15,11 +15,10 @@
 		<path d="M5.75 16a3 3 0 0 1 6 0M14.5 9.75h3.25M14.5 13.5h3.25" />
 	{:else if name === 'document'}
 		<path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6M9 15.75h6" />
-	{:else if name === 'people'}
-		<circle cx="9.25" cy="8.75" r="3.25" />
-		<path
-			d="M3.75 19.25a5.5 5.5 0 0 1 11 0M15 5.75a3.25 3.25 0 0 1 0 6M17.25 14.4a5.5 5.5 0 0 1 3 4.85"
-		/>
+	{:else if name === 'household'}
+		<!-- Who lives in the home; the two people alone are the tab Vi. -->
+		<path d="M4 10.75 12 4l8 6.75M5.75 9.5v10h12.5v-10M8.5 19.5a3.5 3.5 0 0 1 7 0" />
+		<circle cx="12" cy="12.25" r="2" />
 	{:else if name === 'sofa'}
 		<path
 			d="M5.5 11V7.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2V11M3.5 12.5a1.75 1.75 0 0 1 3.5 0V14h10v-1.5a1.75 1.75 0 0 1 3.5 0V18h-17zM5.5 18v1.75M18.5 18v1.75"
@@ -46,10 +45,14 @@
 		<path d="M4 7h9M18 7h2M4 17h2M11 17h9" />
 		<circle cx="15.5" cy="7" r="2.5" />
 		<circle cx="8.5" cy="17" r="2.5" />
-	{:else if name === 'checklist'}
-		<path d="m4 6.75 1.75 1.75L9 5M4 16.75l1.75 1.75L9 15M12.5 7H20M12.5 17H20" />
-	{:else if name === 'box'}
-		<path d="M4.75 9.5v9.75h14.5V9.5M9.75 13h4.5M3.5 5.25h17V9.5h-17z" />
+	{:else if name === 'calendar'}
+		<!-- The plan's days; the ticked list is the tab På gång. -->
+		<path d="M4 6h16v13.5H4zM4 10.25h16M8 3.75V7.5M16 3.75V7.5M8 14.75l2.5 2.25 5-4.25" />
+	{:else if name === 'boxes'}
+		<!-- Several, one on two; the single box is the tab Flytten. -->
+		<path
+			d="M7.75 4h8.5v7.5h-8.5zM3.5 11.5H12V19.5H3.5zM12 11.5h8.5V19.5H12zM12 4v2.5M7.75 11.5V14M16.25 11.5V14"
+		/>
 	{:else if name === 'link'}
 		<path
 			d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1.2 1.2M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"
