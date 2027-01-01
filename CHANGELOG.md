@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — På gång säger mer om varje bostad
+
+Under Att göra ser ni nu hyra, rum och poäng för bostäder med en sista ansökningsdag, och markerar dem som sökta med ett tryck.
+
+Ett erbjudande har en egen stämpel från första dagen. Gå vidare eller tacka nej leder alltid till just den frågan, även om du inte har satt betyg. Under Väntar på svar står hur länge sedan ni sökte och om annonsen är borta, och efter två veckor utan svar kan ni skriva igen eller säga att det inte blev något. När inget har bråttom påminner sidan om sparade bostäder som ni inte har sökt. Har ni sett fler än tre bostäder väljer ni själva vilka ni jämför.
+
+Spec: 7.3.
+
 ## 2027-01-01 — Improved — Vi säger mer om hur det står till
 
 Raderna under Vi säger vem som har papper kvar, vilken kö som ska förnyas och hur många länkar som är öppna.

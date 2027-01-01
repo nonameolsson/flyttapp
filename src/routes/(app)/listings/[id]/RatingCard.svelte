@@ -49,6 +49,8 @@
 		otherName: string | null;
 		/** Shown at the top of the page after the viewing: "How was the viewing?" */
 		prompt?: boolean;
+		/** Another question stands first and has the filled button. */
+		quiet?: boolean;
 		/** 2 at the top of the page, 3 inside one of its sections. */
 		headingLevel?: 2 | 3;
 		/** Not where the fold around it already names it. */
@@ -76,6 +78,7 @@
 		ratings,
 		otherName,
 		prompt = false,
+		quiet = false,
 		headingLevel = 3,
 		heading = true,
 		onresume,
@@ -460,7 +463,7 @@
 				</p>
 			{/if}
 			<div class="actions">
-				<button type="submit">{m.rating_save()}</button>
+				<button type="submit" class:secondary={quiet}>{m.rating_save()}</button>
 				{#if suggestions.length > 0}
 					<button type="button" class="link" onclick={removeSuggestions}>
 						{m.rating_suggestions_remove()}

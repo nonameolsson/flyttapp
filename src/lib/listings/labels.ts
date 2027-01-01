@@ -232,6 +232,22 @@ export function formatDay(value: string, timeZone: string, now = new Date()): st
 	return formatShortDate(value, timeZone, now);
 }
 
+/** A day gone by, as words in the first week; the year only when it could be misread. */
+export function formatPastDay(value: string, timeZone: string, now = new Date()): string {
+	const days = -daysUntil(value, timeZone, now);
+	if (days < 0 || days > 300) return formatShortDate(value, timeZone, now);
+	if (days < 7) return relativeDays().format(-days, 'day');
+	return dayAndMonth('').format(new Date(`${dayIn(value, timeZone)}T00:00:00Z`));
+}
+
+/** How long ago a day was: in days for two weeks, then in weeks and in months. */
+export function formatAgo(value: string, timeZone: string, now = new Date()): string {
+	const days = Math.max(0, -daysUntil(value, timeZone, now));
+	if (days < 14) return relativeDays().format(-days, 'day');
+	if (days < 63) return relativeDays().format(-Math.floor(days / 7), 'week');
+	return relativeDays().format(-Math.floor(days / 30), 'month');
+}
+
 /** How many days off a day is in the user's time zone: 0 today, negative once it has passed. */
 export function daysUntil(value: string, timeZone: string, now = new Date()): number {
 	return Math.round(
