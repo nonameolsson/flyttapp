@@ -1,3 +1,6 @@
+/** Pages a household shares by link, each below its token. */
+export const LINK_PATHS = ['/s', '/homes', '/3d', '/helpers'] as const;
+
 /**
  * Paths anyone may open without signing in. Everything else needs a session.
  * /api/fetch-listings and /api/autofill (spec 7.20) check their own secret instead, and /s/<token> (a
@@ -18,10 +21,7 @@ const PUBLIC_PATHS = [
 	'/service-worker.js',
 	'/api/fetch-listings',
 	'/api/autofill',
-	'/s',
-	'/homes',
-	'/3d',
-	'/helpers'
+	...LINK_PATHS
 ];
 
 export function isPublicPath(pathname: string): boolean {

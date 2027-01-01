@@ -9,11 +9,14 @@
 	let {
 		shown,
 		locale,
+		old = '',
 		number = $bindable('')
 	}: {
 		shown: HelperPage;
 		/** The page's own, which need not be the app's. */
 		locale: Language;
+		/** Says that what is shown may be out of date; the page itself says it aloud. */
+		old?: string;
 		number?: string;
 	} = $props();
 
@@ -25,6 +28,18 @@
 			.map((mark) => markLabel[mark](locale));
 	/** How long a room's longest word is: its name in the sketch is made to fit. */
 	const longest = (name: string) => Math.max(4, ...name.split(/\s+/).map((word) => word.length));
+	/** Smaller than this (px) a name in the sketch cannot be read: the letter stands alone,
+	    or the name is broken where there is no letter. */
+	const READABLE = 10;
+	/** The lines round a room (px), which its name does not get. */
+	const LINES = 3;
+	let drawn = $state<number[]>([]);
+	/** The size a room's name gets in the sketch, as the styles below work it out. */
+	const nameSize = (width: number, height: number, name: string, tall: boolean) =>
+		Math.min(
+			((tall ? height : width) - LINES) * (0.92 / (longest(name) * 0.62)),
+			tall ? (width - LINES) * 0.4 : (height - LINES) * 0.25
+		);
 </script>
 
 {#snippet letter(text: string | null)}
@@ -66,6 +81,7 @@
 				onfocus={(event) => event.currentTarget.select()}
 			/>
 		</form>
+		{#if old}<p class="old">{old}</p>{/if}
 		<div class="answer" role="status">
 			{#if answer?.room && answer.box}
 				{@const marks = marksOf(answer.box)}
@@ -104,13 +120,23 @@
 						options
 					)}
 					style:--ratio={sketch.ratio}
+					bind:clientWidth={drawn[i]}
 				>
 					{#each sketch.rooms as room, at (at)}
 						{@const [width, height] = [room.x2 - room.x1, room.y2 - room.y1]}
+						{@const tall = height > width * sketch.ratio * 1.8}
+						{@const across = drawn[i] ?? 0}
+						{@const small =
+							across > 0 &&
+							nameSize(width * across, (height * across) / sketch.ratio, room.name, tall) <
+								READABLE}
+						{@const alone = small && room.letter !== null}
 						<div
 							class:here={answer?.room?.name.toLocaleLowerCase('sv') ===
 								room.name.toLocaleLowerCase('sv')}
-							class:tall={height > width * sketch.ratio * 1.8}
+							class:tall={tall && !small}
+							class:alone
+							class:broken={small && !alone}
 							style:left="{room.x1 * 100}%"
 							style:top="{room.y1 * 100}%"
 							style:width="{width * 100}%"
@@ -119,7 +145,7 @@
 						>
 							<span>
 								{#if room.letter}<b>{room.letter}</b>{/if}
-								{room.name}
+								{#if !alone}{room.name}{/if}
 							</span>
 						</div>
 					{/each}
@@ -224,6 +250,13 @@
 		margin: 0;
 	}
 
+	.old {
+		padding: 0.6rem 0.75rem;
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+		font-weight: 700;
+	}
+
 	.answer .none {
 		font-size: 1.4rem;
 		font-weight: 700;
@@ -264,6 +297,15 @@
 		color: var(--color-surface);
 	}
 
+	/* High contrast mode takes the backgrounds away. */
+	@media (forced-colors: active) {
+		.sketch .here {
+			forced-color-adjust: none;
+			background: Highlight;
+			color: HighlightText;
+		}
+	}
+
 	.sketch span {
 		/* The longest word fits across the room, and a letter and two lines fit in its height,
 		   also with large text. */
@@ -282,6 +324,17 @@
 	.sketch .tall span {
 		writing-mode: vertical-rl;
 		font-size: clamp(7px, min(92cqb / (var(--letters) * 0.62), 40cqi), 1rem);
+	}
+
+	.sketch .alone span {
+		font-size: min(60cqi, 60cqb, 1.2rem);
+	}
+
+	.sketch .broken span {
+		max-width: 100%;
+		font-size: 10px;
+		hyphens: auto;
+		overflow-wrap: anywhere;
 	}
 
 	.one {

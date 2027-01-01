@@ -5193,5 +5193,9 @@
 	"helpers_page_empty": "No boxes are packed yet. Look here again later.",
 	"helpers_page_seen": "Those who sent the link see when the page has been opened.",
 	"helpers_page_member": "Are you one of those moving?",
-	"helpers_page_sign_in": "Sign in to open the box"
+	"helpers_page_sign_in": "Sign in to open the box",
+	"helpers_extended": "The link now works until {date}.",
+	"helpers_revoked": "“{name}” is turned off.",
+	"helpers_removed": "The link is deleted.",
+	"helpers_page_old": "No connection. The page shows how it was at {time}."
 }

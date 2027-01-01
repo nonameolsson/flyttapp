@@ -819,7 +819,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   instead (`src/app.html`: a script for iPhone, `text-scale` for Android).
 - `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
   Keeps the app's own files (this version's and the one before), never pages
-  or data.
+  or data. `src/lib/install/worker.ts` registers it, never on a page that a link opens
+  (`LINK_PATHS` in `src/lib/auth.ts`).
 - `messages/sv.json`, `messages/en.json`: UI text (Paraglide). Swedish is the
   base locale. Add every new string to both files.
 - `.claude/`: Impeccable design skills (`/impeccable`, see impeccable.style),

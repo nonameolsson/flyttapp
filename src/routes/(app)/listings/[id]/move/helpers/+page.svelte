@@ -9,7 +9,7 @@
 	import { formatShortDate, formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatQueueDate } from '#lib/queues.ts';
+	import { formatQueueDate, todayIn } from '#lib/queues.ts';
 	import type { PageProps } from './$types';
 	import '#lib/finance/finance.css';
 
@@ -56,17 +56,29 @@
 			void tick().then(() => document.getElementById(wrong)?.focus());
 		}
 	});
+	/** What was done to a link, said aloud. */
+	let said = $state('');
 	/** The page lets go of the keyboard's place when a link has been revoked or deleted. */
-	const ending = (id: string, lost: () => string) =>
+	const ending = (id: string, lost: () => string, done: () => string) =>
 		kept({
 			lost,
 			navigate: false,
-			after: () =>
+			after: (type) => {
+				said = type === 'success' ? done() : '';
 				void refocus(
 					() =>
 						document.getElementById(`link-title-${id}`) ?? document.getElementById('links-title')
-				)
+				);
+			}
 		});
+	const extended = (link: (typeof data.links)[number]) =>
+		m.helpers_extended({
+			date: formatQueueDate(todayIn('Europe/Stockholm', new Date(link.expires_at)), data.language)
+		});
+	const extendedNow = (id: string) => {
+		const link = data.links.find((one) => one.id === id);
+		return link ? extended(link) : '';
+	};
 
 	// Only where the phone or browser has a share menu.
 	let canShare = $state(false);
@@ -120,7 +132,7 @@
 <p class="muted">{m.helpers_lede()}</p>
 
 <!-- Said aloud: the button's new label alone is not announced. -->
-<p class="visually-hidden" role="status">{copied ? m.summary_link_copied() : ''}</p>
+<p class="visually-hidden" role="status">{copied ? m.summary_link_copied() : said}</p>
 
 <section class="card new" aria-labelledby="new-title">
 	<h2 id="new-title">{m.model_new()}</h2>
@@ -293,7 +305,7 @@
 								<form
 									method="POST"
 									action="?/extend"
-									use:enhance={ending(link.id, m.helpers_extend_lost)}
+									use:enhance={ending(link.id, m.helpers_extend_lost, () => extendedNow(link.id))}
 								>
 									<input type="hidden" name="id" value={link.id} />
 									<input type="hidden" name="until" value={link.early.extendTo} />
@@ -305,6 +317,8 @@
 								</form>
 							{/if}
 						</div>
+					{:else if state === 'active' && form && 'extended' in form && form.extended === link.id}
+						<p class="success">{extended(link)}</p>
 					{/if}
 					{#if state === 'active'}
 						<div class="share-link-url">
@@ -346,26 +360,31 @@
 							</a>
 							<!-- eslint-enable svelte/no-navigation-without-resolve -->
 						{/if}
-						<form
-							method="POST"
-							action="?/{state === 'active' ? 'revoke' : 'remove'}"
-							class="inline"
-							use:enhance={state === 'active'
-								? confirmed(
-										() => m.helpers_revoke_confirm({ name: nameOf(link) }),
-										ending(link.id, m.helpers_revoke_lost)
-									)
-								: ending(link.id, m.request_no_answer)}
-						>
-							<input type="hidden" name="id" value={link.id} />
-							<button
-								type="submit"
-								class={state === 'active' && !isNew ? 'danger' : 'link'}
-								aria-describedby="link-title-{link.id}"
+						<!-- A form of its own for each: use:enhance keeps the handler it started with. -->
+						{#key state}
+							<form
+								method="POST"
+								action="?/{state === 'active' ? 'revoke' : 'remove'}"
+								class="inline"
+								use:enhance={state === 'active'
+									? confirmed(
+											() => m.helpers_revoke_confirm({ name: nameOf(link) }),
+											ending(link.id, m.helpers_revoke_lost, () =>
+												m.helpers_revoked({ name: nameOf(link) })
+											)
+										)
+									: ending(link.id, m.request_no_answer, m.helpers_removed)}
 							>
-								{state === 'active' ? m.shortlist_revoke() : m.summary_link_delete()}
-							</button>
-						</form>
+								<input type="hidden" name="id" value={link.id} />
+								<button
+									type="submit"
+									class={state === 'active' && !isNew ? 'danger' : 'link'}
+									aria-describedby="link-title-{link.id}"
+								>
+									{state === 'active' ? m.shortlist_revoke() : m.summary_link_delete()}
+								</button>
+							</form>
+						{/key}
 					</div>
 					{#if form && 'linkError' in form && form.linkError === link.id}
 						<p class="error" role="alert">{m.error_generic()}</p>

@@ -5193,5 +5193,9 @@
 	"helpers_page_empty": "Inga lådor är packade än. Titta här igen senare.",
 	"helpers_page_seen": "De som skickade länken ser när sidan har öppnats.",
 	"helpers_page_member": "Hör du till dem som flyttar?",
-	"helpers_page_sign_in": "Logga in för att öppna lådan"
+	"helpers_page_sign_in": "Logga in för att öppna lådan",
+	"helpers_extended": "Länken gäller nu till och med {date}.",
+	"helpers_revoked": "”{name}” är avstängd.",
+	"helpers_removed": "Länken är borttagen.",
+	"helpers_page_old": "Ingen anslutning. Sidan visar hur det var kl. {time}."
 }
