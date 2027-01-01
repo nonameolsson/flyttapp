@@ -17,6 +17,7 @@ import {
 	swapLink,
 	UNDO_DEPTH,
 	placeholderValues,
+	shortLetter,
 	shouldMarkApplied,
 	storedMessageKey,
 	templateBody,
@@ -411,5 +412,15 @@ describe('addQuestions', () => {
 			'Hej!\n\nFrågor om bostaden:\n- Vilken inkomst kräver ni?\n- Hur stor är depositionen?\n\nMvh\nAnna'
 		);
 		expect(addQuestions(once, [income], 'sv')).toBeNull();
+	});
+});
+
+describe('shortLetter', () => {
+	it('asks how the application goes, in either language, with the address and names', () => {
+		const sv = fillTemplate(shortLetter('followUp', 'sv'), placeholderValues(context, 'sv'));
+		expect(sv).toContain('Vi har sökt bostaden på Exempelgatan 3');
+		const en = fillTemplate(shortLetter('followUp', 'en'), placeholderValues(context, 'en'));
+		expect(en).toContain('We have applied for the home at Exempelgatan 3');
+		expect(sv + en).not.toMatch(/[{}]/);
 	});
 });

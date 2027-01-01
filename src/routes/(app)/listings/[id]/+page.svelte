@@ -66,6 +66,7 @@
 		tellingFacts
 	} from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
+	import { countedFrom, followUpDay, timeToFollowUp } from '#lib/follow-up.ts';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
 	import { pageRows } from '#lib/listings/page-rows.ts';
 	import { decisionIsDue } from '#lib/listings/ongoing.ts';
@@ -93,7 +94,9 @@
 		setQueuePlace,
 		setStatus,
 		statusStep,
+		submitWait,
 		undoStatus,
+		waitChanges,
 		type StatusStep
 	} from '#lib/listings/listing-changes.ts';
 	import { changeText, earlierRent, recentChange } from '#lib/home-changes.ts';
@@ -283,7 +286,7 @@
 	let messageFold = $state<FoldHandle>();
 	let composer = $state<{
 		ask: (questions: Question[]) => void;
-		goOn: () => void;
+		write: (kind: 'goOn' | 'followUp') => void;
 		holds: (question: Question) => boolean;
 	}>();
 	let replyFold = $state<FoldHandle>();
@@ -1207,9 +1210,39 @@
 	}
 	/** After the viewing: a short letter that says yes, unless one of their own is under way. */
 	function sayYes() {
-		composer?.goOn();
+		composer?.write('goOn');
 		toLetter();
 	}
+	/** Some time after the application: a short letter that asks how it goes. */
+	function writeAgain() {
+		composer?.write('followUp');
+		toLetter();
+	}
+	// Asked from the same day as the reminder and På gång do (spec 7.7).
+	let application = $derived({
+		appliedAt: current.status?.changed_at ?? '',
+		letterAt: notes.filter((note) => isSentNote(note.body)).at(-1)?.created_at ?? null,
+		closesAt: listing.closes_at,
+		keptWaitingAt: waitChanges.over(listing.id, listing.kept_waiting_at)
+	});
+	let followUpDays = $derived(data.preferences.reminder_follow_up_days);
+	let followsUp = $derived(
+		status === 'applied' &&
+			!byQueue &&
+			!current.hidden &&
+			timeToFollowUp(application, followUpDays, timeZone, new Date())
+	);
+	/** They keep waiting: when the question comes back. */
+	let asksAgain = $derived(
+		status === 'applied' && !byQueue && !followsUp && countedFrom(application, timeZone).waited
+			? followUpDay(application, followUpDays, timeZone)
+			: null
+	);
+	/** The letter sent since the application, to ask how it goes. */
+	let wroteAgain = $derived.by(() => {
+		const from = Date.parse(application.appliedAt) + 60_000;
+		return notes.findLast((note) => isSentNote(note.body) && Date.parse(note.created_at) > from);
+	});
 	/** The letter sent since the viewing: they have said that they want the home. */
 	let saidYes = $derived.by(() => {
 		const seen = current.status?.viewing_at;
@@ -1700,6 +1733,12 @@
 	// "Write to the landlord" on På gång leads here (#letter).
 	onMount(() => {
 		if (location.hash === '#letter') void tick().then(() => messageFold?.show());
+		// "Write again" there brings the short letter that asks how it goes.
+		if (location.hash === '#follow-up')
+			void tick().then(() => {
+				composer?.write('followUp');
+				void messageFold?.show();
+			});
 	});
 	// "Rate it" on the viewing page leads here (#rating), whatever the status.
 	onMount(() => {
@@ -3280,7 +3319,7 @@
 			<p class="box-label now-label">{m.now_label()}</p>
 			{@render cardFailedLine()}
 			{#if status === 'applied'}
-				<h2 tabindex="-1">{m.now_waiting()}</h2>
+				<h2 tabindex="-1">{followsUp ? m.follow_up_title() : m.now_waiting()}</h2>
 				{#if sent}
 					<p>
 						{(byQueue ? m.now_registered : m.now_sent)({
@@ -3289,10 +3328,41 @@
 						})}
 					</p>
 				{/if}
+				{#if wroteAgain}
+					<p>
+						{m.going_on_written({
+							date: shortDate(wroteAgain.created_at),
+							who: memberName(wroteAgain.author_id)
+						})}
+					</p>
+				{/if}
+				{#if asksAgain}
+					<p class="muted small">
+						{m.follow_up_next({ date: shortDate(asksAgain).replace(/\.$/, '') })}
+					</p>
+				{/if}
 				{#if byQueue && listing.closes_at}<p class="muted small">{m.queue_apply_next()}</p>{/if}
 				{@render queuePlace()}
 				<div class="now-actions">
-					{@render nextButton()}
+					{#if followsUp}
+						<button type="button" onclick={writeAgain}>{m.ongoing_write_again()}</button>
+					{/if}
+					{@render nextButton(followsUp)}
+					{#if followsUp}
+						<button type="button" class="link" onclick={() => void answerWith('rejected')}>
+							{m.ongoing_came_to_nothing()}
+						</button>
+						<form
+							method="POST"
+							action="?/wait"
+							use:enhance={submitWait(
+								{ id: listing.id, name: listingName(listing) },
+								{ onstart: () => void refocus(() => nowCard?.querySelector('h2')) }
+							)}
+						>
+							<button type="submit" class="link">{m.follow_up_wait()}</button>
+						</form>
+					{/if}
 					{#if ratingPlace === 'link' && !seenIt}
 						<button type="button" class="link" onclick={sawIt}>{m.rating_seen_link()}</button>
 					{/if}
@@ -3401,9 +3471,9 @@
 	{/if}
 {/snippet}
 
-{#snippet nextButton()}
+{#snippet nextButton(second = false)}
 	{#if mainStep === 'reply' || mainStep === 'heard'}
-		<button type="button" onclick={toMainStep}>
+		<button type="button" class:secondary={second} onclick={toMainStep}>
 			{mainStep === 'reply' ? m.listing_paste_reply() : m.now_heard()}
 		</button>
 	{/if}
@@ -4507,6 +4577,10 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
+	}
+
+	.now-actions > form {
+		margin: 0;
 	}
 
 	/* The main step takes the card's width; the others share the row under it. */

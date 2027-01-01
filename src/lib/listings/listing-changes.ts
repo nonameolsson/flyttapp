@@ -1,6 +1,6 @@
 import type { SubmitFunction } from '$app/forms';
 import { m } from '#lib/paraglide/messages.js';
-import { Optimistic } from '#lib/optimistic/optimistic.svelte.ts';
+import { Optimistic, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 import type { StatusInput } from '#lib/listings/status.ts';
 import type { ListingStatusName } from '#lib/supabase/database.types.ts';
 
@@ -34,6 +34,28 @@ export const listingChanges = new Optimistic<ListingState>();
 
 /** A listing's last application day (YYYY-MM-DD), by listing id. */
 export const lastDayChanges = new Optimistic<string | null>();
+
+/** When the household last said that they keep waiting for an answer, by listing id (spec 7.7). */
+export const waitChanges = new Optimistic<string | null>();
+
+/** "We keep waiting": the question goes away at the tap. */
+export function submitWait(
+	home: { id: string; name: string },
+	hooks: { onstart?: () => void; onfailed?: () => void } = {}
+): SubmitFunction {
+	return (input) => {
+		if (sameTap()) return input.cancel();
+		const at = new Date().toISOString();
+		const failed = m.save_failed_for({ name: home.name });
+		return waitChanges.submit({
+			key: home.id,
+			change: () => () => at,
+			...hooks,
+			failed: () => failed,
+			retry: true
+		})(input);
+	};
+}
 
 /** A home's position, as a member removes a wrong looked-up one or takes it back (spec 7.8). */
 export type ListingPosition = {

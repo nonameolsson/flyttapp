@@ -5202,5 +5202,12 @@
 	"helpers_page_empty": "Inga lådor är packade än. Titta här igen senare.",
 	"helpers_page_seen": "De som skickade länken ser när sidan har öppnats.",
 	"helpers_page_member": "Hör du till dem som flyttar?",
-	"helpers_page_sign_in": "Logga in för att öppna lådan"
+	"helpers_page_sign_in": "Logga in för att öppna lådan",
+	"follow_up_title": "Har hyresvärden svarat?",
+	"reminder_follow_up_body": "{place}. Skriv igen, ändra statusen eller vänta lite till.",
+	"follow_up_wait": "Vänta lite till",
+	"follow_up_next": "Vi frågar igen {date}.",
+	"message_follow_up_done": "Ett kort brev som frågar hur det går. Ändra det som du vill.",
+	"settings_follow_up_days": "Fråga om hyresvärden har svarat efter",
+	"settings_follow_up_hint": "Dagarna räknas från att ni sökte eller senast skrev, men aldrig före sista ansökningsdagen. Har inget hänt får du frågan en gång till. Den gäller inte bostäder som går efter kötid."
 }

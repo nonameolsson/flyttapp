@@ -1,3 +1,4 @@
+import { FOLLOW_UP_DAYS, timeToFollowUp } from '#lib/follow-up.ts';
 import { daysUntil } from '#lib/listings/labels.ts';
 import { hasEnded } from '#lib/listings/feed.ts';
 import { CLOSES_AFTER_MS } from '#lib/viewing.ts';
@@ -33,6 +34,10 @@ export type OngoingHome = {
 	rated: boolean;
 	/** They have written to the landlord since the viewing: that is a yes. */
 	saidYes: boolean;
+	/** The latest letter they say they sent, for a home applied for. */
+	letterAt: string | null;
+	/** When a member last said that they keep waiting for the answer. */
+	keptWaitingAt: string | null;
 	/** The other member has rated the home. */
 	otherRated: boolean;
 	/** Who set the status the home has now; null once that account is gone. */
@@ -137,23 +142,33 @@ function order(step: Step, timeZone: string, now: Date): number {
 export const isPressing = (step: Step, timeZone: string, now: Date): boolean =>
 	order(step, timeZone, now) <= 1;
 
-const SILENT_AFTER_DAYS = 14;
-
 /**
- * Applied for two weeks ago or more without an answer: time to ask again, or to
- * let it go. Where homes are let by queue time, silence is how it works.
+ * Applied for some days ago (the member's own choice, as for the reminder) and
+ * nothing heard: time to ask again, to keep waiting or to let it go. Where homes
+ * are let by queue time, silence is how it works.
  */
-export const isSilent = (home: OngoingHome, timeZone: string, now: Date): boolean =>
+export const isSilent = (
+	home: OngoingHome,
+	timeZone: string,
+	now: Date,
+	days = FOLLOW_UP_DAYS
+): boolean =>
 	home.status === 'applied' &&
 	!home.byQueue &&
-	daysUntil(home.changedAt, timeZone, now) <= -SILENT_AFTER_DAYS;
+	timeToFollowUp(
+		{ ...home, appliedAt: home.changedAt, closesAt: home.closes_at },
+		days,
+		timeZone,
+		now
+	);
 
 const newestFirst = (a: OngoingHome, b: OngoingHome) => b.changedAt.localeCompare(a.changedAt);
 
 export function sortOngoing<H extends OngoingHome>(
 	homes: readonly H[],
 	timeZone: string,
-	now: Date
+	now: Date,
+	followUpDays = FOLLOW_UP_DAYS
 ): Ongoing<H> {
 	const result: Ongoing<H> = { todo: [], waiting: [], saved: [], signed: [], ended: [] };
 	for (const home of homes) {
@@ -170,7 +185,7 @@ export function sortOngoing<H extends OngoingHome>(
 	);
 	for (const list of [result.waiting, result.saved, result.signed, result.ended])
 		list.sort(newestFirst);
-	const silent = (home: H) => Number(isSilent(home, timeZone, now));
+	const silent = (home: H) => Number(isSilent(home, timeZone, now, followUpDays));
 	result.waiting.sort((a, b) => silent(b) - silent(a));
 	result.saved.sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 	return result;

@@ -1,7 +1,7 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { parseStatusForm } from '#lib/listings/status.ts';
-import { saveStatus } from '#lib/server/listing-changes.ts';
+import { keepWaiting, saveStatus } from '#lib/server/listing-changes.ts';
 import { tellOtherMember } from '#lib/server/status-notices.ts';
 
 /**
@@ -26,6 +26,12 @@ export const statusActions = {
 		// The slip offers to undo exactly this change.
 		return { statusSaved: id, undo: { id: saved } };
 	},
+
+	/** They keep waiting for the landlord's answer (spec 7.7). */
+	wait: async ({ request, locals }: RequestEvent) =>
+		(await keepWaiting(locals.supabase, formText(await request.formData(), 'id')))
+			? { waitSaved: true }
+			: fail(500, { actionError: true }),
 
 	/** Takes back the member's own latest status change (spec 7.3). */
 	undoStatus: async ({ request, locals }: RequestEvent) => {

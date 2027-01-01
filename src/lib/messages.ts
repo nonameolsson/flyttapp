@@ -56,6 +56,8 @@ const MESSAGE_TEXT: Record<
 		questions: string;
 		/** After a viewing, to say that they want the home. */
 		goOn: string;
+		/** Some time after the application, to ask how it goes. */
+		followUp: string;
 	}
 > = {
 	sv: {
@@ -82,6 +84,16 @@ const MESSAGE_TEXT: Record<
 			'Tack för visningen av bostaden på {address}.',
 			'',
 			'Vi vill gärna hyra den. Vad behöver ni från oss för att gå vidare?',
+			'',
+			'Vänliga hälsningar',
+			'{our_names}'
+		].join('\n'),
+		followUp: [
+			'Hej!',
+			'',
+			'Vi har sökt bostaden på {address} och är fortfarande intresserade.',
+			'',
+			'Vet ni när ni kan ge besked? Hör gärna av er om ni behöver något mer från oss.',
 			'',
 			'Vänliga hälsningar',
 			'{our_names}'
@@ -114,6 +126,16 @@ const MESSAGE_TEXT: Record<
 			'',
 			'Kind regards,',
 			'{our_names}'
+		].join('\n'),
+		followUp: [
+			'Hello,',
+			'',
+			'We have applied for the home at {address} and are still interested.',
+			'',
+			'Do you know when you can let us know? Please tell us if you need anything more from us.',
+			'',
+			'Kind regards,',
+			'{our_names}'
 		].join('\n')
 	}
 };
@@ -128,9 +150,9 @@ export function defaultTemplate(): MessageTemplate {
 	};
 }
 
-/** The short letter after a viewing, which says that the household wants the home. */
-export function goOnBody(language: Language): string {
-	return MESSAGE_TEXT[language].goOn;
+/** The app's own short letters: that they want the home after a viewing, or how the application goes. */
+export function shortLetter(kind: 'goOn' | 'followUp', language: Language): string {
+	return MESSAGE_TEXT[language][kind];
 }
 
 /** The template's text in the language, or in the other language when it has only one. */
@@ -467,7 +489,7 @@ export function pushUndo(steps: StoredUndo[], step: StoredUndo): StoredUndo[] {
 	return [...steps, step].slice(-UNDO_DEPTH);
 }
 
-const UNDO_REASONS = ['refill', 'draft', 'questions', 'goOn'] as const;
+const UNDO_REASONS = ['refill', 'draft', 'questions', 'goOn', 'followUp'] as const;
 /** What replaced the text: a refill, an AI draft, questions added to it, or the letter after a viewing. */
 export type UndoReason = (typeof UNDO_REASONS)[number];
 

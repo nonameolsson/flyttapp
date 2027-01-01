@@ -26,6 +26,13 @@ export async function saveStatus(
 	return data?.id ?? null;
 }
 
+/** The household keeps waiting for the landlord's answer: the question comes back later (spec 7.7). */
+export async function keepWaiting(supabase: Client, listingId: string): Promise<boolean> {
+	const { error } = await supabase.rpc('keep_waiting', { p_listing: listingId });
+	if (error) console.error('Saving that they keep waiting failed', error.code, error.message);
+	return !error;
+}
+
 /**
  * Adds a note to the listing, written by the member; answers its id, or null
  * when it was not saved. `writtenByApp`: the app made the text (a sent message,

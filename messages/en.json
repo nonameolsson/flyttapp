@@ -5202,5 +5202,12 @@
 	"helpers_page_empty": "No boxes are packed yet. Look here again later.",
 	"helpers_page_seen": "Those who sent the link see when the page has been opened.",
 	"helpers_page_member": "Are you one of those moving?",
-	"helpers_page_sign_in": "Sign in to open the box"
+	"helpers_page_sign_in": "Sign in to open the box",
+	"follow_up_title": "Has the landlord answered?",
+	"reminder_follow_up_body": "{place}. Write again, change the status or wait a little longer.",
+	"follow_up_wait": "Wait a little longer",
+	"follow_up_next": "We will ask again {date}.",
+	"message_follow_up_done": "A short letter that asks how it is going. Change it as you like.",
+	"settings_follow_up_days": "Ask whether the landlord has answered after",
+	"settings_follow_up_hint": "The days count from when you applied or last wrote, but never from before the last application day. If nothing has happened you are asked once more. Homes let by queue time are left out."
 }

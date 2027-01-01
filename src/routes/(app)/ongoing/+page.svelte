@@ -20,6 +20,7 @@
 		formatNumber,
 		formatPastDay,
 		formatRent,
+		formatShortDate,
 		formatShortDateTime,
 		formatTime,
 		formatUntil,
@@ -30,7 +31,9 @@
 	} from '#lib/listings/labels.ts';
 	import {
 		changeStatus,
+		submitWait,
 		undoTold,
+		waitChanges,
 		withChanges,
 		type StatusTold
 	} from '#lib/listings/listing-changes.ts';
@@ -44,6 +47,7 @@
 		type OngoingHome,
 		type Step
 	} from '#lib/listings/ongoing.ts';
+	import { followUpDay } from '#lib/follow-up.ts';
 	import QueueAskSlip from '#lib/listings/QueueAskSlip.svelte';
 	import { refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
@@ -89,14 +93,18 @@
 	let homes = $derived(
 		data.homes
 			.map((home) => {
-				const changed = withChanges(home);
+				const changed = withChanges({
+					...home,
+					keptWaitingAt: waitChanges.over(home.id, home.keptWaitingAt)
+				});
 				return changed.status === home.status
 					? changed
 					: { ...changed, changedAt: now.toISOString(), changedBy: data.userId };
 			})
 			.filter((home) => !home.notInterested)
 	);
-	let ongoing = $derived(sortOngoing(homes, timeZone, now));
+	const silent = (home: OngoingHome) => isSilent(home, timeZone, now, data.followUpDays);
+	let ongoing = $derived(sortOngoing(homes, timeZone, now, data.followUpDays));
 	/** The slip at the top has the viewing that is on now, with the same button. */
 	let nowOn = $derived(
 		new Set(
@@ -255,6 +263,24 @@
 			)(input);
 		};
 	};
+
+	/** When the page asks about the application again, said as they keep waiting. */
+	const waitSaid = (home: OngoingHome) =>
+		`${listingName(home)}: ${m.follow_up_next({
+			date: formatShortDate(
+				followUpDay(
+					{
+						appliedAt: home.changedAt,
+						letterAt: home.letterAt,
+						closesAt: home.closes_at,
+						keptWaitingAt: new Date().toISOString()
+					},
+					data.followUpDays,
+					timeZone
+				),
+				timeZone
+			).replace(/\.$/, '')
+		})}`;
 
 	const ago = (value: string) => unbroken(formatAgo(value, timeZone, now));
 
@@ -448,7 +474,7 @@
 {#snippet rows(homes: OngoingHome[])}
 	<ul class="rows">
 		{#each homes as home (home.id)}
-			<li class:acts={home.status === 'saved' || isSilent(home, timeZone, now)}>
+			<li class:acts={home.status === 'saved' || silent(home)}>
 				<a class="row" href={resolve('/(app)/listings/[id]', { id: home.id })}>
 					{@render photo(home)}
 					<span class="words">
@@ -464,13 +490,33 @@
 				{/if}
 				{#if home.status === 'saved'}
 					<div class="row-actions">{@render mark(home, 'applied', 'saved-title')}</div>
-				{:else if isSilent(home, timeZone, now)}
-					<!-- A long silence: ask again, or let it go. -->
+				{:else if silent(home)}
+					<!-- Nothing heard for a while: ask again, let it go, or wait some more. -->
 					<div class="row-actions">
-						<a class="tap" href="{resolve('/(app)/listings/[id]', { id: home.id })}#letter">
+						<a class="tap" href="{resolve('/(app)/listings/[id]', { id: home.id })}#follow-up">
 							{m.ongoing_write_again()}<span class="visually-hidden">: {listingName(home)}</span>
 						</a>
 						{@render mark(home, 'rejected', 'waiting-title')}
+						<form
+							class="mark"
+							method="POST"
+							action="?/wait"
+							use:enhance={submitWait(
+								{ id: home.id, name: listingName(home) },
+								{
+									onstart: () => {
+										said = waitSaid(home);
+										void refocus(headingOf('waiting-title'));
+									},
+									onfailed: () => (said = '')
+								}
+							)}
+						>
+							<input type="hidden" name="id" value={home.id} />
+							<button type="submit" class="link">
+								{m.follow_up_wait()}<span class="visually-hidden">: {listingName(home)}</span>
+							</button>
+						</form>
 					</div>
 				{/if}
 			</li>

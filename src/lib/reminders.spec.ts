@@ -13,7 +13,8 @@ const preferences = {
 	quiet_hours_end: '07:00:00',
 	time_zone: 'Europe/Stockholm',
 	reminder_hours_before: [24, 2],
-	reminder_saved_days: 3
+	reminder_saved_days: 3,
+	reminder_follow_up_days: 7
 };
 
 function listing(overrides: Partial<ReminderListing> = {}): ReminderListing {
@@ -30,6 +31,9 @@ function listing(overrides: Partial<ReminderListing> = {}): ReminderListing {
 		status_at: '2027-01-10T09:00:00Z',
 		viewing_at: null,
 		answer_by: null,
+		letter_at: null,
+		kept_waiting_at: null,
+		sources: ['qasa'],
 		sent: [],
 		...overrides
 	};
@@ -297,5 +301,75 @@ describe('an offer with a last day to answer', () => {
 			url: '/listings/listing-1',
 			kind: 'answer'
 		});
+	});
+});
+
+describe('following up an application', () => {
+	// Applied on 10 January: a week later is the 17th, and nine in Stockholm is 08:00Z.
+	const applied = listing({ status: 'applied' });
+	const due = (home: ReminderListing, at: string, days = 7) =>
+		dueReminders(
+			{ preferences: { ...preferences, reminder_follow_up_days: days }, listings: [home] },
+			new Date(at)
+		);
+	const claim = (hours: number, target = applied.status_at) => ({
+		kind: 'follow_up' as const,
+		target_at: target,
+		lead_hours: hours
+	});
+
+	it('asks in the morning a week after, and not before', () => {
+		expect(due(applied, '2027-01-17T07:30:00Z')).toEqual([]);
+		const [reminder] = due(applied, '2027-01-17T08:07:00Z');
+		expect(reminder).toMatchObject({ kind: 'follow_up', claims: [claim(168)] });
+		const [notice] = reminderPayloads([reminder], { preferences, language: 'sv' });
+		expect(notice).toMatchObject({
+			title: 'Har hyresvärden svarat?',
+			url: '/listings/listing-1',
+			kind: 'follow_up'
+		});
+		expect(notice.body).toContain('Påhittegatan 4');
+	});
+
+	it('asks once more after another week, and then stops', () => {
+		const once = { ...applied, sent: [claim(168)] };
+		expect(due(once, '2027-01-18T08:07:00Z')).toEqual([]);
+		expect(due(once, '2027-01-24T08:07:00Z')[0].claims).toEqual([claim(336)]);
+		const twice = { ...applied, sent: [claim(168), claim(336)] };
+		expect(due(twice, '2027-01-25T08:07:00Z')).toEqual([]);
+		// Other days picked afterwards do not start it over.
+		expect(due(twice, '2027-01-20T08:07:00Z', 10)).toEqual([]);
+	});
+
+	it('says nothing about an application from long ago', () => {
+		expect(due(applied, '2027-02-20T08:07:00Z')).toEqual([]);
+	});
+
+	it('counts from a later last application day, and from the latest letter', () => {
+		const open = { ...applied, closes_at: '2027-01-15' };
+		expect(due(open, '2027-01-17T08:07:00Z')).toEqual([]);
+		expect(due(open, '2027-01-22T08:07:00Z')).toHaveLength(1);
+
+		const letter_at = '2027-01-18T12:00:00Z';
+		const wrote = { ...applied, letter_at, sent: [claim(168)] };
+		expect(due(wrote, '2027-01-24T08:07:00Z')).toEqual([]);
+		expect(due(wrote, '2027-01-25T08:07:00Z')[0].claims).toEqual([claim(168, letter_at)]);
+	});
+
+	it('asks once after they chose to keep waiting', () => {
+		const kept_waiting_at = '2027-01-18T12:00:00Z';
+		const waits = { ...applied, kept_waiting_at, sent: [claim(168)] };
+		expect(due(waits, '2027-01-24T08:07:00Z')).toEqual([]);
+		expect(due(waits, '2027-01-25T08:07:00Z')[0].claims).toEqual([claim(168, kept_waiting_at)]);
+		const asked = { ...waits, sent: [claim(168), claim(168, kept_waiting_at)] };
+		expect(due(asked, '2027-02-01T08:07:00Z')).toEqual([]);
+	});
+
+	it('is silent when turned off, for a queue, after an answer and once the ad is gone', () => {
+		const at = '2027-01-17T08:07:00Z';
+		expect(due(applied, at, 0)).toEqual([]);
+		expect(due({ ...applied, sources: ['qasa', 'simrishamns_bostader'] }, at)).toEqual([]);
+		expect(due({ ...applied, status: 'rejected' }, at)).toEqual([]);
+		expect(due({ ...applied, removed_at: at }, at).map(({ kind }) => kind)).toEqual(['removed']);
 	});
 });
