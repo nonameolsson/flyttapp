@@ -3732,7 +3732,8 @@ main:has(.tag-slot.swiping) {
 				.compare,
 				.fit-page,
 				.boxes-page,
-				.ongoing-columns
+				.ongoing-columns,
+				.move-columns
 			)
 		)
 		> * {

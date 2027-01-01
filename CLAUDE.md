@@ -412,7 +412,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   moves with the move-in date, the forms and the reminder text. The page is
   `src/routes/(app)/listings/[id]/move/`; `src/lib/server/move-plan.ts` picks
   the home the tab Flytten is about (`currentMove()`; `loadMoveTab()` for the tabs, in the browser `unread.move`)
-  and what is next (`planSlip()`). `src/routes/(app)/move/` is the tab: the next thing, then `AnswerRows`
+  and `src/lib/move-next.ts` what is next (`planSlip()`, pure, so a tick on Flytten shows at once; its form actions are `src/lib/server/move-actions.ts`, shared with the plan). `src/routes/(app)/move/` is the tab: the next thing, then `AnswerRows`
   (shared with Vi), at most six. A new part of the move is a row there that comes when it is needed;
   `src/lib/server/move-reminders.ts` sends what `pending_move_reminders()`
   says is due, after the queue reminders, logged in `move_reminder`.
