@@ -142,6 +142,8 @@
 		...ongoing.signed,
 		...ongoing.ended
 	]);
+	/** Applications to follow up stand below everything there is to do, so the top says so. */
+	let toFollowUp = $derived(ongoing.waiting.filter(silent).length);
 	let todoShown = $derived(todo.length > 0 || nowOn.size === 0);
 	let toRegister = $derived(homes.filter((home) => home.byQueue && home.status === 'saved'));
 
@@ -520,6 +522,9 @@
 						<a class="tap" href="{resolve('/(app)/listings/[id]', { id: home.id })}#follow-up">
 							{m.ongoing_write_again()}<span class="visually-hidden">: {listingName(home)}</span>
 						</a>
+						<a class="tap" href="{resolve('/(app)/listings/[id]', { id: home.id })}#answer">
+							{m.now_heard()}<span class="visually-hidden">: {listingName(home)}</span>
+						</a>
 						{@render mark(home, 'rejected', 'waiting-title')}
 						<form
 							class="mark"
@@ -663,6 +668,15 @@
 							{:else}
 								<p class="muted">{m.ongoing_nothing()}</p>
 							{/if}
+						{/if}
+						{#if todo.length > 0 && toFollowUp > 0}
+							<p class="to-follow-up">
+								<a class="tap" href="#waiting-title">
+									{toFollowUp === 1
+										? m.ongoing_follow_up_one()
+										: m.ongoing_follow_up({ count: toFollowUp })}
+								</a>
+							</p>
 						{/if}
 						{#each todoParts as part (part.id)}
 							{#if part.title}<h3 class="part">{part.title}</h3>{/if}
@@ -895,6 +909,17 @@
 
 	.todo-head + .part {
 		margin-top: 0.25rem;
+	}
+
+	.to-follow-up {
+		margin: 0;
+	}
+
+	/* Beside the list on a wide screen, where the question is seen anyway. */
+	@media (min-width: 64rem) {
+		.to-follow-up {
+			display: none;
+		}
 	}
 
 	.more-saved {
