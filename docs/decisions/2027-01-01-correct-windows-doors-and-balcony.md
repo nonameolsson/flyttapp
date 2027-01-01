@@ -19,3 +19,6 @@ Date: 2027-01-01. Status: 🟡 Default. Affects: §7.21, §8.
   from its rooms would be worse, so the app writes the rooms' names instead.
 - A window that no wall is near is told about instead of left out in silence.
 - Wardrobes and the kitchen's units cannot be corrected yet.
+- The landlord's picture is not redrawn. What was corrected is shown over it in
+  blue, and what is no longer true is crossed out, so that a saved correction
+  is seen on the drawing and not only in 3D.

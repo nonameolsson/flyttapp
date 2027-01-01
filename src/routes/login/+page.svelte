@@ -19,6 +19,7 @@
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { dropKeptLayouts } from '#lib/kept-layout.ts';
+	import { dropKeptOpenings } from '#lib/kept-openings.ts';
 	import { dropPhotoMarks } from '#lib/photo-marks.ts';
 	import { dropTemplateDrafts } from '#lib/template-draft.ts';
 	import { SENTENCE_KEY } from '#lib/kept-sentence.ts';
@@ -58,6 +59,7 @@
 			);
 			if (left) forgetChangelogSeen();
 			if (left) dropKeptLayouts(sessionStorage);
+			if (left) dropKeptOpenings(sessionStorage);
 			if (left) sessionStorage.removeItem(SENTENCE_KEY);
 			// The same goes for a listing or a message template being added.
 			dropTemplateDrafts(localStorage, left ? 'all' : 'old');

@@ -13,7 +13,8 @@
 		plan,
 		onaim,
 		onstop,
-		onsaved
+		onsaved,
+		onremoved
 	}: {
 		openings: Openings;
 		plan: string;
@@ -21,6 +22,8 @@
 		onaim: () => void;
 		onstop: () => void;
 		onsaved: () => void;
+		/** The button went with what it removed: the keyboard's place is to go to what undoes it. */
+		onremoved: () => void;
 	} = $props();
 
 	const thing = $derived(openings.thing);
@@ -33,7 +36,6 @@
 	/** The chosen one whose typed width is none. */
 	let wrong = $state<string | null>(null);
 	let widthField = $state<HTMLInputElement>();
-	let hint = $state<HTMLElement>();
 
 	const save = kept({
 		reset: false,
@@ -46,11 +48,17 @@
 	function add(kind: 'window' | 'door') {
 		if (openings.add(kind)) onaim();
 	}
-	/** The button goes with what it removed. */
 	function remove(id: string) {
+		if (wrong === id) wrong = null;
 		openings.remove(id);
-		void tick().then(() => hint?.focus({ preventScroll: true }));
+		onremoved();
 	}
+	// What was undone is no longer what was typed.
+	$effect(() => {
+		if (openings.undone > 0) wrong = null;
+	});
+	/** Over the bar with what saves, which lies over what is at the foot of the screen. */
+	const inSight = (node: HTMLElement) => node.scrollIntoView({ block: 'nearest' });
 	function place(id: string) {
 		const at = openings.things.find((one) => one.id === id)?.at;
 		openings.chosen = id;
@@ -58,6 +66,27 @@
 		onaim();
 	}
 </script>
+
+{#snippet adds()}
+	<div class="buttons">
+		<button
+			type="button"
+			class="secondary"
+			disabled={openings.isFull.window}
+			onclick={() => add('window')}
+		>
+			{m.opening_window_add()}
+		</button>
+		<button
+			type="button"
+			class="secondary"
+			disabled={openings.isFull.door}
+			onclick={() => add('door')}
+		>
+			{m.opening_door_add()}
+		</button>
+	</div>
+{/snippet}
 
 <form
 	method="POST"
@@ -82,9 +111,8 @@
 	<input type="hidden" name="doors" value={openings.sent.doors} />
 	<input type="hidden" name="rooms" value={openings.sent.rooms} />
 
-	<div role="status" tabindex="-1" class="hint" bind:this={hint}>
-		{#if !thing}<p class="muted">{m.opening_choose()}</p>{/if}
-	</div>
+	<!-- What is missing is most of what is corrected: right under the drawing until something is chosen. -->
+	{#if !thing}{@render adds()}{/if}
 	{#if thing}
 		{#if thing.left}<p>{m.opening_no_wall()}</p>{/if}
 		{#if thing.kind === 'balcony'}<p class="muted small">{m.opening_balcony_how()}</p>{/if}
@@ -103,7 +131,7 @@
 				</select>
 			</label>
 			{#if thing.kind !== 'balcony'}
-				{#key thing.id}
+				{#key `${thing.id} ${openings.undone}`}
 					<label>
 						{m.opening_width()}
 						<input
@@ -115,6 +143,10 @@
 							aria-invalid={wrong === thing.id ? true : undefined}
 							aria-describedby={wrong === thing.id ? 'opening-width-error' : undefined}
 							oninput={(event) => {
+								// Half a number is no mistake: that is said once the field is left.
+								if (openings.resize(event.currentTarget.value)) wrong = null;
+							}}
+							onchange={(event) => {
 								wrong = openings.resize(event.currentTarget.value) ? null : thing.id;
 							}}
 						/>
@@ -123,19 +155,12 @@
 			{/if}
 		</div>
 		{#if wrong === thing.id}
-			<p class="error" role="alert" id="opening-width-error">
+			<p class="error" role="alert" id="opening-width-error" {@attach inSight}>
 				{thing.kind === 'door' ? m.way_width_error() : m.opening_width_error()}
 			</p>
 		{/if}
 		{#if thing.kind !== 'balcony'}
-			<button
-				type="button"
-				class="link tap"
-				onclick={() => {
-					wrong = null;
-					remove(thing.id);
-				}}
-			>
+			<button type="button" class="link tap" onclick={() => remove(thing.id)}>
 				{thing.kind === 'window' ? m.opening_window_remove() : m.opening_door_remove()}
 			</button>
 		{/if}
@@ -180,24 +205,7 @@
 		</section>
 	{/if}
 
-	<div class="buttons">
-		<button
-			type="button"
-			class="secondary"
-			disabled={openings.isFull.window}
-			onclick={() => add('window')}
-		>
-			{m.opening_window_add()}
-		</button>
-		<button
-			type="button"
-			class="secondary"
-			disabled={openings.isFull.door}
-			onclick={() => add('door')}
-		>
-			{m.opening_door_add()}
-		</button>
-	</div>
+	{#if thing}{@render adds()}{/if}
 	{#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 	<div class="bar buttons">
 		<button type="submit">{m.opening_save()}</button>
@@ -209,10 +217,6 @@
 	/* Its parts lie among the tools, so that its bar follows from the picture down. */
 	form {
 		display: contents;
-	}
-
-	.hint:focus {
-		outline: none;
 	}
 
 	.hint:empty {

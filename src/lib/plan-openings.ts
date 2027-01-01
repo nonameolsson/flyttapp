@@ -259,6 +259,62 @@ export const middleOn = (wall: Wall, drawing: Drawing): Point =>
 export const wallAt = (walls: Wall[], at: Point, drawing: Drawing): Wall | null =>
 	nearestWall(walls, metresAt(at, drawing));
 
+/** A step to the right, down, left or up on the drawing. */
+export type Way = readonly [x: number, y: number];
+export const runsAlong = (wall: Wall, way: Way) => (alongOf(wall.side) === 'x') === (way[0] !== 0);
+
+/** A point this far from another one. */
+export function stepped(at: Point, way: Way, cm: number, { drawingCm, ratio }: Drawing): Point {
+	const by = cm / drawingCm;
+	return onDrawing({ x: at.x + way[0] * by, y: at.y + way[1] * by * ratio });
+}
+
+/**
+ * The next wall in a direction, and the place on it nearest `from`; null when there is none. The
+ * other side of the same wall is no step.
+ */
+export function wallTowards(
+	walls: Wall[],
+	from: Point,
+	way: Way,
+	drawing: Drawing
+): { wall: Wall; at: Point } | null {
+	const spot = metresAt(from, drawing);
+	let best: { wall: Wall; along: number; cost: number } | null = null;
+	for (const wall of walls) {
+		const along = Math.min(wall.to, Math.max(wall.from, spot[alongOf(wall.side)]));
+		const at = wall.side[0] === 'x' ? { x: wall.at, z: along } : { x: along, z: wall.at };
+		const [x, z] = [at.x - spot.x, at.z - spot.z];
+		const ahead = x * way[0] + z * way[1];
+		const aside = Math.abs(x * way[1]) + Math.abs(z * way[0]);
+		// What is mostly to the side is the next wall in another direction.
+		if (ahead <= WALL_MAX_M || aside > ahead) continue;
+		const cost = ahead + 3 * aside;
+		if (!best || cost < best.cost) best = { wall, along, cost };
+	}
+	return best && { wall: best.wall, at: spotOn(best.wall, best.along, drawing) };
+}
+
+/** Where a balcony meets its wall, or a window is on it. */
+export const nearestOn = (wall: Wall, at: Point, drawing: Drawing): Point =>
+	spotOn(
+		wall,
+		Math.min(wall.to, Math.max(wall.from, metresAt(at, drawing)[alongOf(wall.side)])),
+		drawing
+	);
+
+/** What a door covers of the drawing, across the way through it. */
+export function doorBox(
+	at: Point,
+	cm: number | null,
+	across: 'x' | 'z' | undefined,
+	{ drawingCm, ratio }: Drawing
+): Line {
+	const half = (cm ?? DOOR_M * 100) / 2 / drawingCm;
+	const [x, y] = across === 'x' ? [0, half * ratio] : [half, 0];
+	return { x1: at.x - x, y1: at.y - y, x2: at.x + x, y2: at.y + y };
+}
+
 /** Where a new one is put until a member says where: the longest wall with nothing on it yet. */
 export function freeSpot(
 	walls: Wall[],
@@ -479,4 +535,89 @@ export function leftOut(
 		windows: [...windows.keys()].filter((i) => !placed.has(i)),
 		doors: [...doors.keys()].filter((i) => !led.has(i))
 	};
+}
+
+// ---- What the drawing itself does not show ----
+
+/** A correction as it is shown on the landlord's drawing, or what is no longer true on it. */
+export type Mark = {
+	kind: 'window' | 'door' | 'balcony';
+	box: Line;
+	gone: boolean;
+	/** A moved balcony's place among the rooms. */
+	room?: number;
+};
+
+type Shown = { windows: Line[]; doors: Point[]; rooms: Room[] };
+/** Nearer than this it is where the drawing has it. */
+const SAME_M = 0.15;
+/** Farther than this from every other one, what the drawing has is not there. */
+const GONE_M = 0.5;
+
+/**
+ * What differs between the drawing, as AI read it, and the household's corrections: the landlord's
+ * picture stays as it was, so this is drawn over it. Without a reading all of it is the household's.
+ */
+export function marksOf(
+	read: Shown,
+	now: Shown,
+	passages: HomeModel['passages'],
+	drawing: Drawing
+): Mark[] {
+	const apartM = (a: Point, b: Point) => {
+		const [one, two] = [metresAt(a, drawing), metresAt(b, drawing)];
+		return Math.hypot(one.x - two.x, one.z - two.z);
+	};
+	const isNear = (at: Point, all: Point[], m: number) => all.some((one) => apartM(at, one) < m);
+	const middles = { read: read.windows.map(middleOf), now: now.windows.map(middleOf) };
+	const windows = now.windows.flatMap((box, i): Mark[] =>
+		read.windows.some(
+			(line, n) =>
+				apartM(middles.now[i], middles.read[n]) < SAME_M &&
+				Math.abs(windowCm(line, drawing) - windowCm(box, drawing)) < SAME_M * 100
+		)
+			? []
+			: [{ kind: 'window', box, gone: false }]
+	);
+	const noWindows = read.windows
+		.filter((_, n) => !isNear(middles.read[n], middles.now, GONE_M))
+		.map((box): Mark => ({ kind: 'window', box, gone: true }));
+	const doors = now.doors.flatMap((at, i): Mark[] => {
+		if (isNear(at, read.doors, SAME_M)) return [];
+		const across = passages.find(({ door }) => door === i)?.across;
+		return [{ kind: 'door', box: doorBox(at, null, across, drawing), gone: false }];
+	});
+	const noDoors = read.doors
+		.filter((at) => !isNear(at, now.doors, GONE_M))
+		.map(({ x, y }): Mark => ({ kind: 'door', box: { x1: x, y1: y, x2: x, y2: y }, gone: true }));
+
+	/** How much of two balconies is the same floor. */
+	const shared = (a: Room, b: Room) => {
+		const size = ({ x1, y1, x2, y2 }: Line) => Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+		const both = size({
+			x1: Math.max(a.x1, b.x1),
+			y1: Math.max(a.y1, b.y1),
+			x2: Math.min(a.x2, b.x2),
+			y2: Math.min(a.y2, b.y2)
+		});
+		return both / (size(a) + size(b) - both);
+	};
+	const boxOf = ({ x1, y1, x2, y2 }: Room): Line => ({ x1, y1, x2, y2 });
+	const old = read.rooms.filter(({ name }) => isBalcony(name));
+	const balconies = now.rooms.flatMap((room, i): Mark[] =>
+		// One that AI did not read is on the drawing, as far as anyone knows.
+		isBalcony(room.name) && old.length > 0 && old.every((one) => shared(one, room) < 0.7)
+			? [{ kind: 'balcony', box: boxOf(room), gone: false, room: i }]
+			: []
+	);
+	const noBalconies =
+		balconies.length > 0
+			? old
+					.filter((one) =>
+						now.rooms.every((room) => !isBalcony(room.name) || shared(one, room) < 0.4)
+					)
+					.map((one): Mark => ({ kind: 'balcony', box: boxOf(one), gone: true }))
+			: [];
+	// What is gone lies under what there is.
+	return [...noBalconies, ...noWindows, ...noDoors, ...balconies, ...windows, ...doors];
 }

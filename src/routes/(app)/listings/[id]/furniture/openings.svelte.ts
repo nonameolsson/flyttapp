@@ -7,10 +7,12 @@ import {
 	type Room
 } from '#lib/furniture.ts';
 import { m } from '#lib/paraglide/messages.js';
+import type { KeptOpenings, OpeningsDraft as Draft } from '#lib/kept-openings.ts';
 import { doorName } from '#lib/plan-doors.ts';
 import { DOOR_M, isBalcony, type HomeModel, type Line } from '#lib/plan-model.ts';
 import {
 	balconyWalls,
+	doorBox,
 	doorOn,
 	doorWalls,
 	freeSpot,
@@ -19,31 +21,44 @@ import {
 	middleOf,
 	middleOn,
 	movedBalcony,
+	nearestOn,
 	NEW_WINDOW_CM,
+	runsAlong,
+	stepped,
 	wallAt,
+	wallTowards,
 	WINDOW_CM,
 	windowCm,
 	windowOn,
 	windowWalls,
 	withBalcony,
 	type Drawing,
-	type Wall
+	type Wall,
+	type Way
 } from '#lib/plan-openings.ts';
 
-type Window = { id: string; line: Line; cm: number };
-type Door = { id: string; at: Point; was: Point | null; cm: number | null; isFront: boolean };
-type Draft = { windows: Window[]; doors: Door[]; rooms: Room[] };
+type Before = { id: string; draft: Draft; home: HomeModel };
+/** How everything stood, to go back to. */
+type Step = { draft: Draft; before: Before | null; chosen: string | null };
+/** Changes of the same kind this close are undone together. */
+const ROW_MS = 1_000;
 
+type Kind = 'window' | 'door' | 'balcony';
 /** Something on a wall, as the drawing shows it and the tools name it. */
 export type Thing = {
 	id: string;
-	kind: 'window' | 'door' | 'balcony';
+	kind: Kind;
 	label: string;
+	/** What the arrows say that they move, and what the next tap says where to put. */
+	moves: string;
+	aimed: string;
 	at: Point;
 	/** What it covers of the drawing; a window or a door is a line. */
 	box: Line;
 	/** No wall is near enough, so it is missing in 3D. */
 	left: boolean;
+	/** Its number among those, which is on the drawing too. */
+	n: number | null;
 };
 
 type From = {
@@ -79,7 +94,12 @@ export class Openings {
 	/** What is moved with the arrows, by its id. */
 	chosen = $state<string | null>(null);
 	/** How everything stood before the balcony was moved, so that a long drag loses nothing. */
-	#before = $state.raw<{ id: string; draft: Draft; home: HomeModel } | null>(null);
+	#before = $state.raw<Before | null>(null);
+	#past = $state.raw<Step[]>([]);
+	/** The last change: one more of its kind right after it is part of it. */
+	#last: { key: string; when: number; isGoing: boolean } | null = null;
+	/** Goes up as something is undone, so that a typed field is filled in again. */
+	undone = $state(0);
 
 	constructor(from: From) {
 		this.#from = from;
@@ -98,7 +118,8 @@ export class Openings {
 		})) ?? null
 	);
 
-	start() {
+	/** With what was not saved when the page was loaded again, if nothing has been saved since. */
+	start(kept?: KeptOpenings) {
 		const { rooms, windows, doors, said } = this.#from;
 		const drawing = this.#drawing;
 		if (!drawing) return;
@@ -123,11 +144,53 @@ export class Openings {
 		this.#count = this.#draft.windows.length + this.#draft.doors.length;
 		this.#began = JSON.stringify(this.#draft);
 		this.#before = null;
+		this.#past = [];
+		this.#last = null;
 		this.chosen = null;
+		if (!kept) return;
+		if (kept.began !== this.#began) return this.stop();
+		this.#draft = kept.draft;
+		this.#count = kept.count;
 	}
 	stop() {
 		this.#draft = null;
+		this.#past = [];
 		this.chosen = null;
+	}
+	/** What a reload would lose; null when there is nothing. */
+	readonly kept = $derived.by((): KeptOpenings | null =>
+		this.#draft && this.unsaved
+			? { began: this.#began, draft: this.#draft, count: this.#count }
+			: null
+	);
+
+	/** Every change goes through here, so that it can be undone; `done` once it is let go of. */
+	#change(key: string, draft: Draft, before: Before | null = null, done = true) {
+		const now = this.#draft;
+		if (!now) return;
+		const when = performance.now();
+		const last = this.#last;
+		const isSame = last?.key === key && (last.isGoing || when - last.when < ROW_MS);
+		if (JSON.stringify(now) === JSON.stringify(draft)) {
+			if (isSame) this.#last = { key, when, isGoing: !done };
+			return;
+		}
+		if (!isSame)
+			this.#past = [...this.#past, { draft: now, before: this.#before, chosen: this.chosen }];
+		this.#last = { key, when, isGoing: !done };
+		this.#before = before;
+		this.#draft = draft;
+	}
+	readonly canUndo = $derived(this.#past.length > 0);
+	undo() {
+		const last = this.#past.at(-1);
+		if (!last) return;
+		this.#past = this.#past.slice(0, -1);
+		this.#last = null;
+		this.#before = last.before;
+		this.#draft = last.draft;
+		this.chosen = last.chosen;
+		this.undone += 1;
 	}
 
 	readonly unsaved = $derived.by(
@@ -181,35 +244,45 @@ export class Openings {
 		const [draft, home, drawing] = [this.#draft, this.#home, this.#drawing];
 		if (!draft || !home || !drawing) return [];
 		const left = leftOut(home, draft.windows, draft.doors);
+		const numbers = [
+			...left.windows.map((i) => `window-${i}`),
+			...left.doors.map((i) => `door-${i}`)
+		];
+		const numberOf = (kind: Kind, i: number) => numbers.indexOf(`${kind}-${i}`) + 1 || null;
 		const front = draft.doors.findIndex(({ isFront }) => isFront);
 		const windows = draft.windows.map(({ id, line }, i): Thing => {
 			const at = middleOf(line);
-			const wall = wallAt(this.#windowWalls, at, drawing);
-			const isLeft = left.windows.includes(i) || !wall;
+			const n = numberOf('window', i);
+			const wall = n ? null : wallAt(this.#windowWalls, at, drawing);
+			const place = wall && this.#wallText(this.#windowWalls, wall);
 			return {
 				id,
 				kind: 'window',
-				label: isLeft
-					? m.opening_window_left({ n: i + 1 })
-					: m.opening_window_on({ wall: this.#wallText(this.#windowWalls, wall) }),
+				label: place ? m.opening_window_on({ wall: place }) : m.opening_window_left({ n: n ?? '' }),
+				moves: place ? m.opening_window_move({ wall: place }) : m.opening_window_move_bare(),
+				aimed: m.opening_window_aim(),
 				at,
 				box: line,
-				left: isLeft
+				left: !place,
+				n
 			};
 		});
 		const doors = draft.doors.map(({ id, at, cm }, i): Thing => {
 			const passage = home.passages.find(({ door }) => door === i);
-			const half = (cm ?? DOOR_M * 100) / 2 / drawing.drawingCm;
-			const [x, y] = passage?.across === 'x' ? [0, half * drawing.ratio] : [half, 0];
+			const n = passage ? null : numberOf('door', i);
+			const label = passage
+				? doorName(home.passages, passage, draft.rooms, front < 0 ? null : front)
+				: m.opening_door_left({ n: n ?? '' });
 			return {
 				id,
 				kind: 'door',
-				label: passage
-					? doorName(home.passages, passage, draft.rooms, front < 0 ? null : front)
-					: m.opening_door_left({ n: i + 1 }),
+				label,
+				moves: passage ? m.opening_move({ name: label }) : m.opening_door_move_bare(),
+				aimed: m.opening_door_aim(),
 				at,
-				box: { x1: at.x - x, y1: at.y - y, x2: at.x + x, y2: at.y + y },
-				left: !passage
+				box: doorBox(at, cm, passage?.across, drawing),
+				left: !passage,
+				n
 			};
 		});
 		const balconies = draft.rooms.flatMap(({ name, x1, y1, x2, y2 }, i): Thing[] =>
@@ -219,9 +292,12 @@ export class Openings {
 							id: `balcony-${i}`,
 							kind: 'balcony',
 							label: name,
+							moves: m.opening_move({ name }),
+							aimed: m.opening_balcony_aim(),
 							at: middleOf({ x1, y1, x2, y2 }),
 							box: { x1, y1, x2, y2 },
-							left: false
+							left: false,
+							n: null
 						}
 					]
 				: []
@@ -268,22 +344,71 @@ export class Openings {
 	toWall(index: number) {
 		const [thing, drawing] = [this.thing, this.#drawing];
 		const wall = thing && this.#wallsFor(thing)[index];
-		if (thing && wall && drawing) this.#put(thing, wall, middleOn(wall, drawing));
+		if (thing && wall && drawing)
+			this.#put(thing, wall, middleOn(wall, drawing), `wall ${thing.id}`);
 	}
 
 	/** To the wall nearest a spot on the drawing. */
-	move(id: string, to: Point) {
-		const thing = this.things.find((one) => one.id === id);
-		const drawing = this.#drawing;
-		const wall = thing && drawing && wallAt(this.#wallsFor(thing), to, drawing);
-		if (wall) this.#put(thing, wall, to);
+	move(id: string, to: Point, done = true) {
+		const [thing, drawing] = [this.things.find((one) => one.id === id), this.#drawing];
+		if (!thing || !drawing) return;
+		const isThere = to.x === thing.at.x && to.y === thing.at.y && !thing.left;
+		// A held arrow or a drag ends where it is.
+		if (isThere) {
+			if (done && this.#last) this.#last.isGoing = false;
+			return;
+		}
+		const wall = wallAt(this.#wallsFor(thing), to, drawing);
+		if (wall) this.#put(thing, wall, to, `move ${id}`, done);
 	}
-	#put({ id, kind }: Thing, wall: Wall, to: Point) {
+
+	/** One press on an arrow: along the wall, or to the next wall in its direction. */
+	#next(thing: Thing, way: Way, cm: number, drawing: Drawing) {
+		const walls = this.#wallsFor(thing);
+		const wall = thing.left ? null : wallAt(walls, thing.at, drawing);
+		if (wall && runsAlong(wall, way)) {
+			const at = stepped(thing.at, way, cm, drawing);
+			if (this.#goes(thing, wall, at, way, drawing)) return { wall, at, isAlong: true };
+		}
+		const from = wall ? nearestOn(wall, thing.at, drawing) : thing.at;
+		const next = wallTowards(walls, from, way, drawing);
+		return next && { ...next, isAlong: false };
+	}
+	/** It is not at the end of its wall. */
+	#goes({ id, kind }: Thing, wall: Wall, to: Point, way: Way, drawing: Drawing): boolean {
+		const draft = this.#draft;
+		if (!draft) return false;
+		const ahead = (now: Point, then: Point) =>
+			(now.x - then.x) * way[0] + (now.y - then.y) * way[1] > 1e-4;
+		if (kind === 'balcony') {
+			const [before, i] = [this.#unmoved(id), this.#roomOf(id)];
+			if (!before) return false;
+			const rooms = movedBalcony(before.draft.rooms, before.home, i, wall, to, drawing);
+			return ahead(middleOf(rooms[i]), middleOf(draft.rooms[i]));
+		}
+		const window = draft.windows.find((one) => one.id === id);
+		if (window)
+			return ahead(middleOf(windowOn(wall, to, window.cm, drawing)), middleOf(window.line));
+		const door = draft.doors.find((one) => one.id === id);
+		return door !== undefined && ahead(doorOn(wall, to, door.cm, drawing), door.at);
+	}
+	canStep(id: string, way: Way, cm: number): boolean {
+		const [thing, drawing] = [this.things.find((one) => one.id === id), this.#drawing];
+		return Boolean(thing && drawing && this.#next(thing, way, cm, drawing));
+	}
+	/** An arrow that is held down stops at the end of the wall. */
+	step(id: string, way: Way, cm: number, done = true) {
+		const [thing, drawing] = [this.things.find((one) => one.id === id), this.#drawing];
+		const next = thing && drawing && this.#next(thing, way, cm, drawing);
+		if (thing && next && (done || next.isAlong))
+			this.#put(thing, next.wall, next.at, `move ${id}`, done);
+	}
+
+	#put({ id, kind }: Thing, wall: Wall, to: Point, key: string, done = true) {
 		const [draft, drawing] = [this.#draft, this.#drawing];
 		if (!draft || !drawing) return;
-		if (kind === 'balcony') return this.#putBalcony(id, wall, to, drawing);
-		this.#before = null;
-		this.#draft =
+		if (kind === 'balcony') return this.#putBalcony(id, wall, to, drawing, key, done);
+		const next: Draft =
 			kind === 'window'
 				? {
 						...draft,
@@ -297,11 +422,11 @@ export class Openings {
 							one.id === id ? { ...one, at: doorOn(wall, to, one.cm, drawing) } : one
 						)
 					};
+		this.#change(key, next, null, done);
 	}
-	#putBalcony(id: string, wall: Wall, to: Point, drawing: Drawing) {
+	#putBalcony(id: string, wall: Wall, to: Point, drawing: Drawing, key: string, done: boolean) {
 		const before = this.#unmoved(id);
 		if (!before) return;
-		this.#before = before;
 		const [{ draft, home }, i] = [before, this.#roomOf(id)];
 		const rooms = movedBalcony(draft.rooms, home, i, wall, to, drawing);
 		const after = this.#from.model(rooms, [], []);
@@ -309,11 +434,12 @@ export class Openings {
 		const lines = draft.windows.map(({ line }) => line);
 		const spots = draft.doors.map(({ at }) => at);
 		const carried = withBalcony(home, after, i, lines, spots, drawing);
-		this.#draft = {
+		const next: Draft = {
 			rooms,
 			windows: draft.windows.map((one, n) => ({ ...one, line: carried.windows[n] })),
 			doors: draft.doors.map((one, n) => ({ ...one, at: carried.doors[n] }))
 		};
+		this.#change(key, next, before, done);
 	}
 
 	readonly isFull = $derived({
@@ -333,8 +459,7 @@ export class Openings {
 		const spot = freeSpot(walls, taken, cm, drawing);
 		if (!spot) return false;
 		const id = `${kind}-${this.#count++}`;
-		this.#before = null;
-		this.#draft =
+		const next: Draft =
 			kind === 'window'
 				? {
 						...draft,
@@ -353,6 +478,7 @@ export class Openings {
 							}
 						]
 					};
+		this.#change(`add ${id}`, next);
 		this.chosen = id;
 		return true;
 	}
@@ -360,8 +486,7 @@ export class Openings {
 		if (!this.#draft) return;
 		const { windows, doors, rooms } = this.#draft;
 		const others = <T extends { id: string }>(all: T[]) => all.filter((one) => one.id !== id);
-		this.#before = null;
-		this.#draft = { rooms, windows: others(windows), doors: others(doors) };
+		this.#change(`remove ${id}`, { rooms, windows: others(windows), doors: others(doors) });
 		if (this.chosen === id) this.chosen = null;
 	}
 
@@ -378,23 +503,24 @@ export class Openings {
 	resize(typed: string): boolean {
 		const [thing, draft, drawing] = [this.thing, this.#draft, this.#drawing];
 		if (!thing || !draft || !drawing) return true;
+		const key = `width ${thing.id}`;
+		const wall = thing.left ? null : wallAt(this.#wallsFor(thing), thing.at, drawing);
 		if (thing.kind === 'door') {
 			const cm = parseDoorWidth(typed);
 			if (cm === undefined) return false;
-			this.#draft = {
-				...draft,
-				doors: draft.doors.map((one) => (one.id === thing.id ? { ...one, cm } : one))
-			};
+			const at = wall ? doorOn(wall, thing.at, cm, drawing) : thing.at;
+			const doors = draft.doors.map((one) => (one.id === thing.id ? { ...one, cm, at } : one));
+			this.#change(key, { ...draft, doors });
 		} else {
 			const cm = lengthInCm(typed, 'cm');
 			if (cm === null || cm < WINDOW_CM.min || cm > WINDOW_CM.max) return false;
-			this.#draft = {
-				...draft,
-				windows: draft.windows.map((one) => (one.id === thing.id ? { ...one, cm } : one))
-			};
+			const windows = draft.windows.map((one) =>
+				one.id === thing.id
+					? { ...one, cm, line: wall ? windowOn(wall, thing.at, cm, drawing) : one.line }
+					: one
+			);
+			this.#change(key, { ...draft, windows });
 		}
-		this.#before = null;
-		if (!thing.left) this.move(thing.id, thing.at);
 		return true;
 	}
 }

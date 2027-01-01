@@ -25,6 +25,7 @@
 	} from '#lib/furniture.ts';
 	import { listingName } from '#lib/listings/labels.ts';
 	import { newDrawn } from '#lib/plan-clear.ts';
+	import { openingsKey, parseKeptOpenings } from '#lib/kept-openings.ts';
 	import { layoutKey, parseKeptLayout } from '#lib/kept-layout.ts';
 	import { fresh } from '#lib/optimistic/fresh.ts';
 	import { kept, saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
@@ -35,7 +36,7 @@
 	import { correctPlan, measuredText, roomLabels, sizeText } from '#lib/plan-measure.ts';
 	import { turnIf, turnMaterials, turnState } from '#lib/plan-mirror.ts';
 	import { firstView, hasBack, homeModel, isBalcony, type Line } from '#lib/plan-model.ts';
-	import { leftOut } from '#lib/plan-openings.ts';
+	import { leftOut, marksOf, type Way } from '#lib/plan-openings.ts';
 	import { furnishingOf } from '#lib/plan-print.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
 	import { externalMapUrl } from '#lib/map/pins.ts';
@@ -324,7 +325,11 @@
 		selected = null;
 		toCard();
 	}
+	let undoOpening = $state<HTMLButtonElement>();
+	/** It is said at the picture, where the page has gone to show it. */
+	let savedOpenings = $state(false);
 	function correctOpenings() {
+		savedOpenings = false;
 		shows = 'drawing';
 		selected = null;
 		openings.start();
@@ -335,6 +340,33 @@
 		openings.stop();
 		toPicture();
 	}
+	/** What is not saved yet is kept in the browser, so that a page loaded again has it. */
+	const openingsAt = untrack(() => openingsKey(data.listing.id, plan));
+	let openingsRead = $state(false);
+	$effect(() => {
+		if (openingsRead || !drawingCm || !ratio) return;
+		openingsRead = true;
+		untrack(() => {
+			try {
+				const kept = parseKeptOpenings(sessionStorage.getItem(openingsAt));
+				if (!kept || measuring || draft || openings.open) return;
+				openings.start(kept);
+				if (openings.open) shows = 'drawing';
+			} catch {
+				// Storage is turned off.
+			}
+		});
+	});
+	$effect(() => {
+		if (!openingsRead) return;
+		const { kept } = openings;
+		try {
+			if (kept) sessionStorage.setItem(openingsAt, JSON.stringify(kept));
+			else sessionStorage.removeItem(openingsAt);
+		} catch {
+			// As above.
+		}
+	});
 	/** The home as the page shows it, with other rooms, doors and windows. */
 	function modelOf(rooms: Room[], doors: Point[], windows: Line[]) {
 		if (!ratio) return null;
@@ -377,8 +409,9 @@
 		return kept({ reset: false, navigate: false })(input);
 	};
 	/** It has just been mirrored: up to the picture that shows it. */
-	onMount(() => {
-		if (form && 'mirrored' in form) toPicture();
+	const turnedOver = $derived(form !== null && 'mirrored' in form);
+	$effect(() => {
+		if (turnedOver) untrack(toPicture);
 	});
 	const saveRooms: SubmitFunction = (input) => {
 		const nameless = draft?.findIndex(({ name }) => name.trim() === '') ?? -1;
@@ -516,6 +549,19 @@
 		]
 			.filter(Boolean)
 			.join(' ');
+	});
+	/** What the landlord's picture does not show, or shows where it no longer is. */
+	const marks = $derived.by(() => {
+		if (!drawingCm || !ratio || measuring || draft) return [];
+		const read = {
+			windows: reading?.windows ?? [],
+			doors: reading?.doors ?? [],
+			rooms: reading?.rooms ?? []
+		};
+		const now = { windows: windows ?? [], doors, rooms: drawnRooms };
+		const all = marksOf(read, now, homeSun.home?.passages ?? [], { drawingCm, ratio });
+		// While they are corrected, what there is can be moved and is drawn for that.
+		return openings.open ? all.filter(({ gone }) => gone) : all;
 	});
 	const turningNorth = $derived(homeSun.turning !== null);
 	const furnishing = new Furnishing({
@@ -1114,7 +1160,12 @@
 				{/if}
 			</div>
 		{/if}
-		{#if data.mirrored && !inPhoto && !in3d}<p class="muted small">{m.fit_mirrored()}</p>{/if}
+		<div class="told" role="status">
+			{#if data.mirrored && !inPhoto && !in3d}<p class="muted small">{m.fit_mirrored()}</p>{/if}
+			{#if turnedOver && !data.mirrored}<p class="success">{m.fix_mirror_undone()}</p>{/if}
+			{#if savedOpenings}<p class="success">{m.opening_saved()}</p>{/if}
+		</div>
+		{#if turnedOver}{@render mirrorForm(m.feed_undo())}{/if}
 		{#if tells}
 			<div role="status">
 				{#if furnishing.before}
@@ -1197,7 +1248,30 @@
 	<RoomPhoto photos={roomPhotos} bind:chosen={selected} />
 {/snippet}
 
+{#snippet mirrorForm(text: string)}
+	<form method="POST" action="?/mirror" use:enhance={mirror}>
+		<input type="hidden" name="plan" value={plan} />
+		<input type="hidden" name="mirror" value={data.mirrored ? '' : '1'} />
+		<button type="submit" class="link tap">{text}</button>
+	</form>
+{/snippet}
+
 {#snippet question()}
+	{#if openings.canUndo}
+		<button
+			type="button"
+			class="link tap"
+			bind:this={undoOpening}
+			onclick={() => {
+				openings.undo();
+				// The button is away when there is no more to undo.
+				if (!openings.canUndo) void tick().then(() => title?.focus({ preventScroll: true }));
+				board?.tell();
+			}}
+		>
+			{m.feed_undo()}
+		</button>
+	{/if}
 	{#if asksWay && chosen}
 		<button
 			type="button"
@@ -1459,8 +1533,10 @@
 			onstop={stopOpenings}
 			onsaved={() => {
 				openings.stop();
+				savedOpenings = true;
 				toPicture();
 			}}
+			onremoved={() => void tick().then(() => undoOpening?.focus({ preventScroll: true }))}
 		/>
 	{:else if turningNorth}
 		<NorthTools sun={homeSun} {plan} mapUrl={externalMapUrl(data.listing)} ondone={doneNorth} />
@@ -1739,13 +1815,7 @@
 				<li>
 					<h3>{m.fix_mirror()}</h3>
 					<p class="muted small">{data.mirrored ? m.fix_mirror_on() : m.fix_mirror_off()}</p>
-					<form method="POST" action="?/mirror" use:enhance={mirror}>
-						<input type="hidden" name="plan" value={plan} />
-						<input type="hidden" name="mirror" value={data.mirrored ? '' : '1'} />
-						<button type="submit" class="link tap">
-							{data.mirrored ? m.fix_mirror_back() : m.fix_mirror_do()}
-						</button>
-					</form>
+					{@render mirrorForm(data.mirrored ? m.fix_mirror_back() : m.fix_mirror_do())}
 					{#if form && 'mirrorProblem' in form}
 						<p class="error" role="alert">{m.error_generic()}</p>
 					{/if}
@@ -1929,7 +1999,10 @@
 		mirrored={data.mirrored}
 		things={openings.open ? openings.things : null}
 		bind:thing={openings.chosen}
-		onthing={(id: string, to: Point) => openings.move(id, to)}
+		onthing={(id: string, to: Point, done: boolean) => openings.move(id, to, done)}
+		onstep={(id: string, way: Way, cm: number, done: boolean) => openings.step(id, way, cm, done)}
+		canstep={(id: string, way: Way, cm: number) => openings.canStep(id, way, cm)}
+		{marks}
 		cleared={hideDrawn && drawn.length > 0
 			? {
 					src: `${resolve('/(app)/listings/[id]/plan-picture', { id: data.listing.id })}?${new URLSearchParams({ plan })}`,
@@ -1984,6 +2057,16 @@
 {/if}
 
 <style>
+	.told {
+		display: grid;
+		gap: 0.25rem;
+	}
+
+	.told:empty,
+	.told:not(:has(p)) {
+		display: none;
+	}
+
 	form {
 		margin: 0;
 	}

@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Saknas ett fönster eller sitter balkongen på fel sida kan ni nu rätta planlösningen, och 3D-vyn följer med.
 
-Under Rätta ritningen lägger ni till, flyttar och tar bort fönster och dörrar. När ni flyttar balkongen följer dörren och fönstren mot den med. Är hela ritningen spegelvänd mot hemmet vänder ni den med ett tryck, och möblerna och måtten vänds också. Appen säger också till om ett fönster på ritningen inte kunde placeras i 3D.
+Under Rätta ritningen lägger ni till, flyttar och tar bort fönster och dörrar. När ni flyttar balkongen följer dörren och fönstren mot den med. Ritningen visar det ni har rättat i blått och kryssar över det som inte stämmer. Är hela ritningen spegelvänd mot hemmet vänder ni den med ett tryck, och möblerna och måtten vänds också. Appen säger också till om ett fönster på ritningen inte kunde placeras i 3D.
 
 Spec: 7.21.
 

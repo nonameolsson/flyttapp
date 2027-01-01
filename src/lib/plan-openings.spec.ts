@@ -7,14 +7,18 @@ import {
 	doorWalls,
 	freeSpot,
 	leftOut,
+	marksOf,
 	middleOf,
 	middleOn,
 	movedBalcony,
 	parseDoorChanges,
 	parseDoors,
 	parseWindows,
+	runsAlong,
+	stepped,
 	wallAt,
 	wallOfBalcony,
+	wallTowards,
 	windowCm,
 	windowOn,
 	windowWalls,
@@ -208,5 +212,69 @@ describe('what is sent and kept', () => {
 		]);
 		expect(parseDoorChanges([{ ...point(2, 2), was: null, width_cm: 5 }])).toBeNull();
 		expect(parseDoorChanges([point(2, 2)])).toBeNull();
+	});
+});
+
+describe('an arrow', () => {
+	const home = model(ROOMS);
+	const walls = windowWalls(home);
+	const on = (wall: string) =>
+		walls.find(({ room, side }) => `${room} ${side}` === wall) as (typeof walls)[number];
+
+	it('runs along a wall, or across it', () => {
+		expect(runsAlong(on('1 x2'), [0, 1])).toBe(true);
+		expect(runsAlong(on('1 x2'), [-1, 0])).toBe(false);
+		expect(runsAlong(on('0 z1'), [1, 0])).toBe(true);
+	});
+	it('goes to the next wall in its direction', () => {
+		const from = point(8, 5);
+		const left = wallTowards(walls, from, [-1, 0], drawing);
+		expect(left && left.at.x < from.x).toBe(true);
+		expect(wallTowards(walls, from, [1, 0], drawing)).toBeNull();
+		const up = wallTowards(walls, from, [0, -1], drawing);
+		expect(up && `${up.wall.room} ${up.wall.side}`).toBe('1 z1');
+	});
+	it('does not stop at the other side of the same wall', () => {
+		const doors = doorWalls(home);
+		const next = wallTowards(doors, point(6, 5), [1, 0], drawing);
+		expect(next?.wall).toMatchObject({ room: 1, side: 'x2' });
+	});
+	it('moves as far on a drawing of any shape', () => {
+		const moved = stepped({ x: 0.5, y: 0.5 }, [0, 1], 100, { drawingCm: 1000, ratio: 2 });
+		expect(moved).toEqual({ x: 0.5, y: 0.7 });
+	});
+});
+
+describe('marksOf', () => {
+	const read = { windows: [line(8, 4, 8, 5)], doors: [point(3, 5)], rooms: ROOMS };
+	const marks = (now: Partial<typeof read>, from = read) =>
+		marksOf(from, { ...read, ...now }, model(ROOMS, read.doors).passages, drawing).map(
+			({ kind, gone }) => `${kind}${gone ? ' gone' : ''}`
+		);
+
+	it('has nothing to say about a drawing that is right', () => {
+		expect(marks({})).toEqual([]);
+		expect(marks({ windows: [line(8, 4.05, 8, 5.05)] })).toEqual([]);
+	});
+	it('shows what is added, and crosses out what is removed', () => {
+		expect(marks({ windows: [...read.windows, line(4, 3, 5, 3)] })).toEqual(['window']);
+		expect(marks({ windows: [], doors: [] })).toEqual(['window gone', 'door gone']);
+	});
+	it('shows what is moved where it is, and where it is not', () => {
+		expect(marks({ windows: [line(8, 5.5, 8, 6.5)] })).toEqual(['window gone', 'window']);
+		// A little to the side it covers the old one.
+		expect(marks({ windows: [line(8, 4.3, 8, 5.3)] })).toEqual(['window']);
+		expect(marks({ windows: [line(8, 3.5, 8, 5.5)] })).toEqual(['window']);
+	});
+	it('shows a moved balcony, with its place among the rooms', () => {
+		const rooms = ROOMS.with(2, room('Balkong', 8.1, 4, 9.5, 6));
+		expect(marks({ rooms })).toEqual(['balcony gone', 'balcony']);
+		expect(marksOf(read, { ...read, rooms }, [], drawing).at(-1)).toMatchObject({ room: 2 });
+	});
+	it('leaves a balcony that AI did not read alone', () => {
+		expect(marks({}, { ...read, rooms: ROOMS.slice(0, 2) })).toEqual([]);
+	});
+	it('counts everything as the household’s without a reading', () => {
+		expect(marks({}, { windows: [], doors: [], rooms: [] })).toEqual(['window', 'door']);
 	});
 });
