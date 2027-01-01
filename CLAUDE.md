@@ -1075,6 +1075,14 @@ app from a member's point of view, not only in the code:
 - Say briefly in the plan or the pull request which other parts of the app are
   affected, and what you changed, simplified or suggest removing because of it.
 
+**Keep the public page true, not complete** (`/welcome`, spec 7.22). When a
+pull request changes what members can do or see, check the page and correct
+anything that is no longer true, including its pictures of the app. Mention a
+new feature only if it would help a visitor decide to sign up, and then reword
+or replace a line before adding one. Never mention what members don't have yet,
+such as admin tests. Most features need no change: write
+`Public page: no change` in the pull request.
+
 ## Working style
 
 - **Migrations deploy themselves, and must suit the running app.** A
