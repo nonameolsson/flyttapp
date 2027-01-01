@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Bostadens sida visar vad den mer kan svara på
+
+En bostads sida säger nu vad den mer kan svara på, och vad ni behöver lägga in för det.
+
+Har ni inte lagt in era möbler än står det på en bostad med planlösning att ni kan göra det och se om de får plats. Har ni ingen egen plats står det att ni kan lägga till jobbet eller en annan plats och se restiden. När det är gjort visar raden svaret i stället.
+
+Platser har blivit kortare. När ni har lagt till en plats frågar sidan om restiden ska räknas i din poäng, och du svarar med ett tryck.
+
+Spec: 7.2, 7.8. Page: /search/places.
+
 ## 2027-01-01 — Added — Lista över vem som behöver er nya adress
 
 Bland listorna för flytten kan ni nu hålla reda på vilka ni ska meddela er nya adress, och vilka som redan vet.

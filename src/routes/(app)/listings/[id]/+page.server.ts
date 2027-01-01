@@ -359,6 +359,10 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			: Promise.resolve(travelNow),
 		// What is known already, for the score and the line on the key tag.
 		travelNow: travelNow.rows,
+		/** Whether any travel times can be looked up: without them the page offers none. */
+		travelOn: travelNow.enabled || travelNow.transitEnabled,
+		/** The day they move in, so that the page stops offering things in time. */
+		moveInOn: movePlanResult.data?.move_in_on ?? null,
 		// The way the balcony faces when the listing says so; the member's own pick wins.
 		facingInText: detectFacing(`${listing.title ?? ''}\n${listing.description ?? ''}`),
 		// Streamed: what is around the home (spec 7.18), looked up now if it is missing.

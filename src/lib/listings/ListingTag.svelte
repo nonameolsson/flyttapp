@@ -467,7 +467,7 @@
 					</span>
 				</li>
 			{/each}
-			{#if result.factors.some((factor) => factor.leftOut)}
+			{#if result.factors.some((factor) => factor.leftOut && factor.unused)}
 				<li class="breakdown-note">{m.queue_left_out_freshness()}</li>
 			{/if}
 			<li class="breakdown-note">{m.feed_breakdown_scale()}</li>
