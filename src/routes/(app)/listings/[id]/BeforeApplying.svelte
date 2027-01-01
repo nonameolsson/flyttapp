@@ -10,7 +10,8 @@
 	import Fold from './Fold.svelte';
 
 	type Props = {
-		papers: PaperToFix[];
+		/** Null when the checklist could not be read: said, or its absence would look like all is well. */
+		papers: PaperToFix[] | null;
 		/** Each member's name by id. A household of one is not named. */
 		members: Record<string, string>;
 		/** Let by queue time: interest is registered, not applied with a letter. */
@@ -51,6 +52,7 @@
 		state === 'stale' && item === 'employment_certificate';
 
 	let answer = $derived.by(() => {
+		if (!papers) return m.before_unread();
 		if (papers.length === 0) return m.before_ready();
 		const groups = [
 			[m.before_missing, papers.filter(({ state }) => state === 'missing')],
@@ -86,7 +88,7 @@
 	bind:this={fold}
 >
 	<div class="before">
-		{#if papers.length > 0}
+		{#if papers?.length}
 			<p>{byQueue ? m.before_lede_queue() : m.before_lede()}</p>
 			<ul>
 				{#each papers as paper (`${paper.item}-${paper.userId}`)}
@@ -100,7 +102,7 @@
 			</ul>
 		{:else}
 			<p>
-				{m.before_ready()}
+				{answer}
 				<a class="tap" href="{resolve('/(app)/finances')}#ready-title">{m.before_list()}</a>
 			</p>
 		{/if}
@@ -141,6 +143,7 @@
 	li a {
 		display: inline-block;
 		padding-block: 0.7rem;
+		hyphens: auto;
 		overflow-wrap: anywhere;
 	}
 

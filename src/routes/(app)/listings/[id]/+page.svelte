@@ -1011,13 +1011,13 @@
 			(listing.closes_at !== null && daysUntil(listing.closes_at, timeZone) < 0)
 	);
 	/** What to get before applying, while that can still be done (spec 7.2). */
-	let papersShown = $derived(applying && !registerClosed ? data.papers : null);
+	let beforeShown = $derived(applying && !registerClosed);
 	let papersText = $derived(
-		!papersShown?.length
+		!beforeShown || !data.papers?.length
 			? null
-			: papersShown.length === 1
+			: data.papers.length === 1
 				? m.row_application_papers_one()
-				: m.row_application_papers({ count: papersShown.length })
+				: m.row_application_papers({ count: data.papers.length })
 	);
 	/** The tag's main step: the letter (for a queue home, registering while it can be done),
 	    then the landlord's reply (or, without AI to read it, that there is one), then nothing. */
@@ -2948,9 +2948,9 @@
 		{@render noted()}
 		{@render letter()}
 	{:else}
-		{#if papersShown}
+		{#if beforeShown}
 			<BeforeApplying
-				papers={papersShown}
+				papers={data.papers}
 				members={data.members}
 				{byQueue}
 				note={data.landlordNote}

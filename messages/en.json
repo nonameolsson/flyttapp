@@ -5285,6 +5285,7 @@
 	"before_stale_month": "Over a month old: {items}.",
 	"before_stale": "Over three months old: {items}.",
 	"before_ready": "All papers are ready.",
+	"before_unread": "The list could not be read right now.",
 	"before_lede": "Landlords usually ask for these. You can apply anyway.",
 	"before_lede_queue": "Landlords usually ask for these. You can register interest anyway.",
 	"before_state_missing": "Missing",

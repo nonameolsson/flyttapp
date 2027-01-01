@@ -54,6 +54,12 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 	// Fetched ahead of a tap (src/lib/instant/): nobody is reading yet, so
 	// nothing that costs a call elsewhere is made.
 	const make = !request.headers.has(WARM_HEADER);
+	// Asked once each and used twice. RLS returns the user and the other household
+	// member; what the finance profiles say stays on the server.
+	const memberRows = Promise.resolve(
+		locals.supabase.from('profile').select('id, display_name, email').order('created_at')
+	);
+	const financeRows = Promise.resolve(locals.supabase.from('finance_profile').select('*'));
 	const [
 		listingResult,
 		preferencesResult,
@@ -91,8 +97,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.eq('id', params.id)
 			.maybeSingle(),
 		locals.supabase.from('user_preferences').select('*').eq('user_id', locals.user!.id).single(),
-		// RLS returns the user and the other household member.
-		locals.supabase.from('profile').select('id, display_name, email').order('created_at'),
+		memberRows,
 		// Application messages (spec 7.6): the household's templates and its
 		// active links to the landlord summary.
 		locals.supabase
@@ -106,7 +111,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 			.gt('expires_at', new Date().toISOString())
 			.order('created_at', { ascending: false }),
 		// Cost estimates and the combined income (spec 7.2, 7.5).
-		loadMoney(locals.supabase),
+		loadMoney(locals.supabase, financeRows),
 		// The household's queues (spec 7.14), matched to the listing's sources
 		// below.
 		locals.supabase
@@ -148,7 +153,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		// Whether the household's furniture seems to have room (spec 7.21).
 		loadEstimates(locals.supabase, params.id),
 		// What is left on "Redo att söka" before they apply (spec 7.2, 7.5).
-		loadReadiness(locals.supabase)
+		loadReadiness(locals.supabase, memberRows, financeRows)
 	]);
 
 	if (listingResult.error) {

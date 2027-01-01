@@ -161,6 +161,9 @@
 	let sizeError = $derived(
 		sizeAnswer && 'sizeError' in sizeAnswer ? (sizeAnswer.sizeError as string) : null
 	);
+	/** Whether the household's saved standard lets landlords see the guarantor. */
+	let guarantorIncluded = $derived(data.household.summary_fields?.includes('guarantor') ?? false);
+	let guarantorText = $derived(guarantorIncluded ? m.guarantor_shown() : m.guarantor_hidden());
 	let sizeWrong = $derived<string[]>(
 		sizeAnswer && 'sizeWrong' in sizeAnswer ? (sizeAnswer.sizeWrong as string[]) : []
 	);
@@ -577,15 +580,25 @@
 						/>
 						{m.guarantor_have()}
 					</label>
-					<SaveState save={guarantorSave} idle="" />
+					<SaveState save={guarantorSave} idle="">
+						{#snippet more()}
+							<!-- Comes with the tick, so it is read out with "Saved"; it is seen under the hint. -->
+							{#if guarantorSave.status === 'saved' && data.household.has_guarantor}
+								<span class="visually-hidden">{guarantorText}</span>
+							{/if}
+						{/snippet}
+					</SaveState>
 				</div>
 				<p class="muted small" id="guarantor-hint">{m.guarantor_hint()}</p>
+				{#if form && 'guarantorFailed' in form && guarantorSave.answer === undefined}
+					<!-- A post without JavaScript; otherwise the line beside the box says it. -->
+					<p class="field-error" role="alert">{m.error_generic()}</p>
+				{/if}
 				{#if data.household.has_guarantor}
-					{@const included = data.household.summary_fields?.includes('guarantor')}
 					<p class="small guarantor-shown">
-						{included ? m.guarantor_shown() : m.guarantor_hidden()}
+						{guarantorText}
 						<a class="tap" href="{resolve('/(app)/finances/summary')}#choose-guarantor">
-							{included ? m.guarantor_choose() : m.guarantor_include()}
+							{guarantorIncluded ? m.guarantor_choose() : m.guarantor_include()}
 						</a>
 					</p>
 				{/if}
@@ -622,7 +635,10 @@
 
 	/* As large as the checklist's own boxes. */
 	.guarantor-row label {
+		min-width: 0;
 		min-height: 2.75rem;
+		hyphens: auto;
+		overflow-wrap: anywhere;
 		align-items: center;
 	}
 

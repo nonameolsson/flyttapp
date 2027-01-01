@@ -5285,6 +5285,7 @@
 	"before_stale_month": "Äldre än en månad: {items}.",
 	"before_stale": "Äldre än tre månader: {items}.",
 	"before_ready": "Alla papper är klara.",
+	"before_unread": "Listan kunde inte läsas just nu.",
 	"before_lede": "Det här brukar hyresvärdar be om. Ni kan söka ändå.",
 	"before_lede_queue": "Det här brukar hyresvärdar be om. Ni kan anmäla intresse ändå.",
 	"before_state_missing": "Saknas",
