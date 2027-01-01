@@ -184,7 +184,11 @@ export function searchBoxes<T extends Searchable>(boxes: readonly T[], query: st
 		boxes.map((box) => {
 			const marks = BOX_MARKS.filter((mark) => box[mark]).map((mark) => markLabel[mark]());
 			const done = box.done ? doneLabel[box.done.as]() : '';
-			const text = [box.contents, box.room ?? '', ...marks, done, box.damage].join('\n');
+			// "Trasig" and "sönder" find every box with something broken, whatever the note says.
+			const broken = box.damage.trim()
+				? [box.damage, m.boxes_damage_mark(), m.boxes_damage()].join('\n')
+				: '';
+			const text = [box.contents, box.room ?? '', ...marks, done, broken].join('\n');
 			return [box, text.normalize('NFC').toLocaleLowerCase('sv')];
 		})
 	);
@@ -498,6 +502,7 @@ const KEPT_PREFIX = 'flyttapp:boxes:';
 const OPENED_PREFIX = 'flyttapp:box-labels:';
 const COPY_PREFIX = 'flyttapp:boxes-copy:';
 const END_PREFIX = 'flyttapp:boxes-end:';
+const ROOM_PREFIX = 'flyttapp:boxes-room:';
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 type Store = Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>;
@@ -560,6 +565,8 @@ export type BoxesCopy = {
 	boxes: BoxesState;
 	moveOn: string | null;
 	roomChoices: { rooms: string[]; fromPlan: boolean };
+	/** The home's size in m², for how many boxes it usually fills; a copy from before it lacks it. */
+	size?: number | null;
 	timeZone: string;
 	members: Record<string, string>;
 	userId: string;
@@ -625,11 +632,19 @@ export function dropOldBoxesCopies(storage: Store, now = Date.now()): void {
 export const boxesEndKey = (userId: string, listingId: string) =>
 	`${END_PREFIX}${userId}:${listingId}`;
 
+/** Which room this phone is packing for. */
+export const packingRoomKey = (userId: string, listingId: string) =>
+	`${ROOM_PREFIX}${userId}:${listingId}`;
+
 /** Removes what is kept on this device: what is too old, or everything when a member signs out. */
 export function dropKeptBoxes(storage: Store, which: 'old' | 'all', now = Date.now()): void {
 	const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
 	for (const key of keys) {
-		if (which === 'all' && (key?.startsWith(OPENED_PREFIX) || key?.startsWith(END_PREFIX)))
+		if (
+			which === 'all' &&
+			key &&
+			[OPENED_PREFIX, END_PREFIX, ROOM_PREFIX].some((prefix) => key.startsWith(prefix))
+		)
 			storage.removeItem(key);
 		// Whoever comes to the sign-in page may be someone else, and nothing is lost with it.
 		if (key?.startsWith(COPY_PREFIX)) storage.removeItem(key);
