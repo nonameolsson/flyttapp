@@ -47,6 +47,24 @@
 	} from '#lib/plan-model.ts';
 	import { isBetween, isGlass } from '#lib/plan-sun.ts';
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
+	import {
+		ahead,
+		alongWay,
+		clearance,
+		ease,
+		fly,
+		glide,
+		LOOK,
+		roomUnder,
+		routeTo,
+		slide,
+		standing as standingAt,
+		standNear,
+		tiltWithin,
+		walkMs,
+		type Pose,
+		type Spot
+	} from '#lib/plan-walk.ts';
 	import { Surfaces, wallSide } from '#lib/plan-surfaces.ts';
 
 	/**
@@ -141,7 +159,13 @@
 	/** A phone may take the picture back while the app is away; it is then drawn again. */
 	let lost = $state(false);
 
-	const inside = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
+	/** The room the member stands in; null from above. */
+	const room = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
+	const within = $derived(room !== null);
+	/** On the way out of a room, up to where the home is seen from above. */
+	let leaving = $state(false);
+	/** Whether the walls stand whole. The same in every room, as the home is built again for it. */
+	const inside = $derived(within || leaving);
 	let waysHigh = $state(0);
 	let waysWide = $state(0);
 	/** A low picture has the buttons beside the home, and any other one has them at its foot. */
@@ -203,7 +227,9 @@
 	const all = new AmbientLight(0xffffff, PLAIN.all);
 	/** The whole home as the sun meets it: the walls seen from above are cut, and it has no roof. */
 	const shade = new Group();
-	scene.add(building, shade, furniture, sun, sun.target, sky, all);
+	/** What keeps its height while the walls grow around it on the way into a room. */
+	const fitted = new Group();
+	scene.add(building, fitted, shade, furniture, sun, sun.target, sky, all);
 	let renderer: WebGLRenderer | undefined;
 	/** The shadows are drawn again only when something that throws one has changed. */
 	const reshade = () => {
@@ -336,8 +362,8 @@
 		for (const unit of kitchenUnits(units, home, drawingCm, ratio)) {
 			const [wide, deep] = [unit.x2 - unit.x1, unit.z2 - unit.z1];
 			const [front, side] = [wide, deep].map((long) => surfaces.fronts('fronts', long, TOP_M.up));
-			building.add(standing(unit, 0, TOP_M.up, [side, side, top, top, front, front]));
-			building.add(standing(unit, TOP_M.up, TOP_M.high, top));
+			fitted.add(standing(unit, 0, TOP_M.up, [side, side, top, top, front, front]));
+			fitted.add(standing(unit, TOP_M.up, TOP_M.high, top));
 		}
 	}
 
@@ -355,6 +381,7 @@
 
 	function build() {
 		building.clear();
+		fitted.clear();
 		surfaces.clear();
 		reshade();
 		if (!home) return;
@@ -489,28 +516,94 @@
 
 	/** Metres on the ground per pixel in the middle of the picture. */
 	let perPx = 0;
-	function aim() {
-		if (!home) return;
-		const { heading, zoom } = view;
-		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
-		camera.aspect = width / height;
-		camera.fov = inside ? fovInside(camera.aspect) : FOV_ABOVE;
-		if (inside) {
-			const eye = eyeIn(clearOf(inside, home.wardrobes), heading);
-			camera.position.set(eye.x, eye.y, eye.z);
-			camera.lookAt(eye.x + dx, eye.y - 0.22, eye.z + dz);
-			camera.clearViewOffset();
-		} else {
-			const { x, z } = target.current;
-			const free = (height - foot) / height;
-			const aspect = (width - side) / height;
-			const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, aspect, free) * zoom;
-			const flat = Math.cos(PITCH) * far;
-			camera.position.set(x - dx * flat, Math.sin(PITCH) * far, z - dz * flat);
-			camera.lookAt(x, 0, z);
-			camera.setViewOffset(width, height, side / 2, foot / 2, width, height);
-			perPx = (2 * far * Math.tan((FOV_ABOVE * Math.PI) / 360)) / height;
+	/** What is seen from where the member is, once they have come there. */
+	function poseOf(): Pose | null {
+		if (!home) return null;
+		const { heading, zoom, spot, tilt } = view;
+		if (room) {
+			const isThere = spot && clearance(home, spot) > 0;
+			const at = isThere ? spot : eyeIn(clearOf(room, home.wardrobes), heading);
+			return standingAt(at, heading, tilt ?? 0, fovInside(width / height));
 		}
+		const { x, z } = target.current;
+		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
+		const free = (height - foot) / height;
+		const aspect = (width - side) / height;
+		const far = distanceTo(home.bounds, heading, CUT_M, FOV_ABOVE, aspect, free) * zoom;
+		const flat = Math.cos(PITCH) * far;
+		perPx = (2 * far * Math.tan((FOV_ABOVE * Math.PI) / 360)) / height;
+		const at = { x: x - dx * flat, y: Math.sin(PITCH) * far, z: z - dz * flat };
+		return { ...at, heading, pitch: -PITCH, fov: FOV_ABOVE, in: 0 };
+	}
+
+	/** On the way from one view to another: what is seen at each share of it. */
+	type Motion = {
+		kind: 'glide' | 'fly' | 'walk';
+		ms: number;
+		start: number | null;
+		at: (share: number) => Pose | null;
+	};
+	let motion: Motion | null = null;
+	/** Names and buttons are put away while walking, as they would fly across the picture. */
+	let moving = $state<'fly' | 'walk' | null>(null);
+	/** Asks for one more picture. */
+	let beat = $state(0);
+	const again = () => untrack(() => beat++);
+	/** What was last drawn. */
+	let seen: Pose | null = null;
+
+	function play(kind: Motion['kind'], ms: number, at: Motion['at']) {
+		// Counted from the first picture, as the home may have to be built for it.
+		motion = { kind, ms, start: null, at };
+		moving = kind === 'glide' ? null : kind;
+		again();
+	}
+	function arrive() {
+		if (motion?.kind === 'fly') reshade();
+		motion = null;
+		moving = null;
+		leaving = false;
+	}
+	/** The view follows at once what was changed in it, or glides there. */
+	function glideOn() {
+		const from = seen;
+		if (!from || prefersReducedMotion.current || (motion && motion.kind !== 'glide')) return;
+		play('glide', 260, (share) => {
+			const to = poseOf();
+			return to && glide(from, to, share);
+		});
+	}
+	/** Where there is no way to walk, the new view comes up instead of only being there. */
+	const fade = () => canvas?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+	/** Stops a walk where it is, so that the member can go on from there. */
+	function halt() {
+		if (!motion || motion.kind === 'fly' || !within || !seen || !home) return;
+		if (motion.kind === 'walk' || view.spot) view.spot = { x: seen.x, z: seen.z };
+		view.heading = seen.heading;
+		view.tilt = seen.pitch - LOOK;
+		enter(roomUnder(home, seen));
+		arrive();
+	}
+
+	function aim(now: number) {
+		if (motion) motion.start ??= now;
+		const share = motion ? Math.min(1, (now - motion.start!) / motion.ms) : 1;
+		const pose = (motion ? motion.at(share) : null) ?? poseOf();
+		if (!pose || !home) return;
+		seen = pose;
+		camera.aspect = width / height;
+		camera.fov = pose.fov;
+		camera.position.set(pose.x, pose.y, pose.z);
+		const flat = Math.cos(pose.pitch);
+		camera.lookAt(
+			pose.x + Math.sin(pose.heading) * flat,
+			pose.y + Math.sin(pose.pitch),
+			pose.z - Math.cos(pose.heading) * flat
+		);
+		const out = (1 - pose.in) / 2;
+		camera.setViewOffset(width, height, side * out, foot * out, width, height);
+		// Coming in, the walls grow from where they are cut to the ceiling.
+		building.scale.y = inside ? (CUT_M + (wallM - CUT_M) * pose.in) / wallM : 1;
 		camera.updateProjectionMatrix();
 		camera.updateMatrixWorld();
 		// A piece that the member would stand inside is left out while they do.
@@ -518,10 +611,14 @@
 			const { width: w, depth: d } = group.userData as { width: number; depth: number };
 			group.updateMatrixWorld();
 			const eye = group.worldToLocal(camera.position.clone());
-			const visible = !inside || Math.abs(eye.x) > w / 2 + 0.15 || Math.abs(eye.z) > d / 2 + 0.15;
+			const visible =
+				pose.in < 1 || Math.abs(eye.x) > w / 2 + 0.15 || Math.abs(eye.z) > d / 2 + 0.15;
 			if (visible !== group.visible) reshade();
 			group.visible = visible;
 		}
+		if (!motion) return;
+		if (share === 1) arrive();
+		again();
 	}
 
 	const point = new Vector3();
@@ -714,7 +811,7 @@
 			shown[piece.id] = at;
 			if (tag && piece.id === selected) taken.push(patchAt(at, tag));
 		}
-		marks = { pieces: shown, names: inside ? placeWays(taken) : placeNames(taken) };
+		marks = { pieces: shown, names: within ? placeWays(taken) : placeNames(taken) };
 		named = Object.keys(marks.names).length;
 		if (!landing) return;
 		const to = landing;
@@ -804,8 +901,13 @@
 			kitchen,
 			pieces,
 			selected,
+			room,
 			view.heading,
 			view.zoom,
+			view.spot,
+			view.tilt,
+			moving,
+			beat,
 			target.current,
 			names,
 			namesFoot,
@@ -814,11 +916,12 @@
 			isUnder,
 			busy
 		];
-		const frame = requestAnimationFrame(() => {
-			aim();
+		const frame = requestAnimationFrame((now) => {
+			walkOn(now);
+			aim(now);
 			renderer?.render(scene, camera);
 			surfaces.letGo();
-			mark();
+			if (!moving) mark();
 		});
 		return () => cancelAnimationFrame(frame);
 	});
@@ -834,11 +937,94 @@
 			isHidden
 		);
 	}
-	function go(to: number | null, heading?: number) {
-		if (view.where === null) view.above = view.heading;
+	function go(to: number | null, heading?: number, via?: Spot) {
+		const [from, was] = [seen, view.where];
+		if (was === null) view.above = view.heading;
 		view.where = to;
 		view.heading = heading ?? (to === null ? view.above : headingIn(to));
+		view.spot = null;
+		view.tilt = 0;
+		const end = poseOf();
+		if (!from || !end || !home) return;
+		const isFlying = motion?.kind === 'fly';
+		motion = null;
+		moving = null;
+		leaving = false;
+		if (prefersReducedMotion.current) {
+			fade();
+			return;
+		}
+		if (was === null && to === null) return;
+		if (was === null || to === null || isFlying) {
+			leaving = to === null;
+			play('fly', 900, (share) => {
+				const at = poseOf();
+				return at && fly(from, at, share);
+			});
+			return;
+		}
+		const way = routeTo(home, from, end, via);
+		if (way) walk(way, from, end);
+		else fade();
 	}
+	function walk(way: Spot[], from: Pose, end: Pose) {
+		play('walk', walkMs(way), (share) => {
+			const on = ease(share);
+			const pitch = from.pitch + (end.pitch - from.pitch) * on;
+			return { ...end, pitch, ...alongWay(way, on, from.heading, end.heading) };
+		});
+	}
+	/** Walking has led to a room, and what was chosen is in another. */
+	function enter(to: number | null) {
+		if (to === null || to === view.where) return;
+		view.where = to;
+		letGo();
+	}
+	/** To where the floor was tapped, looking the same way. */
+	function walkTo(at: Spot) {
+		const to = home && standNear(home, at);
+		if (!home || !to || !seen) return;
+		halt();
+		const from = seen;
+		const way = routeTo(home, from, to);
+		if (!way) return;
+		view.spot = to;
+		enter(roomUnder(home, to));
+		const end = poseOf();
+		if (end && !prefersReducedMotion.current) walk(way, from, end);
+	}
+	/** A step ahead or back, for those who do not tap the floor. */
+	function stepBy(metres: number) {
+		const from = home && standsNow();
+		if (!home || !from) return;
+		const to = ahead(home, from, view.heading, metres);
+		const isStopped = Math.hypot(to.x - from.x, to.z - from.z) < 0.1;
+		blocked = isStopped ? blocked + 1 : 0;
+		if (isStopped) return;
+		view.spot = to;
+		enter(roomUnder(home, to));
+		glideOn();
+	}
+	/** Where the member stands, or is on the way to with a step. */
+	function standsNow(): Spot | null {
+		if (motion?.kind === 'walk') halt();
+		const at = motion?.kind === 'fly' ? null : poseOf();
+		return at && within ? { x: at.x, z: at.z } : null;
+	}
+	/** How many steps in a row a wall has stopped. */
+	let blocked = $state(0);
+	/** Where the member has come to, for a screen reader. */
+	const said = $derived(
+		blocked > 0
+			? m.fit_3d_blocked({}, { locale })
+			: view.where === null || !rooms[view.where]
+				? m.fit_3d_above({}, { locale })
+				: m.fit_3d_in({ room: rooms[view.where].name }, { locale })
+	);
+	$effect(() => {
+		void [view.where, view.heading];
+		untrack(() => (blocked = 0));
+	});
 	/** Whether a piece can be chosen from where the member is. */
 	const isHere = ({ place }: { place: Place }) =>
 		view.where === null ||
@@ -850,20 +1036,25 @@
 	 * What is chosen is always in view: going to another room lets go of it.
 	 * Through a door the member keeps looking the same way.
 	 */
-	export function visit(to: number | null, heading?: number) {
-		go(to, heading);
+	export function visit(to: number | null, heading?: number, via?: Spot) {
+		go(to, heading, via);
+		letGo();
+	}
+	function letGo() {
 		const chosen = pieces.find(isChosen);
 		if (chosen && !isHere(chosen)) selected = null;
 	}
 	/** By a button on the picture, which the new view does not have. */
-	function step(to: number | null) {
-		landing = to === null ? `[data-name="room-${view.where}"]` : '.up';
-		visit(to, to !== null && view.where !== null ? view.heading : undefined);
+	function step(to: number | null, via?: Spot) {
+		if (to === null) landing = `[data-name="room-${view.where}"]`;
+		// At once, so that the keyboard goes on working on the way there.
+		else void tick().then(() => upButton?.focus({ preventScroll: true }));
+		visit(to, to !== null && within ? (seen?.heading ?? view.heading) : undefined, via);
 	}
 	// One chosen elsewhere on the page, as when it has just been put out, is seen from above.
 	$effect(() => {
 		const chosen = pieces.find(isChosen);
-		if (chosen && !isHere(chosen)) go(null);
+		if (chosen && !isHere(chosen)) untrack(() => go(null));
 	});
 
 	/** An enlarged home is seen around the chosen piece. */
@@ -898,18 +1089,123 @@
 			return box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 		});
 	}
+	function tapFloor({ clientX, clientY }: MouseEvent) {
+		if (!canvas || !within) return;
+		const { left, top } = canvas.getBoundingClientRect();
+		const [x, y] = [((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2];
+		ray.setFromCamera(new Vector2(x, y), camera);
+		const hit = ray.intersectObjects([building, fitted])[0]?.point;
+		if (hit && hit.y < 0.05) walkTo(hit);
+	}
 	function choose(event: MouseEvent & { currentTarget: HTMLElement }) {
-		if (event.detail > 0 && dragged) return;
+		if (event.detail > 0 && (dragged || moving === 'fly')) return;
+		if (moving) {
+			// The names are put away, so there is only the floor to tap.
+			if (event.detail > 0) tapFloor(event);
+			return;
+		}
 		const button = (event.target as Element).closest<HTMLElement>('button');
 		// A press from the keyboard has no place, only its button.
 		const name = event.detail > 0 ? nameAt(event) : null;
 		const piece = event.detail > 0 && !name ? pieceAt(event) : undefined;
 		const near = names.find(({ key }) => key === button?.dataset.name);
-		if (name) step(name.to);
+		if (name) step(name.to, name.door);
 		else if (piece) selected = piece;
-		else if (near) step(near.to);
-		else selected = button?.dataset.piece ?? null;
+		else if (near) step(near.to, near.door);
+		else if (button || selected !== null) selected = button?.dataset.piece ?? null;
+		// The first tap beside a chosen piece only lets go of it.
+		else tapFloor(event);
 	}
+	/** Held keys, by the key's place on the keyboard, and what each does. */
+	type Key = 'ahead' | 'back' | 'left' | 'right' | 'turnLeft' | 'turnRight' | 'up' | 'down';
+	const KEYS: Record<string, Key> = {
+		ArrowUp: 'ahead',
+		ArrowDown: 'back',
+		ArrowLeft: 'turnLeft',
+		ArrowRight: 'turnRight',
+		KeyW: 'ahead',
+		KeyS: 'back',
+		KeyA: 'left',
+		KeyD: 'right'
+	};
+	let held: Record<string, Key> = {};
+	/** Metres and radians a second. */
+	const PACE = { walk: 1.7, turn: 1.7, look: 0.8 };
+	/** So much at once for whoever wants no motion. */
+	const LEAP = { walk: 0.4, turn: TURN / 2, look: 0.15 };
+	/** What the held keys ask for: along, aside, around and up. */
+	const wish = () => {
+		const keys = Object.values(held);
+		const pull = (more: Key, less: Key) =>
+			Number(keys.includes(more)) - Number(keys.includes(less));
+		return [
+			pull('ahead', 'back'),
+			pull('right', 'left'),
+			pull('turnRight', 'turnLeft') * (within ? 1 : -1),
+			pull('up', 'down')
+		];
+	};
+	let speed = [0, 0, 0, 0];
+	let lastStep: number | null = null;
+	function move([along, aside, around, up]: number[], by: typeof PACE) {
+		if (around) view.heading += around * by.turn;
+		if (up) view.tilt = tiltWithin((view.tilt ?? 0) + up * by.look);
+		if ((!along && !aside) || !home || !within) return;
+		const from = standsNow();
+		if (!from) return;
+		const [dx, dz] = [Math.sin(view.heading), -Math.cos(view.heading)];
+		// Aside and ahead at once is no faster.
+		const pace = by.walk / Math.max(1, Math.hypot(along, aside));
+		let at = from;
+		// In short steps, as a long one could pass through a thin wall.
+		const steps = Math.ceil(pace / 0.05);
+		for (let i = 0; i < steps; i++) {
+			const far = pace / steps;
+			at = slide(home, at, (dx * along - dz * aside) * far, (dz * along + dx * aside) * far);
+		}
+		if (at === from) return;
+		view.spot = at;
+		enter(roomUnder(home, at));
+	}
+	/** As long as a key is held, and a moment after. */
+	function walkOn(now: number) {
+		const to = wish();
+		const isStill = to.every((way) => !way) && speed.every((way) => !way);
+		if (isStill || motion?.kind === 'fly') {
+			lastStep = null;
+			return;
+		}
+		halt();
+		const time = lastStep === null ? 0 : Math.min(0.05, (now - lastStep) / 1000);
+		lastStep = now;
+		speed = speed.map((way, i) => {
+			const next = way + (to[i] - way) * Math.min(1, time * 12);
+			return to[i] === 0 && Math.abs(next) < 0.02 ? 0 : next;
+		});
+		const { walk, turn, look } = PACE;
+		move(speed, { walk: walk * time, turn: turn * time, look: look * time });
+		again();
+	}
+	function keyDown(event: KeyboardEvent) {
+		if (event.metaKey || event.ctrlKey || event.altKey) return;
+		let key = KEYS[event.code];
+		if (event.shiftKey && key === 'ahead') key = 'up';
+		if (event.shiftKey && key === 'back') key = 'down';
+		// From above the home can be turned, and up and down scroll the page.
+		if (!key || (!within && !key.startsWith('turn'))) return;
+		event.preventDefault();
+		held[event.code] = key;
+		if (!prefersReducedMotion.current) {
+			again();
+			return;
+		}
+		move(wish(), LEAP);
+		dropKeys();
+	}
+	const keyUp = ({ code }: KeyboardEvent) => void delete held[code];
+	/** A key let go of elsewhere is not heard here. */
+	const dropKeys = () => void (held = {});
+
 	function press(event: KeyboardEvent) {
 		if (event.key === 'Escape') selected = null;
 		if (
@@ -926,7 +1222,10 @@
 		onturn(id, event.shiftKey ? 15 : 90);
 	}
 
-	/** Sideways turns the home, or the head inside a room; up and down scrolls the page. */
+	/**
+	 * Sideways turns the home, or the head inside a room, which also looks up and down. A finger
+	 * that begins up or down scrolls the page instead.
+	 */
 	let dragged = false;
 	let stopTurning: (() => void) | undefined;
 	function turnBy(event: PointerEvent & { currentTarget: HTMLElement }) {
@@ -934,14 +1233,25 @@
 		if (event.button !== 0 || !event.isPrimary) return;
 		const node = event.currentTarget;
 		// The front of the home follows the finger; in a room the walls do.
-		const [x0, from, pace] = [event.clientX, view.heading, inside ? -0.005 : 0.008];
+		let [x0, y0, from, tilt] = [event.clientX, event.clientY, 0, 0];
+		const pace = within ? -0.005 : 0.008;
+		const isFinger = event.pointerType === 'touch';
+		/** A finger that only turns is never quite level. */
+		const level = isFinger ? 24 : 0;
 		const onpointermove = (now: PointerEvent) => {
 			if (now.pointerId !== event.pointerId) return;
 			// A tap that trembles is still a tap.
-			if (!dragged && Math.abs(now.clientX - x0) < 6) return;
-			if (!dragged) node.setPointerCapture(event.pointerId);
+			const [x, y] = [now.clientX - x0, now.clientY - y0];
+			if (!dragged && Math.hypot(x, within && !isFinger ? y : 0) < 6) return;
+			if (!dragged) {
+				node.setPointerCapture(event.pointerId);
+				halt();
+				[from, tilt] = [view.heading, view.tilt ?? 0];
+			}
 			dragged = true;
-			view.heading = from + (now.clientX - x0) * pace;
+			view.heading = from + x * pace;
+			const up = Math.sign(y) * Math.max(0, Math.abs(y) - level);
+			if (within && moving !== 'fly') view.tilt = tiltWithin(tilt + up * 0.004);
 		};
 		const end = () => {
 			node.removeEventListener('pointermove', onpointermove);
@@ -954,7 +1264,11 @@
 		node.addEventListener('pointercancel', end);
 	}
 	/** As the arrows on the buttons show: the home from above, the head inside a room. */
-	const turnTo = (way: 1 | -1) => (view.heading += TURN * (inside ? way : -way));
+	function turnTo(way: 1 | -1) {
+		if (motion?.kind === 'walk') halt();
+		view.heading += TURN * (within ? way : -way);
+		glideOn();
+	}
 	function zoomTo(to: number) {
 		view.zoom = Math.min(ZOOM.max, Math.max(ZOOM.min, to));
 		if (view.zoom >= 1) view.at = null;
@@ -981,7 +1295,7 @@
 		const move = (event: TouchEvent) => {
 			if (!from || event.touches.length !== 2) return;
 			if (event.cancelable) event.preventDefault();
-			if (inside || !home) return;
+			if (within || !home) return;
 			zoomTo((from.zoom * from.apart) / apart(event.touches));
 			const now = between(event.touches);
 			const [x, y] = [(now.x - last.x) * perPx, ((now.y - last.y) * perPx) / Math.sin(PITCH)];
@@ -1012,6 +1326,8 @@
 	}
 </script>
 
+<svelte:window onblur={dropKeys} />
+
 {#if unsupported}
 	<!-- Without a drawing to go back to, the page itself says so. -->
 	{#if ondrawing}<div class="failed">
@@ -1021,11 +1337,14 @@
 			</button>
 		</div>{/if}
 {:else}
-	<div class="picture">
+	<!-- Its buttons do what the keys do. -->
+	<!-- svelte-ignore a11y_no_static_element_interactions -->
+	<div class="picture" onkeydown={keyDown} onkeyup={keyUp} onfocusout={dropKeys}>
 		<!-- The buttons on the picture do the same as a drag. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class="stage"
+			class:moving
 			bind:clientWidth={width}
 			bind:clientHeight={height}
 			onpointerdown={turnBy}
@@ -1033,9 +1352,15 @@
 			{@attach pinch}
 			onkeydown={press}
 		>
-			<canvas bind:this={canvas}>
-				{(ondrawing ? m.fit_3d_label : m.model_label)({}, { locale })}
-			</canvas>
+			<!-- It takes the arrow keys, which a screen reader otherwise keeps for itself. -->
+			<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
+			<canvas
+				bind:this={canvas}
+				tabindex="0"
+				role="application"
+				aria-label={(ondrawing ? m.fit_3d_label : m.model_label)({}, { locale })}
+				aria-describedby="walk-keys"
+			></canvas>
 			{#each pieces as { piece } (piece.id)}
 				{@const at = marks.pieces[piece.id]}
 				<!-- These and the names are always here, as their size decides where they have space. -->
@@ -1146,7 +1471,15 @@
 					</svg>
 				</button>
 			{/each}
-			{#if view.where === null}
+			{#if view.where !== null}
+				{#each [{ by: 0.8, label: m.fit_3d_ahead({}, { locale }) }, { by: -0.8, label: m.fit_3d_back({}, { locale }) }] as { by, label } (by)}
+					<button type="button" class="secondary way" aria-label={label} onclick={() => stepBy(by)}>
+						<svg viewBox="0 0 24 24" aria-hidden="true" class:flipped={by < 0}>
+							<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" />
+						</svg>
+					</button>
+				{/each}
+			{:else}
 				<button
 					type="button"
 					class="secondary way"
@@ -1155,6 +1488,7 @@
 					onclick={() => {
 						zoomTo(view.zoom / ZOOM.step);
 						centre();
+						glideOn();
 					}}
 				>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -1164,13 +1498,19 @@
 					class="secondary way"
 					aria-label={m.fit_3d_further({}, { locale })}
 					aria-disabled={view.zoom >= ZOOM.max || undefined}
-					onclick={() => zoomTo(view.zoom * ZOOM.step)}
+					onclick={() => {
+						zoomTo(view.zoom * ZOOM.step);
+						glideOn();
+					}}
 				>
 					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
 				</button>
 			{/if}
 		</div>
 	</div>
+	<p class="visually-hidden" role="status">{said}</p>
+	<!-- Seen where there is a mouse, and so most likely a keyboard. -->
+	<p class="walk-keys" id="walk-keys">{m.fit_3d_walk_keys({}, { locale })}</p>
 {/if}
 
 <style>
@@ -1197,6 +1537,29 @@
 
 	.stage:active {
 		cursor: grabbing;
+	}
+
+	/* They come back where they belong once the member has arrived. */
+	.stage.moving :is(.room, .piece) {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	canvas:focus-visible {
+		outline: 3px solid var(--color-drawing-room);
+		outline-offset: -3px;
+	}
+
+	.walk-keys {
+		margin: 0.5rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.875rem;
+	}
+
+	@media not ((hover: hover) and (pointer: fine)) {
+		.walk-keys {
+			display: none;
+		}
 	}
 
 	canvas {
@@ -1418,5 +1781,9 @@
 
 	.mirrored {
 		transform: scaleX(-1);
+	}
+
+	.flipped {
+		transform: scaleY(-1);
 	}
 </style>

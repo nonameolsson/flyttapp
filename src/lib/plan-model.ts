@@ -758,7 +758,8 @@ export function inRoom(
 	return extras.some((extra) => extra.room === where && inside(extra, x, z));
 }
 
-const EYE_M = 1.6;
+/** How high the eyes of someone standing are. */
+export const EYE_M = 1.6;
 /** How far from the wall behind it the eye is. */
 const BACK_M = 0.2;
 
@@ -863,13 +864,19 @@ export type HomeView = {
 	zoom: number;
 	/** What an enlarged home is looked at around, in metres; null for its middle. */
 	at: { x: number; z: number } | null;
+	/** Where in the room the member has walked; null where the most of it is seen. */
+	spot: { x: number; z: number } | null;
+	/** How much higher than straight ahead they look, in radians. */
+	tilt: number;
 };
 export const firstView = (): HomeView => ({
 	where: null,
 	heading: -0.3,
 	above: -0.3,
 	zoom: 1,
-	at: null
+	at: null,
+	spot: null,
+	tilt: 0
 });
 
 /** How steeply the home is seen from above. */
