@@ -1,6 +1,7 @@
 import type { Place, PlanScale, Point } from '#lib/furniture.ts';
 import type { Materials, MaterialsState } from '#lib/plan-materials.ts';
 import type { Line } from '#lib/plan-model.ts';
+import type { ComparedState } from '#lib/plan-photos.ts';
 import type { PlanReading, ReadingState } from '#lib/plan-reading.ts';
 
 /**
@@ -68,6 +69,21 @@ export const turnState = (state: ReadingState): ReadingState =>
 	state.status === 'done' ? { ...state, reading: mirrorReading(state.reading) } : state;
 export const turnMaterials = (state: MaterialsState): MaterialsState =>
 	state.status === 'done' ? { ...state, materials: mirrorMaterials(state.materials) } : state;
+
+export const turnCompared = (state: ComparedState): ComparedState =>
+	state.status === 'done'
+		? {
+				...state,
+				compared: {
+					...state.compared,
+					found: state.compared.found.map((one) => ({
+						...one,
+						at: mirrorPoint(one.at),
+						room: mirrorPoint(one.room)
+					}))
+				}
+			}
+		: state;
 
 /** `turn(value, mirrorBox)` where a drawing may be mirrored: null stays null. */
 export const turnIf =
