@@ -13,6 +13,7 @@ export type RowIconName =
 	| 'tools'
 	| 'checklist'
 	| 'box'
+	| 'link'
 	| 'key'
 	| 'home'
 	| 'money'

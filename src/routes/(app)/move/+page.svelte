@@ -235,7 +235,8 @@
 		if (!data.helpers) return null;
 		const row = {
 			href: resolve('/(app)/listings/[id]/move/helpers', { id }),
-			label: m.helpers_title()
+			label: m.helpers_title(),
+			icon: 'link' as const
 		};
 		if (data.helpers === 'suggest') return { ...row, answer: m.move_tab_helpers_none() };
 		const { until, early } = data.helpers;
