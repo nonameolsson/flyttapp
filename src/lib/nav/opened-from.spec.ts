@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { historyIndex, isStepUp, openerAt, withOpened, type Opener } from './opened-from.ts';
+import {
+	historyIndex,
+	isStepUp,
+	openerAt,
+	trailAt,
+	withOpened,
+	type Opener
+} from './opened-from.ts';
 
 const opener = (path: string): Opener => ({ path, name: path, y: 0, steps: 1 });
 const [feed, home, costs] = ['/', '/listings/a', '/finances/summary'].map(opener);
@@ -77,5 +84,27 @@ describe('openerAt', () => {
 		const entries = withOpened({}, 6, '/finances/summary', inTab);
 		expect(openerAt(entries, 6, '/finances/summary')).toEqual(inTab);
 		expect(openerAt(withOpened({}, 6, '/listings/a', feed), 6, '/listings/a')).toEqual(feed);
+	});
+});
+
+describe('trailAt', () => {
+	it('holds every page behind the open one', () => {
+		const entries = withOpened(
+			withOpened({}, 5, '/listings/a', feed),
+			6,
+			'/finances/summary',
+			home
+		);
+		expect(trailAt(entries, 6, '/finances/summary')).toEqual({
+			...home,
+			behind: { ...feed, behind: null }
+		});
+	});
+
+	it('goes on with what was kept when its tab was left', () => {
+		const kept = { ...home, steps: 0, behind: { ...feed, steps: 0 } };
+		expect(trailAt(withOpened({}, 5, '/finances/summary', kept), 5, '/finances/summary')).toEqual(
+			kept
+		);
 	});
 });

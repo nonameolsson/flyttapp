@@ -1354,7 +1354,7 @@
 {/if}
 
 <!-- What the list goes by, and the list or the map. -->
-<div class="feed-bar">
+<div class="feed-bar" class:over-map={filters.layout === 'map'}>
 	{#if filters.view === 'all'}
 		<p class="feed-wishes">
 			<span class="visually-hidden">{m.feed_wishes_label()}:</span>
@@ -2064,6 +2064,7 @@
 		<!-- The list's own header: new listings, the order and how many there are. -->
 		<div
 			class="feed-count"
+			class:over-map={filters.layout === 'map'}
 			class:quiet={filters.layout === 'list' && filters.view === 'all' && !narrowing}
 			class:plain={newCount === 0 &&
 				!filters.onlyNew &&

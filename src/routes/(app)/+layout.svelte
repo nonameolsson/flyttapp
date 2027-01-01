@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { browser } from '$app/env';
 	import { resolve } from '$app/paths';
-	import { afterNavigate, beforeNavigate, goto, onNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto, onNavigate, pushState } from '$app/navigation';
 	import { navigating, page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
@@ -9,8 +9,12 @@
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { unseenLabel } from '#lib/changelog/pages.ts';
 	import { whatsNew } from '#lib/changelog/seen.svelte.ts';
-	import { inMemory, pageOpened, reloadPage } from '#lib/instant/instant.ts';
+	import { GLIMPSE_AFTER_MS, glimpseOf, homeIdOf, type Glimpse } from '#lib/instant/glimpse.ts';
+	import HomeGlimpse from '#lib/instant/HomeGlimpse.svelte';
+	import { awaited, inMemory, pageOpened, reloadPage } from '#lib/instant/instant.ts';
+	import { pageKey } from '#lib/instant/kept-pages.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
+	import DraftSlip from '#lib/listings/DraftSlip.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { lateQueuesLabel } from '#lib/queues.ts';
 	import { tabSeen } from '#lib/move-plan/tab-seen.svelte.ts';
@@ -23,6 +27,7 @@
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import { newOnArrival } from '#lib/listings/acted-on.svelte.ts';
 	import { homeTab } from '#lib/nav/home-tab.svelte.ts';
+	import { lastPlaceAt, rememberLastPlace } from '#lib/nav/last-place.ts';
 	import TabIcon from '#lib/nav/TabIcon.svelte';
 	import {
 		historyIndex,
@@ -30,14 +35,24 @@
 		openedFrom,
 		rememberLoaded,
 		rememberOpened,
+		trailTo,
 		type Opener
 	} from '#lib/nav/opened-from.ts';
 	import {
+		keepTabPlaces,
 		readTabPlaces,
 		rememberTabPlace,
 		type TabPlace,
 		type TabPlaces
 	} from '#lib/nav/tab-places.ts';
+	import {
+		isStart,
+		readBase,
+		rememberBase,
+		stepBack,
+		stepsAbove,
+		turnInto
+	} from '#lib/nav/tab-stack.ts';
 	import {
 		homeTabFor,
 		isHomePage,
@@ -47,7 +62,7 @@
 		tabsShown,
 		type Tab
 	} from '#lib/nav/tabs.ts';
-	import { hidesTabs, pageName, PHONE_SHELL, topBar } from '#lib/nav/top-bar.ts';
+	import { hidesTabs, isTask, pageName, PHONE_SHELL, topBar } from '#lib/nav/top-bar.ts';
 	import { saveFailure } from '#lib/optimistic/optimistic.svelte.ts';
 	import FailureSlip from '#lib/optimistic/FailureSlip.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -118,6 +133,8 @@
 		us: () => m.nav_us()
 	};
 
+	let glimpse = $state.raw<Glimpse | null>(null);
+
 	type Place = { url: URL; route: { id: string | null } } | null | undefined;
 	/** Enough of a page's address to say which tab it is in. */
 	type Address = {
@@ -147,6 +164,8 @@
 	const shownTab = $derived.by(() => {
 		const next = navigating.to;
 		if (!next) return openTabNow;
+		// A tab that was left on a home opens there again.
+		if (headingTo?.path === next.url.pathname) return headingTo.tab;
 		// A home on its way opens in the tab that is open, its moving plan in Flytten.
 		const tab = tabOf(next);
 		return isHomePage(next.route.id) && tab !== 'move' ? openTabNow : tab;
@@ -154,18 +173,67 @@
 
 	// A phone's top bar: the page's title and the way back (src/lib/nav/top-bar.ts).
 	const bar = $derived(
-		page.error
-			? null
-			: topBar(page.route.id, {
-					...page.data,
-					// Ticking off on moving day, and unpacking, lead back to the boxes too.
-					box: ['box', 'day', 'unpack'].some((view) => page.url.searchParams.has(view)),
-					unpacking: ['box', 'unpack'].every((view) => page.url.searchParams.has(view)),
-					view: shownUrl.searchParams.get('view'),
-					picking: shownUrl.searchParams.has(COMPARE_PARAM),
-					tab: openTabNow
-				})
+		glimpse
+			? topBar('/(app)/listings/[id]', { listing: glimpse, tab: openTabNow })
+			: page.error
+				? null
+				: topBar(page.route.id, {
+						...page.data,
+						// Ticking off on moving day, and unpacking, lead back to the boxes too.
+						box: ['box', 'day', 'unpack'].some((view) => page.url.searchParams.has(view)),
+						unpacking: ['box', 'unpack'].every((view) => page.url.searchParams.has(view)),
+						view: shownUrl.searchParams.get('view'),
+						picking: shownUrl.searchParams.has(COMPARE_PARAM),
+						tab: openTabNow
+					})
 	);
+	/** A tapped home whose page takes its time: what is known of it shows meanwhile. */
+	let glimpseSoon: ReturnType<typeof setTimeout> | undefined;
+	/** What shows of the home has an entry of its own in the history, so the phone's way back closes it. */
+	let glimpseLaid = false;
+	/** The home whose answer is here: it takes the place of that entry. */
+	let arriving: string | null = null;
+
+	function endGlimpse() {
+		clearTimeout(glimpseSoon);
+		glimpse = null;
+		awaited.end();
+	}
+
+	function showGlimpse(to: URL, type: string) {
+		endGlimpse();
+		const id = phone.current && !inMemory(to) ? homeIdOf(to.pathname) : null;
+		const home = id && glimpseOf(page.data, id);
+		if (!home) return;
+		awaited.expect(pageKey(to));
+		glimpseSoon = setTimeout(() => {
+			if (navigating.to?.url.pathname !== to.pathname) return;
+			glimpse = home;
+			glimpseLaid = type === 'link';
+			if (glimpseLaid) {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page that is open
+				void pushState(shownUrl.pathname + shownUrl.search, page.state);
+			}
+			awaited.start(pageKey(to), glimpseLaid ? () => arrive(to) : null);
+		}, GLIMPSE_AFTER_MS);
+	}
+
+	/** Steps off what was shown of the home, which SvelteKit takes for a way back, and opens its page. */
+	async function arrive(to: URL) {
+		arriving = to.pathname;
+		await stepBack(1);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the link that was tapped
+		void goto(to).finally(() => {
+			arriving = null;
+			if (!navigating.to) endGlimpse();
+		});
+	}
+
+	// The page is there, or is not coming.
+	$effect(() => {
+		if (!navigating.to && !arriving) endGlimpse();
+	});
+
 	/** The page's own heading has scrolled up under the bar, which then says it. */
 	let headingPassed = $state(false);
 
@@ -195,14 +263,24 @@
 	let opener = $state.raw<(Opener & { openPath: string }) | null>(null);
 	const openedBy = $derived(opener?.openPath === page.url.pathname ? opener : null);
 	const back = $derived.by(() => {
+		if (glimpse) {
+			const name = pageName(page.route.id, page.data, shownUrl.searchParams) ?? bar?.back?.label;
+			return name
+				? { href: shownUrl.pathname + shownUrl.search, name, label: m.nav_back_to({ name }) }
+				: null;
+		}
 		if (openedBy && bar?.back && !bar.back.within) {
 			const { path, name } = openedBy;
-			return { href: path, name, label: m.nav_back_to({ name }) };
+			return {
+				href: path,
+				name,
+				label: bar.back.cancels ? m.nav_cancel() : m.nav_back_to({ name })
+			};
 		}
 		return bar?.back ? { ...bar.back, name: bar.back.label } : null;
 	});
 	/** The bar says where the arrow leads, while the page's own heading says what it is. */
-	const namesParent = $derived(!!bar?.ownHeading && !headingPassed);
+	const namesParent = $derived(!!bar?.ownHeading && (!headingPassed || glimpse !== null));
 
 	// On a phone each tab opens where the member left it (src/lib/nav/tab-places.ts).
 	const phone = new MediaQuery(PHONE_SHELL, false);
@@ -220,11 +298,15 @@
 	/** How far down to open the next page, and where its arrow leads, when it was open before. */
 	let returning: { path: string; y: number; opener: Opener | null } | null = null;
 	let lastIndex: number | null = null;
+	/** What the page behind the one being left was opened from, and so on. */
+	let leftBehind: Opener | null = null;
 	/**
 	 * The tab or arrow last tapped and the page it leads to. Another link may be
 	 * tapped before that page has loaded: it counts only for its own page.
 	 */
 	let tapped: { type: 'tab' | 'arrow'; path: string } | null = null;
+	/** The other tab that was tapped, lit while its page is on its way. */
+	let headingTo = $state.raw<{ tab: Tab; path: string } | null>(null);
 	/** What set off the navigation that is about to show its page. */
 	let movedBy: MoveBy = { type: 'link' };
 
@@ -246,6 +328,41 @@
 		void goto(path, { replaceState: replace });
 	}
 
+	/** The page to put at the start of the open tab's history, while the browser steps back to there. */
+	let rebasing: { path: string; y: number; opener: Opener | null } | null = null;
+
+	/** Opens a page in place of all that lies in the history, which only holds the open tab's pages (tab-stack.ts). */
+	async function openAtBase(path: string, y: number, from: Opener | null) {
+		const busy = rebasing !== null;
+		// Tapped again before the first one was there: the last one counts.
+		rebasing = { path, y, opener: from };
+		if (busy) return;
+		// Without a connection a page that is not in memory does not open, and nothing is to move.
+		const opens = navigator.onLine || inMemory(new URL(path, location.href));
+		const steps = opens ? stepsAbove(readBase(), historyIndex(), history.length) : null;
+		await stepBack(steps ?? 0);
+		const last = rebasing;
+		rebasing = null;
+		reopen(last.path, last.y, last.opener, steps !== null);
+	}
+
+	/**
+	 * Puts the page that the arrow leads to behind the open one, where it was before
+	 * its tab was left, so that the phone's own way back leads there too.
+	 */
+	function layBehind(from: Opener, index: number) {
+		const here = location.pathname + location.search + location.hash;
+		if (!turnInto(from.path)) return;
+		rememberBase({ index, path: from.path });
+		rememberOpened(from.behind ? { ...from.behind, steps: 0 } : null, index, from.path);
+		const laid: Opener = { ...from, behind: null, steps: 1, laid: true };
+		rememberOpened(laid, index + 1, here);
+		opener = { ...laid, openPath: pathOf(here) };
+		lastIndex = index + 1;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page that is open
+		void pushState(here, page.state);
+	}
+
 	/**
 	 * Back to the page this one was opened from is a real step back, so a list
 	 * is where the member left it. From a notification or a shared link there
@@ -253,6 +370,15 @@
 	 */
 	function goBack(event: MouseEvent) {
 		if (!plainTap(event)) return;
+		// The home's page has not come: the list is still there, under what was shown of it.
+		if (glimpse) {
+			event.preventDefault();
+			if (glimpseLaid) return history.back();
+			endGlimpse();
+			const here = shownUrl.pathname + shownUrl.search;
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the page that is open
+			return void goto(here, { replace: true, reset: false });
+		}
 		// Out of picking homes, as the phone's own way back.
 		if (page.state.picking) {
 			event.preventDefault();
@@ -262,7 +388,18 @@
 		if (bar?.back?.within) return;
 		const from = openedFrom();
 		tapped = { type: 'arrow', path: pathOf(from?.path ?? back?.href ?? '/') };
-		if (!from) return;
+		if (!from) {
+			// Up to the tab's start, which is then all there is.
+			if (
+				phone.current &&
+				back &&
+				Object.values(TAB_ROUTE).some((route) => resolve(route) === back.href)
+			) {
+				event.preventDefault();
+				void openAtBase(back.href, 0, null);
+			}
+			return;
+		}
 		event.preventDefault();
 		if (from.steps > 0) history.go(-from.steps);
 		// In its place: the browser's own way back then leads on, not into this page again.
@@ -273,19 +410,28 @@
 	function openTab(event: MouseEvent, tab: Tab) {
 		if (!plainTap(event)) return;
 		tapped = { type: 'tab', path: pathOf(tabHref(tab)) };
+		headingTo = { tab, path: tapped.path };
 		if (!phone.current) return;
 		const start = resolve(TAB_ROUTE[tab]);
-		// While another page is on its way, the open tab leads back here instead.
-		if (openTabNow === tab) {
-			if (navigating.to || moreToCome() || location.pathname + location.search !== start) return;
-			event.preventDefault();
-			const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-			scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
-		} else if (places[start]) {
-			event.preventDefault();
-			const { path, y, opener: from } = places[start];
-			reopen(path, y, from);
+		event.preventDefault();
+		if (openTabNow !== tab) {
+			const place = places[start];
+			return void openAtBase(place?.path ?? start, place?.y ?? 0, place?.opener ?? null);
 		}
+		// A home on its way from the tab's start: the list is still there, where it was.
+		if (glimpse && glimpseLaid && isStart(shownUrl.pathname + shownUrl.search, start))
+			return history.back();
+		// While another page is on its way, the open tab leads back here instead.
+		if (navigating.to || moreToCome() || location.pathname + location.search !== start) {
+			const base = readBase();
+			const steps = stepsAbove(base, historyIndex(), history.length);
+			// A real step back, so the list is where the member left it.
+			if (base && steps && !navigating.to && !rebasing && isStart(base.path, start))
+				return history.go(-steps);
+			return void openAtBase(start, 0, null);
+		}
+		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
 	}
 
 	function tabHref(tab: Tab): string {
@@ -294,11 +440,15 @@
 		return place && openTabNow !== tab ? place.path : start;
 	}
 
-	beforeNavigate(({ willUnload, from, to, cancel }) => {
+	// To change tab, this runs for the step back to the base and not for the page that
+	// takes its place: SvelteKit sees the two as one navigation.
+	beforeNavigate(({ willUnload, from, to, type, cancel }) => {
 		if (willUnload) return;
 		// Without a connection only what is in memory can open: the page stays, and
 		// says so, rather than being replaced by the error page (spec 9).
 		if (
+			!rebasing &&
+			!arriving &&
 			!navigator.onLine &&
 			to &&
 			!inMemory(to.url) &&
@@ -312,9 +462,14 @@
 			saveFailure.show(m.offline_not_opened());
 			return;
 		}
+		const arrives = arriving && (type === 'popstate' || arriving === to?.url.pathname);
+		if (to && !rebasing && !arrives) showGlimpse(to.url, type);
 		// Before the home shows, so that no other tab is lit on the way in.
-		if (isHomePage(to?.route.id) && !isHomePage(page.route.id)) homeTab.now = openTabNow;
+		if (!rebasing && isHomePage(to?.route.id) && !isHomePage(page.route.id))
+			homeTab.now = openTabNow;
 		const { pathname, search, searchParams } = shownUrl;
+		const trail = lastIndex === null ? null : trailTo(lastIndex, pathname);
+		leftBehind = trail?.behind ?? null;
 		left = page.error
 			? null
 			: {
@@ -355,9 +510,13 @@
 				(path) => pageName(routeOf(path), {}, new URLSearchParams()),
 				(path) => tabOfRoute(routeOf(path))
 			);
+			resume(to.url);
 		} else if (returning?.path === to.url.pathname) {
 			rememberOpened(returning.opener);
 			scrollTo(0, returning.y);
+		} else if (type === 'goto' && index === lastIndex && isTask(from?.route.id ?? null)) {
+			// The home that was added, in the form's place.
+			rememberOpened(left?.opener ?? null);
 		} else if (
 			type !== 'popstate' &&
 			index !== lastIndex &&
@@ -366,7 +525,9 @@
 			rememberOpened(openerOf(to, type, from?.route.id));
 		}
 		returning = null;
+		const before = lastIndex;
 		lastIndex = index;
+		keepBase(index, before, to.url, type);
 
 		const now = openedFrom();
 		opener = now && { ...now, openPath: to.url.pathname };
@@ -381,8 +542,62 @@
 		const tab = left?.tab;
 		if (left && tab && (left.opener?.tab ?? tab) === tab && tabOf(to) !== tab) {
 			const { path, y, opener: behind } = left;
-			places = rememberTabPlace(places, resolve(TAB_ROUTE[tab]), { path, y, opener: behind });
+			const trail = behind && { ...behind, behind: leftBehind };
+			places = rememberTabPlace(places, resolve(TAB_ROUTE[tab]), { path, y, opener: trail });
 		}
+
+		if (type === 'popstate' && left?.opener?.laid && pathOf(left.opener.path) === to.url.pathname)
+			scrollTo(0, left.opener.y);
+		if (phone.current && now?.steps === 0 && index !== null && index === readBase()?.index) {
+			if (type !== 'enter') layBehind(now, index);
+			// An iPhone's way back skips a page that was put there without a touch.
+			else
+				addEventListener(
+					'touchend',
+					() => {
+						const from = openedFrom();
+						if (historyIndex() === index && from?.steps === 0) layBehind(from, index);
+					},
+					{ once: true, capture: true }
+				);
+		}
+	}
+
+	/** The phone had closed the app, which started again on the page the member was on. */
+	function resume({ pathname, search }: URL) {
+		const last = readBase() ? null : lastPlaceAt(pathname + search);
+		if (!last) return;
+		rememberOpened(last.opener && { ...last.opener, steps: 0 });
+		places = keepTabPlaces(last.tabs);
+		scrollTo(0, last.y);
+	}
+
+	onMount(() => {
+		const leave = () => {
+			if (document.visibilityState !== 'hidden' || page.error) return;
+			const index = historyIndex();
+			const { pathname, search } = location;
+			void rememberLastPlace({
+				path: pathname + search,
+				y: scrollY,
+				opener: index === null ? null : trailTo(index, pathname),
+				tabs: places
+			});
+		};
+		document.addEventListener('visibilitychange', leave);
+		return () => document.removeEventListener('visibilitychange', leave);
+	});
+
+	/** Where the open tab's history starts, and with which page. */
+	function keepBase(index: number | null, before: number | null, to: URL, type: string) {
+		if (index === null) return;
+		const base = readBase();
+		const isNew =
+			index === base?.index ||
+			(type === 'enter' && stepsAbove(base, index, history.length) === null);
+		if (isNew) rememberBase({ index, path: to.pathname + to.search });
+		// The feed changes its address without a navigation: as it was when it was left.
+		else if (base && before === base.index && left) rememberBase({ ...base, path: left.path });
 	}
 
 	/** A page as the transitions see it: which page it lies under, and which it was opened from. */
@@ -394,7 +609,8 @@
 			path: at.url.pathname,
 			parent: parent ? pathOf(parent.href) : null,
 			opener: opener?.openPath === at.url.pathname ? pathOf(opener.path) : null,
-			menu: menuOf(at.route.id, phone.current)
+			menu: menuOf(at.route.id, phone.current),
+			task: phone.current && isTask(at.route.id)
 		};
 	};
 
@@ -428,6 +644,15 @@
 
 	onMount(watchTaps);
 
+	// The reception is back: no need to ask the member to try again.
+	onMount(() => {
+		const online = () => {
+			if (awaited.wait === 'failed') awaited.again();
+		};
+		addEventListener('online', online);
+		return () => removeEventListener('online', online);
+	});
+
 	/** Which way the open tab moves in a row: from the page that shows to the one on its way. */
 	function wayIn(row: string) {
 		const tabs = [...document.querySelectorAll(`${row} a`)];
@@ -447,6 +672,8 @@
 	onNavigate((navigation) => {
 		movedBy = whatMoved(navigation);
 		tapped = null;
+		// What was known of the home slid in already; the rest comes in its place.
+		if (glimpse) return;
 		if (!document.startViewTransition || moreToCome()) return;
 		// A transition still running makes way for this one.
 		endMove?.();
@@ -524,8 +751,9 @@
 	// away are fetched ahead (src/lib/instant/).
 	afterNavigate(({ from, to, type }) => {
 		pageShown();
+		headingTo = null;
 		if (!to) return;
-		keepTrail(from, to, type);
+		keepTrail(from, to, arriving === to.url.pathname ? 'link' : type);
 		void pageOpened(to.url);
 		// The list marks what it shows as read, and the count follows from that.
 		if (to.route.id !== '/(app)/notifications') unread.refreshIfOld();
@@ -616,9 +844,13 @@
 		{#if back}
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in top-bar.ts -->
 			<a class="bar-back" href={back.href} aria-label={back.label} onclick={goBack}>
-				<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
-					<path d="M19.5 12H5M11 5.5 4.5 12l6.5 6.5" />
-				</svg>
+				{#if bar?.back?.cancels}
+					<span class="bar-cancel">{m.nav_cancel()}</span>
+				{:else}
+					<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+						<path d="M19.5 12H5M11 5.5 4.5 12l6.5 6.5" />
+					</svg>
+				{/if}
 				{#if namesParent}<span>{back.name}</span>{/if}
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
@@ -634,7 +866,7 @@
 			<span class="bar-title" aria-hidden="true">{bar.title}</span>
 		{/if}
 		<div class="bar-end">
-			{#if page.route.id === '/(app)' && openTabNow === 'find' && !shownUrl.searchParams.has('view') && !page.error}
+			{#if !glimpse && page.route.id === '/(app)' && openTabNow === 'find' && !shownUrl.searchParams.has('view') && !page.error}
 				<!-- On a phone, where the feed's own buttons are gone. -->
 				{#if page.data.askAvailable}
 					<a class="bar-action" href={resolve('/(app)/listings/ask')} aria-label={m.ask_link()}>
@@ -681,12 +913,14 @@
 	id="content"
 	tabindex="-1"
 	data-title-in-bar={(bar && !bar.ownHeading) || undefined}
+	inert={glimpse !== null}
 	{@attach headingWatch}
 >
 	<!-- Offers the next setup step for this device on the feed only, not on every page. -->
 	{#if page.route.id === '/(app)'}<SetupNudge />{/if}
 	{@render children()}
 </main>
+{#if glimpse}<HomeGlimpse home={glimpse} wait={awaited.wait} onretry={() => awaited.again()} />{/if}
 
 <nav
 	class="tab-bar"
@@ -698,4 +932,5 @@
 	{@render tabs()}
 </nav>
 
+<DraftSlip />
 <FailureSlip />
