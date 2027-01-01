@@ -1,0 +1,103 @@
+:root {
+	color-scheme: light dark;
+	--line: light-dark(#26323a, #e8ecee);
+	--soft: light-dark(#e4e9ec, #2b363d);
+	--accent: light-dark(#1d5f8a, #8cc8ee);
+	font:
+		1.0625rem/1.45 system-ui,
+		sans-serif;
+}
+body {
+	margin: 0;
+	background: light-dark(#fff, #151b1f);
+	color: var(--line);
+}
+main {
+	max-width: 40rem;
+	margin: auto;
+	padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(2rem + env(safe-area-inset-bottom));
+}
+h1 {
+	font-size: 1.6rem;
+	margin: 0;
+}
+h2 {
+	font-size: 1.15rem;
+	margin: 1.5rem 0 0.25rem;
+	outline: none;
+}
+.buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+}
+button {
+	font: inherit;
+	min-height: 2.75rem;
+	padding: 0 1.1rem;
+	border: 1px solid var(--line);
+	border-radius: 0.5rem;
+	background: none;
+	color: inherit;
+}
+button.main {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: light-dark(#fff, #10181d);
+}
+button:disabled {
+	opacity: 0.5;
+}
+svg {
+	width: 100%;
+	max-height: 70vh;
+}
+svg line {
+	stroke: var(--line);
+	stroke-width: 8;
+	stroke-linecap: square;
+}
+svg .door {
+	stroke: var(--soft);
+	stroke-width: 10;
+}
+svg .window {
+	stroke: var(--accent);
+	stroke-width: 10;
+}
+svg polygon {
+	fill: var(--soft);
+	stroke: var(--line);
+	stroke-width: 1.5;
+}
+svg text {
+	fill: var(--line);
+	font-size: 15px;
+	text-anchor: middle;
+	dominant-baseline: middle;
+}
+table {
+	width: 100%;
+	border-collapse: collapse;
+}
+th,
+td {
+	padding: 0.4rem 0.3rem;
+	text-align: left;
+	border-bottom: 1px solid var(--soft);
+}
+th {
+	font-size: 0.875rem;
+}
+input {
+	font: inherit;
+	width: 100%;
+	max-width: 7rem;
+	min-height: 2.75rem;
+	box-sizing: border-box;
+	padding: 0 0.5rem;
+	border: 1px solid currentColor;
+	border-radius: 0.4rem;
+	background: none;
+	color: inherit;
+}

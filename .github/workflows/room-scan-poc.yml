@@ -1,0 +1,35 @@
+name: Room scan proof of concept
+
+# Builds the iPhone app in scripts/room-scan-poc without signing it, to see that it
+# compiles. Scanning itself needs a real iPhone Pro.
+on:
+  pull_request:
+    paths:
+      - 'scripts/room-scan-poc/**'
+      - '.github/workflows/room-scan-poc.yml'
+
+concurrency:
+  group: room-scan-poc-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: scripts/room-scan-poc
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run sync
+      - run: >
+          xcodebuild build -project ios/App/App.xcodeproj -scheme App
+          -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
