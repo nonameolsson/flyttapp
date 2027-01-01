@@ -12,6 +12,42 @@ Tryck på Jag var inte med i betygskortet på bostadens sida. Då visas den andr
 
 Spec: 7.15, 7.4. Page: /ongoing.
 
+## 2027-01-01 — Improved — Närmare till knappen som skickar brevet
+
+Under brevet till hyresvärden står nu knapparna som kopierar och skickar det före Underlaget som PDF.
+
+Raden Er ansökan visar hur många anteckningar ni har, i stället för början av den senaste. Historik säger vad som hände senast, utan att du öppnar den.
+
+Spec: 7.2, 7.6.
+
+## 2027-01-01 — Added — Gemensamma listor för flytten
+
+Ni kan skriva upp vad ni ska köpa och vad ni ska bli av med, i samma lista i båda telefonerna.
+
+Listor är en egen rad på Flytten. Skriv en sak i taget, och säg om ni vill när den behövs, högsta pris, rum, länk och vem som köper den. Det som inte ska följa med kan ni sälja, ge bort eller slänga, och till det ni säljer kan ni kopiera en annonstext.
+
+Ni ser vem som har bockat av vad, vad som är kvar att köpa för och vad ni har sålt för. Det ni bockar av utan täckning sparas när anslutningen är tillbaka.
+
+Spec: 7.19, 8, 10.
+
+## 2027-01-01 — Improved — Mjukare ljus i 3D
+
+I 3D-vyn kommer ljuset nu in genom fönstren när ni är inne i ett rum.
+
+Golven glänser lite, och det finns mjuka skuggor i hörnen och under möblerna. Rummen har också fått golvlister.
+
+Spec: 7.21.
+
+## 2027-01-01 — Improved — Gå genom hemmet i 3D
+
+När du byter rum i 3D går du genom dörren i stället för att hoppa dit.
+
+Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan också dra i bilden för att se dig om. På datorn kan du också gå med piltangenterna eller W, A, S och D.
+
+Överst står vilket rum du är i, och namn med en pil visar åt vilket håll nästa rum ligger. Väggar stoppar dig, men möbler gör det inte.
+
+Spec: 7.21.
+
 ## 2027-01-01 — Added — Fråga varandra om en bostad
 
 Du kan fråga den andra i hushållet vad den tycker om en bostad, och svaret ges med ett tryck.

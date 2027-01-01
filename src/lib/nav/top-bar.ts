@@ -172,6 +172,10 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		title: m.inspection_title(),
 		back: toPlan(listing?.id, tab)
 	}),
+	'/(app)/listings/[id]/move/lists': ({ listing, tab }) => ({
+		title: m.lists_title(),
+		back: toPlan(listing?.id, tab)
+	}),
 	'/(app)/listings/[id]/move/boxes': ({ listing, box, unpacking, tab }) => ({
 		title: m.boxes_title(),
 		back:

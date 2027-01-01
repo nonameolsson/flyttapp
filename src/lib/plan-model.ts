@@ -758,7 +758,8 @@ export function inRoom(
 	return extras.some((extra) => extra.room === where && inside(extra, x, z));
 }
 
-const EYE_M = 1.6;
+/** How high the eyes of someone standing are. */
+export const EYE_M = 1.6;
 /** How far from the wall behind it the eye is. */
 const BACK_M = 0.2;
 
@@ -819,35 +820,60 @@ export function leavesOf({ front, ...box }: Wardrobe): Flat[] {
 	});
 }
 
+/** A piece that is to be seen: where it is, how far out it reaches and its share of them all. */
+export type Seen = { x: number; z: number; reach: number; share: number };
 /**
- * The way to look when stepping into a room: the one with the most openings in view, and else
- * along its longest side. `wide` is how far to each side is seen, per metre ahead.
+ * The way to look when stepping into a room: one with an opening in view, then the most of the
+ * furniture, then the most openings, and else along its longest side. `wide` is how far to each side is seen, per metre ahead.
+ * Whoever comes `through` a door goes on as they walked in, if that shows another opening.
  */
 export function firstHeading(
 	room: Flat,
 	openings: { x: number; z: number }[] = [],
 	wide = 1,
-	isHidden: (eye: Eye, opening: { x: number; z: number }) => boolean = () => false
+	isHidden: (eye: Eye, opening: { x: number; z: number }) => boolean = () => false,
+	through: { x: number; z: number } | null = null,
+	pieces: Seen[] = []
 ): number {
+	const onward = through && openings.filter(({ x, z }) => x !== through.x || z !== through.z);
+	const into = through && {
+		x: (room.x1 + room.x2) / 2 - through.x,
+		z: (room.z1 + room.z2) / 2 - through.z
+	};
 	const along = room.x2 - room.x1 > room.z2 - room.z1 ? Math.PI / 2 : 0;
-	let [best, most] = [along, -1];
+	let [best, most] = [along, -Infinity];
 	// The buttons turn by as much.
 	for (let step = 0; step < 12; step++) {
 		const heading = along + (step * Math.PI) / 6;
 		const eye = eyeIn(room, heading);
 		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
 		let [seen, centred] = [0, 0];
-		for (const opening of openings) {
-			const [x, z] = [opening.x - eye.x, opening.z - eye.z];
+		// 0 in the middle of the picture and 1 at its edge, where a name has no room.
+		const asideOf = (at: { x: number; z: number }, near: number) => {
+			const [x, z] = [at.x - eye.x, at.z - eye.z];
 			const ahead = x * dx + z * dz;
-			// 0 in the middle of the picture and 1 at its edge, where a name has no room.
-			const aside = Math.abs(z * dx - x * dz) / (ahead * wide);
-			if (ahead < 0.3 || aside > 0.85 || isHidden(eye, opening)) continue;
+			return ahead < near ? Infinity : Math.abs(z * dx - x * dz) / (ahead * wide);
+		};
+		for (const opening of onward ?? openings) {
+			const aside = asideOf(opening, 0.3);
+			if (aside > 0.85 || isHidden(eye, opening)) continue;
 			seen += 1;
 			centred += 1 - aside;
 		}
 		// Of ways that show as many, one along the room, and then the one that shows them best.
-		const score = seen * 100 + (seen && step % 6 === 0 ? 10 : 0) + centred;
+		// One that fills the picture from right in front says nothing of the room.
+		const shown = pieces.reduce(
+			(sum, piece) => sum + (asideOf(piece, piece.reach + 0.4) > 0.85 ? 0 : piece.share),
+			0
+		);
+		let score =
+			(seen ? 1000 : 0) + shown * 250 + seen * 100 + (seen && step % 6 === 0 ? 10 : 0) + centred;
+		if (into) {
+			const turn = Math.acos(
+				Math.min(1, Math.max(-1, (into.x * dx + into.z * dz) / (Math.hypot(into.x, into.z) || 1)))
+			);
+			score = (seen ? 10 : 0) + shown + centred - turn * 2;
+		}
 		if (score > most) [best, most] = [heading, score];
 	}
 	return best;
@@ -863,13 +889,19 @@ export type HomeView = {
 	zoom: number;
 	/** What an enlarged home is looked at around, in metres; null for its middle. */
 	at: { x: number; z: number } | null;
+	/** Where in the room the member has walked; null where the most of it is seen. */
+	spot: { x: number; z: number } | null;
+	/** How much higher than straight ahead they look, in radians. */
+	tilt: number;
 };
 export const firstView = (): HomeView => ({
 	where: null,
 	heading: -0.3,
 	above: -0.3,
 	zoom: 1,
-	at: null
+	at: null,
+	spot: null,
+	tilt: 0
 });
 
 /** How steeply the home is seen from above. */

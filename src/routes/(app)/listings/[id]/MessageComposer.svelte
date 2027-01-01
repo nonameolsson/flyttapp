@@ -840,34 +840,6 @@
 	};
 </script>
 
-<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
-{#snippet pdf()}
-	<div class="pdf" hidden={withheld}>
-		<a
-			class="button secondary"
-			href="{resolve('/(app)/finances/summary.pdf')}?listing={listingId}"
-			download
-			onclick={() => (pdfTaken = true)}
-		>
-			{m.application_pdf()}
-		</a>
-		{#if pdfTaken && hasAttachedLine}
-			<p class="small success" tabindex="-1" bind:this={attachNote}>
-				{m.message_pdf_attached_added()}
-			</p>
-		{:else if pdfTaken}
-			<div class="small attach-offer">
-				<span role="status">{m.message_pdf_attached_offer()}</span>
-				<button type="button" class="link" onclick={addAttachedLine}>
-					{m.message_pdf_attached_add()}
-				</button>
-			</div>
-		{:else}
-			<p class="muted small">{m.application_pdf_hint()}</p>
-		{/if}
-	</div>
-{/snippet}
-
 <!-- The listing page puts this under its own heading, in a fold. -->
 <div class="composer">
 	<p class="visually-hidden" role="status">{announcement}</p>
@@ -1122,9 +1094,8 @@
 			</form>
 		</div>
 	{/if}
-	{#if short !== 'followUp'}{@render pdf()}{/if}
 
-	<!-- Then the sending, last, when the text is as they want it. -->
+	<!-- Then the sending, close to the text (spec 7.6). -->
 	{#if !offered && !done}<p class="muted small">{m.message_intro()}</p>{/if}
 	<div class="send">
 		{#if mainSource}
@@ -1218,8 +1189,32 @@
 		</form>
 	{/if}
 	{#if sentProblem}<p class="error" role="alert">{m.error_generic()}</p>{/if}
-	<!-- The landlord has it from the application: here it is an extra, not a step on the way. -->
-	{#if short === 'followUp'}{@render pdf()}{/if}
+	<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5).
+	     Under the sending, which is what most letters are opened for. -->
+	<div class="pdf" hidden={withheld}>
+		<a
+			class="button secondary"
+			href="{resolve('/(app)/finances/summary.pdf')}?listing={listingId}"
+			download
+			onclick={() => (pdfTaken = true)}
+		>
+			{m.application_pdf()}
+		</a>
+		{#if pdfTaken && hasAttachedLine}
+			<p class="small success" tabindex="-1" bind:this={attachNote}>
+				{m.message_pdf_attached_added()}
+			</p>
+		{:else if pdfTaken}
+			<div class="small attach-offer">
+				<span role="status">{m.message_pdf_attached_offer()}</span>
+				<button type="button" class="link" onclick={addAttachedLine}>
+					{m.message_pdf_attached_add()}
+				</button>
+			</div>
+		{:else}
+			<p class="muted small">{m.application_pdf_hint()}</p>
+		{/if}
+	</div>
 </div>
 
 <style>

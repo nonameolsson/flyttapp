@@ -102,7 +102,7 @@ export class Outdoors {
 		this.#card.repeat.set(CARD.wide, CARD.high);
 		this.#card.offset.set(CARD.x, CARD.y);
 		this.#card.colorSpace = SRGBColorSpace;
-		this.#paper = new MeshBasicMaterial({ map: this.#card });
+		this.#paper = new MeshBasicMaterial({ map: this.#card, toneMapped: false });
 	}
 
 	/** From above there is only paper behind the home, so the view is a picture in the window. */

@@ -3847,6 +3847,7 @@ main:has(.tag-slot.swiping) {
 
 /* The status as a row of steps: done ones filled, the current one ringed */
 .status-steps {
+	margin-inline: 0;
 	border: none;
 	padding: 0;
 	background: none;
