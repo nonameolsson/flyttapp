@@ -153,7 +153,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Ansökan: the landlord summary, share links, introduction and message
   templates; `costs/` and `templates/` only redirect) and `settings/` (Notiser on `/settings`, `household/` members and
   invitations, `device/`, `account/`). All pages under Vi share one menu,
-  `src/lib/us/UsSections.svelte`, on a wide screen only. `household/[...rest]/+server.ts`
+  `src/lib/us/UsSections.svelte`, on a wide screen only; a row on `/us` says how things stand, for both
+  members (`queuesAnswer()`, `papersLeft()`), and is red only when the member must act. `household/[...rest]/+server.ts`
   redirects the old `/household/...` addresses (`src/lib/legacy-routes.ts`).
   A home saved in Hitta stays in the list until the member goes to another tab
   (`acted-on.svelte.ts`, `inFeedView()`). The app opens on På gång (or Flytten, for a moving task) once a day when something is due.

@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Vi säger mer om hur det står till
+
+Raderna under Vi säger vem som har papper kvar, vilken kö som ska förnyas och hur många länkar som är öppna.
+
+Köerna gäller nu er båda, och står med namn när de är den andras. Har du en kö som skulle ha förnyats får fliken Vi en prick. Nyheter ligger överst så länge det finns något oläst, och Hushåll har flyttat upp till era möbler, platser och köer. Att notiser är av på en enhet är inte längre rött, om de kommer fram på en annan.
+
+Spec: 7.14, 9. Page: /us.
+
 ## 2027-01-01 — Improved — Enklare att packa, bocka av och packa upp
 
 Flyttlådorna visar nu det ni behöver just då, från första lådan till den sista.

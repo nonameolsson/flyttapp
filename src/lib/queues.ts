@@ -150,10 +150,92 @@ type CatalogLandlord = { id: string; name: string; website: string | null };
 /** The queue's name: the catalog landlord's, or the one typed. */
 export function queueName(
 	queue: Pick<HousingQueueRow, 'landlord_id' | 'name'>,
-	landlords: readonly CatalogLandlord[]
+	landlords: readonly Pick<CatalogLandlord, 'id' | 'name'>[]
 ): string {
 	const landlord = queue.landlord_id ? landlords.find((l) => l.id === queue.landlord_id) : null;
 	return landlord?.name ?? queue.name ?? queue.landlord_id ?? '';
+}
+
+/** What the row on Vi needs to know about a queue. */
+export type QueueOnUs = Pick<HousingQueueRow, 'user_id' | 'landlord_id' | 'name'> & QueueDates;
+
+/** How many of the queues should have been renewed already. */
+export const countOverdue = (queues: readonly QueueDates[], today: string): number =>
+	queues.filter((queue) => queueState(queue, today) === 'overdue').length;
+
+/** What the mark for overdue queues says to a screen reader. */
+export const lateQueuesLabel = (count: number): string =>
+	count === 1 ? m.us_late_queues_one() : m.us_queues_overdue({ count });
+
+/**
+ * How the household's queues stand, in one line for Vi (spec 7.14): what is
+ * overdue, else the next renewal within 30 days, else how many queues each
+ * member is in. What is about the other member alone starts with their name.
+ */
+export function queuesAnswer(
+	queues: readonly QueueOnUs[],
+	{
+		me,
+		members,
+		landlords,
+		today,
+		language
+	}: {
+		me: string;
+		members: readonly { id: string; name: string }[];
+		landlords: readonly Pick<CatalogLandlord, 'id' | 'name'>[];
+		today: string;
+		language: Language;
+	}
+): { answer: string; late: boolean } {
+	const nameOf = (id: string) => members.find((member) => member.id === id)?.name;
+	const said = (about: readonly QueueOnUs[], what: string) => {
+		const owners = new Set(about.map((queue) => queue.user_id));
+		const name = owners.size === 1 && !owners.has(me) ? nameOf(about[0].user_id) : undefined;
+		return name ? m.us_queue_of({ name, what }) : what;
+	};
+	const date = (day: string) => formatQueueDate(day, language).replaceAll(' ', '\u00a0');
+
+	const due = queues
+		.flatMap((queue) => {
+			const on = nextRenewal(queue);
+			return on ? [{ queue, on, state: queueState(queue, today) }] : [];
+		})
+		.sort((a, b) => a.on.localeCompare(b.on));
+	const overdue = due.filter(({ state }) => state === 'overdue');
+	if (overdue.length > 0) {
+		const [{ queue, on }] = overdue;
+		const what =
+			overdue.length === 1
+				? m.us_queue_overdue({ queue: queueName(queue, landlords), date: date(on) })
+				: m.us_queues_overdue({ count: overdue.length });
+		return {
+			answer: said(
+				overdue.map(({ queue }) => queue),
+				what
+			),
+			late: true
+		};
+	}
+	const soon = due.find(({ state }) => state === 'soon');
+	if (soon) {
+		const queue = queueName(soon.queue, landlords);
+		const what =
+			soon.on === today
+				? m.us_queue_today({ queue })
+				: m.us_queue_soon({ queue, date: date(soon.on) });
+		return { answer: said([soon.queue], what), late: false };
+	}
+	if (queues.length === 0) return { answer: m.us_queues_none(), late: false };
+
+	const mine = queues.filter((queue) => queue.user_id === me).length;
+	const counts = mine === 0 ? [] : [mine === 1 ? m.us_queues_one() : m.us_queues({ count: mine })];
+	for (const { id, name } of members) {
+		const count = id === me ? 0 : queues.filter((queue) => queue.user_id === id).length;
+		if (count === 1) counts.push(m.us_queues_other_one({ name }));
+		else if (count > 1) counts.push(m.us_queues_other({ name, count }));
+	}
+	return { answer: counts.join(' · '), late: false };
 }
 
 /** Where the member logs in: the queue's own page, or the landlord's website. */
