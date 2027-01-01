@@ -3,6 +3,7 @@
 	import { tick, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
+	import PartJobs from '#lib/helpers/PartJobs.svelte';
 	import PartForm from '#lib/helpers/PartForm.svelte';
 	import {
 		byTime,
@@ -17,6 +18,7 @@
 		partWhen,
 		partWhere,
 		staySays,
+		type InviteJob,
 		type InvitePart,
 		type InvitePerson
 	} from '#lib/invite.ts';
@@ -35,6 +37,7 @@
 
 	let {
 		parts,
+		jobs,
 		people,
 		moveOn,
 		today,
@@ -47,6 +50,7 @@
 		children
 	}: {
 		parts: readonly Part[];
+		jobs: readonly InviteJob[];
 		people: readonly InvitePerson[];
 		moveOn: string;
 		today: string;
@@ -81,6 +85,8 @@
 	let adding = $state<MovePartKind | null>(null);
 	/** Something in the open form is not saved: asked about before it goes. */
 	let dirty = $state(false);
+	/** The same for the jobs in a part, which its form takes the place of. */
+	const jobTyped = $state<Record<string, boolean>>({});
 	const stay = () => dirty && !confirm(m.settings_leave_confirm());
 	beforeNavigate((navigation) => {
 		if (!dirty || navigation.willUnload) {
@@ -118,7 +124,7 @@
 			kind === 'other' ? 'part-new-name' : 'part-new-day'
 		);
 	const edit = (id: string) => {
-		if (stay()) return;
+		if (stay() || (jobTyped[id] && !confirm(m.invite_job_close_confirm()))) return;
 		void show(() => {
 			changing = id;
 			adding = null;
@@ -253,6 +259,16 @@
 								{/each}
 							</ul>
 						{/if}
+						<PartJobs
+							{part}
+							jobs={jobs.filter(({ part_id }) => part_id === part.id)}
+							{coming}
+							unsure={[...off, ...unsure]}
+							bind:dirty={() => jobTyped[part.id] ?? false, (typed) => (jobTyped[part.id] = typed)}
+							over={part.day < today}
+							{form}
+							{onsaid}
+						/>
 					{/if}
 				</li>
 			{/each}

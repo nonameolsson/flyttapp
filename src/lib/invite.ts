@@ -11,6 +11,7 @@ import type {
 	InviteShowFrom,
 	Language,
 	MoveAnswer,
+	MoveJob,
 	MovePartFields,
 	MovePartAddress,
 	MovePartKind,
@@ -34,6 +35,8 @@ export const INVITE_LIMITS = {
 	parking: 120,
 	heavy: 12,
 	heavyName: 40,
+	jobs: 40,
+	jobName: 60,
 	needed: 20,
 	floor: { min: -5, max: 60 }
 } as const;
@@ -408,11 +411,100 @@ export function looksLikeCode(text: string): boolean {
 	);
 }
 
+/** A street and its number, which a text that everyone who comes can read should not hold. */
+export const looksLikeAddress = (text: string): boolean =>
+	/(?:gatan|vägen|gränd|torget|stigen|allén)\s+\d/iu.test(text) ||
+	/\b(?:street|road|avenue|lane)\s+\d|\b\d+[a-z]?\s+\p{L}+\s+(?:street|road|avenue|lane)\b/iu.test(
+		text
+	);
+
 /** As `private.has_personnummer()`. */
 const hasPersonnummer = (text: string) =>
 	/(?:^|\D)(?:19|20)?\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01]|[6-8]\d|9[01])[-+]\d{4}(?:\D|$)/.test(
 		text
 	);
+
+// ---------------------------------------------------------------------------
+// The jobs
+// ---------------------------------------------------------------------------
+
+/** A job as the members have it, with who does it. */
+export type InviteJob = Pick<MoveJob, 'id' | 'name' | 'note' | 'needed'> & {
+	part_id: string;
+	/** Their ids. */
+	helpers: string[];
+};
+
+type Idea = { name: (args: object, options: { locale: Language }) => string; needed: number };
+/** To add with a tap. Nothing is added by itself. */
+const JOB_IDEAS: Record<MovePartKind, readonly Idea[]> = {
+	out: [
+		{ name: m.invite_job_idea_carry, needed: 2 },
+		{ name: m.invite_job_idea_apart, needed: 1 },
+		{ name: m.invite_job_idea_pack, needed: 1 }
+	],
+	trip: [
+		{ name: m.invite_job_idea_drive, needed: 1 },
+		{ name: m.invite_job_idea_load, needed: 2 }
+	],
+	in: [
+		{ name: m.invite_job_idea_carry, needed: 2 },
+		{ name: m.invite_job_idea_together, needed: 1 },
+		{ name: m.invite_job_idea_food, needed: 1 }
+	],
+	clean: [
+		{ name: m.invite_job_idea_kitchen, needed: 1 },
+		{ name: m.invite_job_idea_bathroom, needed: 1 },
+		{ name: m.invite_job_idea_windows, needed: 1 }
+	],
+	other: []
+};
+
+/** What is not on the part's list yet. */
+export const jobIdeas = (
+	kind: MovePartKind,
+	jobs: readonly Pick<InviteJob, 'name'>[],
+	locale: Language
+): { name: string; needed: number }[] =>
+	JOB_IDEAS[kind]
+		.map(({ name, needed }) => ({ name: name({}, { locale }), needed }))
+		.filter(({ name }) => !jobs.some((job) => nameKey(job.name) === nameKey(name)));
+
+/** "2 behövs", "1 till behövs", or that it has who it takes. */
+export function jobStands(
+	{ taken, needed }: Pick<MoveJob, 'taken' | 'needed'>,
+	locale: Language
+): string {
+	const options = { locale };
+	const missing = needed - taken;
+	if (missing <= 0) return m.invite_job_full({}, options);
+	return taken > 0
+		? m.invite_missing({ count: missing }, options)
+		: m.invite_needed({ count: missing }, options);
+}
+
+export type JobProblem = 'name' | 'note' | 'needed' | 'many' | 'left';
+
+/** A job as the members write it. */
+export function parseJobForm(form: FormData): {
+	job: Pick<InviteJob, 'name' | 'note' | 'needed'>;
+	error: 'name' | 'note' | 'needed' | null;
+} {
+	const name = formText(form, 'name').replace(/\s+/g, ' ');
+	const note = formText(form, 'note');
+	const needed = Number(formText(form, 'needed') || 1);
+	return {
+		job: { name, note: note || null, needed },
+		error:
+			!name || name.length > INVITE_LIMITS.jobName || hasPersonnummer(name)
+				? 'name'
+				: note.length > INVITE_LIMITS.note || hasPersonnummer(note)
+					? 'note'
+					: !Number.isInteger(needed) || needed < 1 || needed > INVITE_LIMITS.needed
+						? 'needed'
+						: null
+	};
+}
 
 // ---------------------------------------------------------------------------
 // The people
@@ -469,7 +561,7 @@ export const standing = ({
 }: Pick<InvitePerson, 'declined' | 'parts' | 'unconfirmed'>) =>
 	parts.some((id) => !unconfirmed.includes(id)) ? 'coming' : declined ? 'declined' : 'waiting';
 
-const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('sv');
+export const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('sv');
 
 /** Someone the members added and an answer from the link that may be the same person. */
 type Named = Pick<InvitePerson, 'id' | 'name' | 'from_link' | 'told_apart'>;
@@ -705,6 +797,30 @@ export function answersNotice({
 	const cannot = answers.filter(({ parts }) => parts.length === 0);
 	const [first] = answers;
 	const one = answers.length === 1;
+	const rest = {
+		url: invitePath(listing_id),
+		tag: `helpers-${listing_id}`,
+		kind: 'helper_answer',
+		listingId: null
+	} as const;
+	// Nobody's answer is new, only who does what.
+	if (answers.every(({ jobs_only }) => jobs_only))
+		return {
+			title: !one
+				? m.invite_notice_jobs_title({ count: answers.length }, options)
+				: first.jobs.length > 0
+					? m.invite_notice_job_taken({ name: first.name }, options)
+					: m.invite_notice_job_left({ name: first.name }, options),
+			body:
+				one && first.jobs.length > 0
+					? list.format(first.jobs)
+					: m.invite_notice_jobs_see({}, options),
+			...rest
+		};
+	const doing =
+		one && first.jobs.length > 0
+			? `. ${m.invite_jobs_of({ jobs: list.format(first.jobs) }, options)}`
+			: '';
 	return {
 		title: !one
 			? m.invite_notice_title({ count: answers.length }, options)
@@ -726,12 +842,9 @@ export function answersNotice({
 								? `${partName(part, language)} (${staySays(stay, language)})`
 								: partName(part, language);
 						})
-					)
+					) + doing
 				: m.invite_notice_see({}, options),
-		url: invitePath(listing_id),
-		tag: `helpers-${listing_id}`,
-		kind: 'helper_answer',
-		listingId: null
+		...rest
 	};
 }
 

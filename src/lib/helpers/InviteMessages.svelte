@@ -18,6 +18,7 @@
 		withPlan,
 		type ChangedPart,
 		type MessageKind,
+		type OpenJob,
 		type WrittenMessage
 	} from '#lib/invite-messages.ts';
 	import { looksLikeCode, type InvitePart } from '#lib/invite.ts';
@@ -35,6 +36,7 @@
 		parts,
 		changed,
 		cancelled,
+		jobs,
 		settings,
 		today,
 		links,
@@ -48,6 +50,8 @@
 		changed: readonly ChangedPart[];
 		/** Taken away just now, though friends had said yes to them. */
 		cancelled: readonly Part[];
+		/** Those that still take somebody. */
+		jobs: readonly OpenJob[];
 		settings: InviteSettings;
 		today: string;
 		/** Those that work, the newest first. */
@@ -65,11 +69,12 @@
 		cancelled: m.invite_message_kind_cancelled,
 		invite: m.invite_message_kind_invite,
 		change: m.invite_message_kind_change,
+		jobs: m.invite_jobs_title,
 		addresses: m.invite_message_kind_addresses,
 		reminder: m.invite_message_kind_reminder
 	};
 
-	const about = $derived({ parts, changed, cancelled, settings, today });
+	const about = $derived({ parts, changed, cancelled, jobs, settings, today });
 	const offered = $derived(offeredMessages(about));
 	let picked = $state<MessageKind | null>(null);
 	const kind = $derived(

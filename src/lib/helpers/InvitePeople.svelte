@@ -13,6 +13,7 @@
 		samePeople,
 		standing,
 		staySays,
+		type InviteJob,
 		type InvitePerson
 	} from '#lib/invite.ts';
 	import { formatShortDate } from '#lib/listings/labels.ts';
@@ -27,12 +28,14 @@
 	let {
 		people,
 		parts,
+		jobs,
 		today,
 		form,
 		onsaid
 	}: {
 		people: readonly Person[];
 		parts: readonly (MovePartFields & { id: string })[];
+		jobs: readonly InviteJob[];
 		today: string;
 		form: InviteForm | null;
 		/** What was done, said aloud by the page. */
@@ -80,6 +83,11 @@
 					return stay ? `${name} (${staySays(stay, locale)})` : name;
 				})
 		);
+
+	const doing = ({ id, unconfirmed }: Person) =>
+		jobs
+			.filter((job) => job.helpers.includes(id) && !unconfirmed.includes(job.part_id))
+			.map(({ name }) => name);
 
 	/** The person being changed, or 'new'. */
 	let changing = $state<string | null>(null);
@@ -214,6 +222,9 @@
 						{/if}
 						{#if person.moved.length > 0}
 							<p>{m.invite_person_moved({ parts: named(person.moved) })}</p>
+						{/if}
+						{#if doing(person).length > 0}
+							<p>{m.invite_jobs_of({ jobs: list.format(doing(person)) })}</p>
 						{/if}
 						{#if person.message}<p>”{person.message}”</p>{/if}
 						{#if person.note}<p>{m.invite_person_noted({ note: person.note })}</p>{/if}

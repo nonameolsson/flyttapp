@@ -25,6 +25,7 @@
 		type AnswerValues,
 		type InvitePart
 	} from '#lib/invite.ts';
+	import FriendJobs from '#lib/helpers/FriendJobs.svelte';
 	import AddToCalendar from '#lib/helpers/AddToCalendar.svelte';
 	import { forCalendar } from '#lib/invite-calendar.ts';
 	import { focusStay } from '#lib/helpers/focus-stay.ts';
@@ -311,6 +312,15 @@
 	{#if partWhere(part, locale)}<span>{partWhere(part, locale)}</span>{/if}
 {/snippet}
 
+{#snippet held(id: string)}
+	{@const jobs = mine?.parts.find((part) => part.id === id)?.jobs?.filter((job) => job.mine) ?? []}
+	{#if jobs.length > 0}
+		<span class="held">
+			{m.invite_page_jobs_held({ jobs: list.format(jobs.map(({ name }) => name)) }, options)}
+		</span>
+	{/if}
+{/snippet}
+
 {#snippet comingTo(some: readonly AnsweredPart[])}
 	<ul class="parts">
 		{#each some as part (part.id)}
@@ -331,6 +341,7 @@
 						{m.invite_page_was({ when: partWhen(part.was, today, locale) }, options)}
 					</strong>
 				{/if}
+				{#if again.includes(part)}{@render held(part.id)}{/if}
 			</li>
 		{/each}
 	</ul>
@@ -389,6 +400,7 @@
 				<p>{m.invite_page_coming_to({}, options)}</p>
 				{@render comingTo(settled)}
 			{/if}
+			<FriendJobs parts={own ? [] : settled} {locale} fixed={closed} {onsent} {onrefused} />
 			{#if heavy.length > 0 && going.some(({ kind }) => kind === 'out' || kind === 'in')}
 				<p>{m.invite_first_heavy({ things: heavy.join(' · ') }, options)}</p>
 			{/if}
@@ -493,6 +505,7 @@
 									<span class="stands">{whoComes(part, locale)}</span>
 								{/if}
 							</label>
+							{@render held(part.id)}
 							{#if picked.includes(part.id) && timed(part)}
 								<StayFields
 									{part}
@@ -660,10 +673,19 @@
 		cursor: pointer;
 	}
 
+	.held {
+		display: block;
+		font-weight: 700;
+	}
+
 	.choice {
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
+	}
+
+	.choice > .held {
+		padding: 0 0.75rem 0.75rem;
 	}
 
 	.choice:has(.pick :checked) {

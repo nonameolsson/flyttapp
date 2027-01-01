@@ -219,6 +219,19 @@
 								.filter(Boolean)
 								.join(' · ')}
 						</p>
+						{#if part.jobs?.some(({ mine }) => mine)}
+							<p>
+								{m.invite_jobs_of(
+									{
+										jobs: part.jobs
+											.filter(({ mine }) => mine)
+											.map(({ name }) => name)
+											.join(', ')
+									},
+									options
+								)}
+							</p>
+						{/if}
 						<PartAddresses addresses={part.addresses} locale={link.locale} />
 					{/each}
 				</div>

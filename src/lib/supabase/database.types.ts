@@ -377,6 +377,16 @@ export type InvitePayload = {
 	/** `stays`: of those who come only part of the time, while the times show. */
 	parts: (MovePartPayload & { coming: number; who: string[]; stays: MoveStay[] })[];
 };
+/** A job in a part that a friend comes to. `who` names the others, if they and the household agree. */
+export type MoveJob = {
+	id: string;
+	name: string;
+	note: string | null;
+	needed: number;
+	mine: boolean;
+	taken: number;
+	who: string[];
+};
 /** When a friend can help with a part, as HH:MM; null for its own start or end. */
 export type MoveStay = { from: string | null; until: string | null };
 export type MovePartAddress = { street: string; town: string | null; parking: string | null };
@@ -411,6 +421,8 @@ export type MoveAnswer = {
 		was: Pick<MovePartFields, 'day' | 'starts_at'> | null;
 		/** Only when it is not the whole part. */
 		stay: MoveStay | null;
+		/** Theirs, and while the invite is open those they can take. None in a page kept since before. */
+		jobs?: MoveJob[];
 	})[];
 };
 
@@ -428,6 +440,9 @@ export type PendingHelperAnswers = {
 	answers: {
 		name: string;
 		declined: boolean;
+		/** What they will do, and whether that is all that is new. */
+		jobs: string[];
+		jobs_only: boolean;
 		parts: (Pick<MovePartFields, 'kind' | 'name' | 'starts_at' | 'ends_at'> & {
 			stay: MoveStay | null;
 		})[];
@@ -2047,6 +2062,50 @@ export type Database = {
 					}
 				];
 			};
+			/** What has to be done in a part of the move, which friends can take. */
+			move_job: {
+				Row: {
+					id: string;
+					household_id: string;
+					plan_id: string;
+					part_id: string;
+					name: string;
+					note: string | null;
+					needed: number;
+					created_at: string;
+				};
+				Insert: {
+					plan_id: string;
+					part_id: string;
+					name: string;
+					note?: string | null;
+					needed?: number;
+				};
+				Update: { name?: string; note?: string | null; needed?: number };
+				Relationships: [];
+			};
+			/** Which friend does what: only one who comes to the job's part. */
+			move_helper_job: {
+				Row: {
+					job_id: string;
+					helper_id: string;
+					part_id: string;
+					plan_id: string;
+					household_id: string;
+					created_at: string;
+				};
+				Insert: { job_id: string; helper_id: string; part_id: string; plan_id: string };
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'move_helper_job_job_id_part_id_plan_id_household_id_fkey';
+						columns: ['job_id', 'part_id', 'plan_id', 'household_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_job';
+						referencedColumns: ['id', 'part_id', 'plan_id', 'household_id'];
+					}
+				];
+			};
 			/** Friends and their answers; saved by functions, and deleted 14 days after the move. */
 			move_helper: {
 				Row: {
@@ -3074,6 +3133,10 @@ export type Database = {
 					/** By part; null leaves what was said before. */
 					p_stays?: Record<string, MoveStay> | null;
 				};
+				Returns: undefined;
+			};
+			take_move_job: {
+				Args: { p_token: string; p_guest: string; p_job_id: string; p_take: boolean };
 				Returns: undefined;
 			};
 			name_move_helper: {

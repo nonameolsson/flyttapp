@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Uppgifter som vännerna kan ta på sig
+
+Under Medhjälpare kan ni skriva vad som ska göras i varje del av flytten, och vännerna väljer själva vad de tar.
+
+Skriv till exempel "Köra" eller "Bära tungt" och hur många som behövs, eller lägg till ett förslag med ett tryck. Den som har tackat ja ser uppgifterna i sitt svar och kan ta en eller lämna tillbaka den. Ni kan också själva välja vem som gör vad. Ni får veta vem som har tagit en uppgift i samma notis som svaren. För dem som redan har svarat finns ett färdigt meddelande med det som är kvar.
+
+Spec: 7.19, 8, 10.
+
 ## 2027-01-01 — Added — Färdiga meddelanden till vännerna som hjälper till
 
 Under Medhjälpare finns meddelanden till vännerna som ni kan ändra och skicka i er gruppchatt.
