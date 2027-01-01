@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Du ser när AI arbetar
+
+När AI läser en planritning går ett ljus fram och tillbaka över ritningen, så att du ser att något händer.
+
+Överallt där AI hjälper till finns nu samma tecken, två små stjärnor. De blinkar medan AI arbetar och står stilla vid det som AI har gjort. Tar det längre tid än vanligt säger appen det. Du kan fortsätta med annat under tiden.
+
+Spec: 9.
+
 ## 2027-01-01 — Improved — På gång säger mer om varje bostad
 
 Under Att göra ser ni nu hyra, rum och poäng för bostäder med en sista ansökningsdag, och markerar dem som sökta med ett tryck.

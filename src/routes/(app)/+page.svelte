@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { todayIn } from '#lib/queues.ts';
 	import { onMount, tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -1523,7 +1524,7 @@
 {#if searching || chips.length > 0 || searchedText}
 	<div class="search-result" class:busy={searching} aria-busy={searching}>
 		{#if searching}
-			<p class="search-note" aria-hidden="true">{m.feed_search_searching()}</p>
+			<p class="search-note" aria-hidden="true"><AiMark working />{m.feed_search_searching()}</p>
 		{:else if searchedText}
 			<p class="search-note">
 				<span>{m.feed_search_searched({ text: searchedText })}</span>
@@ -1559,7 +1560,7 @@
 		{#if chips.length > 0}
 			<div class="search-row">
 				{#if searchBy === 'ai' && hasQuery(query)}
-					<span class="stamp status">{m.feed_search_by_ai()}</span>
+					<span class="stamp status"><AiMark />{m.feed_search_by_ai()}</span>
 				{/if}
 				<ul class="search-chips" aria-label={m.feed_search_filters()} bind:this={chipList}>
 					{#each chips as chip (chip)}

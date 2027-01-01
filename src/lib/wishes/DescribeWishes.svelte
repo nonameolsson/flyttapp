@@ -6,6 +6,9 @@
 	move when it loads), since using the proposal fills fields in place.
 -->
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
+	import AiButtonLabel from '#lib/ai-work/AiButtonLabel.svelte';
+	import AiSlow from '#lib/ai-work/AiSlow.svelte';
 	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
@@ -265,8 +268,13 @@
 				bind:this={submitButton}
 				disabled={busy || text.trim() === ''}
 			>
-				{busy ? m.wishes_describe_reading() : m.wishes_describe_button()}
+				<AiButtonLabel
+					working={busy}
+					idle={m.wishes_describe_button()}
+					busy={m.wishes_describe_reading()}
+				/>
 			</button>
+			<AiSlow working={busy} />
 		</form>
 
 		<div aria-live="polite">
@@ -275,7 +283,9 @@
 			{:else if proposal}
 				<div class="proposal">
 					{#if rows.length > 0}
-						<p class="lead">{now ? m.wishes_describe_changes() : m.wishes_describe_filled()}</p>
+						<p class="lead">
+							<AiMark />{now ? m.wishes_describe_changes() : m.wishes_describe_filled()}
+						</p>
 						{@render changeList(rows)}
 					{:else}
 						<p>
