@@ -11,6 +11,7 @@ Under Medhjälpare kan ni skriva vad som ska göras i varje del av flytten, och 
 Skriv till exempel "Köra" eller "Bära tungt" och hur många som behövs, eller lägg till ett förslag med ett tryck. Den som har tackat ja ser uppgifterna i sitt svar och kan ta en eller lämna tillbaka den. Ni kan också själva välja vem som gör vad. Ni får veta vem som har tagit en uppgift i samma notis som svaren, och på sidan för flyttdagen står vem som gör vad. För dem som redan har svarat finns ett färdigt meddelande med det som är kvar.
 
 Spec: 7.19, 8, 10.
+
 ## 2027-01-01 — Added — Rätta hela planritningen på ett ställe
 
 Rum, fönster, dörrar och balkong rättas nu tillsammans, och ni kan lägga till en balkong som saknas.
