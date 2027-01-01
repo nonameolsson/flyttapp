@@ -4,7 +4,13 @@
 	import { enhance } from '$app/forms';
 	import { adminDate } from '#lib/admin-dates.ts';
 	import { AdminForms } from '#lib/admin-forms.svelte.ts';
-	import { boioUrl, fetchText, isFetched, type LandlordErrors } from '#lib/landlords.ts';
+	import {
+		boioUrl,
+		fetchText,
+		isFetched,
+		queueAnswer,
+		type LandlordErrors
+	} from '#lib/landlords.ts';
 	import type { AdapterRequest } from '#lib/server/adapter-issue.ts';
 	import { confirmed } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -41,7 +47,20 @@
 		untrack(() => (form && 'key' in form && form.key ? [form.key] : []))
 	);
 
-	type Fields = { name: string; municipality: string; website: string; vacancy_url?: string };
+	type Fields = {
+		name: string;
+		municipality: string;
+		website: string;
+		vacancy_url?: string;
+		queue?: string;
+		queue_url?: string;
+	};
+
+	const queueText = {
+		yes: m.admin_landlord_queue_yes,
+		no: m.admin_landlord_queue_no,
+		unknown: m.admin_landlord_queue_unknown
+	};
 
 	/** The submitted values when this form came back with errors, else the given ones. */
 	function fieldsFor(key: string, saved: Fields): Fields {
@@ -139,6 +158,31 @@
 		</label>
 		<p class="muted small" id="vacancy-hint-{key}">{m.admin_landlord_vacancy_hint()}</p>
 		{#if errors.vacancy_url}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
+
+		<label>
+			{m.admin_landlord_queue_label()}
+			<select name="queue" value={values.queue || 'unknown'}>
+				{#each ['unknown', 'yes', 'no'] as const as answer (answer)}
+					<option value={answer}>{queueText[answer]()}</option>
+				{/each}
+			</select>
+		</label>
+		<label>
+			{m.admin_landlord_queue_url_label()}
+			<input
+				name="queue_url"
+				value={values.queue_url ?? ''}
+				inputmode="url"
+				autocapitalize="off"
+				spellcheck="false"
+				placeholder="example.se/bostadsko"
+				aria-invalid={errors.queue_url}
+				aria-describedby="queue-hint-{key}"
+			/>
+		</label>
+
+		<p class="muted small" id="queue-hint-{key}">{m.admin_landlord_queue_hint()}</p>
+		{#if errors.queue_url}<p class="error" role="alert">{m.landlord_error_website()}</p>{/if}
 	{/if}
 	{#if errorFor(key)}<p class="error" role="alert">{errorFor(key)}</p>{/if}
 {/snippet}
@@ -239,7 +283,14 @@
 	<details class="add" bind:open={adding}>
 		<summary>{m.admin_landlord_add_title()}</summary>
 		<form method="POST" action="?/save" use:enhance={forms.submit('new', { reset: true })}>
-			{@render fields('new', { name: '', municipality: '', website: '', vacancy_url: '' })}
+			{@render fields('new', {
+				name: '',
+				municipality: '',
+				website: '',
+				vacancy_url: '',
+				queue: 'unknown',
+				queue_url: ''
+			})}
 			<p class="muted small">{m.admin_landlord_add_hint()} {m.admin_landlord_add_issue_hint()}</p>
 			<button type="submit" disabled={forms.pending === 'new'}>{m.admin_landlord_add()}</button>
 			{#if form && 'saved' in form && form.saved && form.key === 'new'}
@@ -285,7 +336,8 @@
 							<span class="entry-title">
 								<strong>{landlord.name}</strong>
 								<span class="muted small">
-									{landlord.municipality} · {m.admin_landlord_used({ count: used })}
+									{landlord.municipality} · {m.admin_landlord_used({ count: used })} ·
+									{queueText[queueAnswer(landlord)]()}
 								</span>
 							</span>
 							<span class="stamp" class:good={isFetched(landlord)}>
@@ -299,7 +351,9 @@
 									name: landlord.name,
 									municipality: landlord.municipality,
 									website: landlord.website ?? '',
-									vacancy_url: landlord.vacancy_url ?? ''
+									vacancy_url: landlord.vacancy_url ?? '',
+									queue: queueAnswer(landlord),
+									queue_url: landlord.queue_url ?? ''
 								})}
 								{#if page}
 									<p class="muted small">

@@ -58,7 +58,31 @@ describe('parseLandlordForm', () => {
 			parseLandlordForm(form({ name: ' Ystad Bostäder ', municipality: 'Ystad', website: '' }))
 		).toEqual({
 			ok: true,
-			value: { name: 'Ystad Bostäder', municipality: 'Ystad', website: null, vacancy_url: null }
+			value: {
+				name: 'Ystad Bostäder',
+				municipality: 'Ystad',
+				website: null,
+				vacancy_url: null,
+				queue: 'unknown',
+				queue_url: null
+			}
+		});
+	});
+
+	it('reads the queue, and its page only when there is one', () => {
+		const read = (values: Record<string, string>) =>
+			parseLandlordForm(form({ name: 'Y', municipality: 'Ystad', ...values }));
+		expect(read({ queue: 'yes', queue_url: 'ystad.example/ko' })).toMatchObject({
+			ok: true,
+			value: { queue: 'yes', queue_url: 'https://ystad.example/ko' }
+		});
+		expect(read({ queue: 'no', queue_url: 'not a page' })).toMatchObject({
+			ok: true,
+			value: { queue: 'no', queue_url: null }
+		});
+		expect(read({ queue: 'yes', queue_url: 'not a page' })).toEqual({
+			ok: false,
+			errors: { queue_url: true }
 		});
 	});
 
