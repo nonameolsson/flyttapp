@@ -12,7 +12,7 @@ export type Spot = { x: number; z: number };
 /** Nobody's eyes come closer to a wall than this, and a door of 60 cm still has room. */
 const BODY_M = 0.2;
 /** A tap by a wall leads to where there is a little space. */
-const STAND_M = 0.35;
+const STAND_M = 0.5;
 
 const gapTo = (box: Flat, { x, z }: Spot) =>
 	Math.hypot(Math.max(box.x1 - x, 0, x - box.x2), Math.max(box.z1 - z, 0, z - box.z2));
@@ -57,12 +57,27 @@ export function slide(home: HomeModel, from: Spot, x: number, z: number): Spot {
 	return from;
 }
 
+/** Closer than this, a wall is all that is seen. */
+const SIGHT_M = 0.5;
+/** Whether a wall is right in front, and not the edge of an opening that one can go on through. */
+export function facesWall(home: HomeModel, { x, z }: Spot, heading: number): boolean {
+	const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
+	return [-0.25, 0, 0.25].every(
+		(aside) =>
+			clearance(home, {
+				x: x + dx * SIGHT_M - dz * aside,
+				z: z + dz * SIGHT_M + dx * aside
+			}) === 0
+	);
+}
+
 /** Where one ends up after walking so far in a direction, or at the wall in the way. */
 export function ahead(home: HomeModel, from: Spot, heading: number, metres: number): Spot {
 	const STEP_M = 0.05;
 	let at = from;
 	for (let left = Math.round(Math.abs(metres) / STEP_M); left > 0; left--) {
 		const by = Math.sign(metres) * STEP_M;
+		if (by > 0 && facesWall(home, at, heading)) break;
 		const next = slide(home, at, Math.sin(heading) * by, -Math.cos(heading) * by);
 		if (next === at) break;
 		at = next;

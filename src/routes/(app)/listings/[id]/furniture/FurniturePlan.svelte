@@ -710,12 +710,15 @@
 		plan,
 		shows,
 		photo: roomPhotos.key,
+		view: $state.snapshot(view),
 		pieces: rows.pieces,
 		known: data.furniture.map(({ id }) => id)
 	});
 	export function lookAgain(at: ReturnType<typeof looksAt>) {
 		if (at.plan !== plan) return;
 		shows = at.shows;
+		// The same room, unless the home has changed since.
+		if (at.view && (at.view.where === null || rooms[at.view.where])) view = at.view;
 		rows.pieces = at.pieces;
 		// Back from the list of furniture with a new piece, by the arrow or the phone's own way.
 		added = data.furniture.some(({ id }) => !at.known.includes(id) && !placeOf(id));
@@ -2015,7 +2018,6 @@
 			if (draft) draft[i] = area;
 		}}
 		model={turningNorth ? north : in3d ? solid : inPhoto ? photo : undefined}
-		still={inPhoto || turningNorth}
 		slim={painting || turningNorth || furnishing.open}
 		stays={in3d && !unsupported && homeSun.on}
 		near={furnishing.open ? rooms[furnishing.room] : null}
@@ -2231,12 +2233,10 @@
 	@media (min-width: 64rem) {
 		.rows {
 			margin: 0.25rem 0 0;
-			border: 1px solid var(--color-border);
-			border-radius: var(--radius);
 		}
 
-		.rows :global(.part:first-child) {
-			border-top: 0;
+		.rows :global(.part > :is(summary, .detail)) {
+			padding-inline: 0;
 		}
 	}
 

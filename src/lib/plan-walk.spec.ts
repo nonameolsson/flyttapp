@@ -5,6 +5,7 @@ import {
 	ahead,
 	alongWay,
 	clearance,
+	facesWall,
 	fly,
 	lengthOf,
 	roomUnder,
@@ -70,7 +71,7 @@ describe('where one can stand', () => {
 	it('finds space beside a wall, in the same room', () => {
 		const at = standNear(home, { x: 1.02, z: 3.98 })!;
 		expect(roomUnder(home, at)).toBe(KITCHEN);
-		expect(clearance(home, at)).toBeGreaterThanOrEqual(0.35);
+		expect(clearance(home, at)).toBeGreaterThanOrEqual(0.5);
 		expect(standNear(home, { x: 2, z: 2 })).toEqual({ x: 2, z: 2 });
 	});
 });
@@ -99,6 +100,14 @@ describe('a step', () => {
 		// Out through the front door, and over the balcony's rail.
 		expect(ahead(home, { x: 2, z: 5 }, -Math.PI / 2, 5).x).toBeGreaterThan(1.1);
 		expect(roomUnder(home, ahead(home, { x: 6, z: 9 }, Math.PI, 5))).toBe(BALCONY);
+	});
+
+	it('ends before the wall is all that is seen, and a door is no wall', () => {
+		const at = ahead(home, { x: 1.5, z: 2 }, 0, 9);
+		expect(facesWall(home, at, 0)).toBe(true);
+		expect(clearance(home, at)).toBeGreaterThan(0.4);
+		expect(facesWall(home, { x: 2.5, z: 3.6 }, Math.PI)).toBe(false);
+		expect(facesWall(home, { x: 1.4, z: 3.6 }, Math.PI)).toBe(true);
 	});
 
 	it('goes backwards too', () => {

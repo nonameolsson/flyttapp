@@ -52,6 +52,7 @@
 		alongWay,
 		clearance,
 		ease,
+		facesWall,
 		fly,
 		glide,
 		LOOK,
@@ -767,7 +768,7 @@
 		);
 	/** How much wider a name is with an arrow. */
 	const ARROW_PX = 14;
-	/** Names inside a room: in each opening, at the height of the eyes, or at the picture's side. */
+	/** Names inside a room: at the top of each opening, or at the picture's side. */
 	function placeWays(taken: Patch[]): Record<string, Mark> {
 		const placed: Record<string, Mark> = {};
 		// The way out is on the picture too, and large with large text.
@@ -793,7 +794,12 @@
 		for (const way of names) {
 			const { door } = way;
 			if (!door) continue;
-			const seen = isHidden(camera.position, door) ? null : markAt(door.x, LEVEL_M, door.z);
+			const seen = isHidden(camera.position, door)
+				? null
+				: (markAt(door.x, doorM - 0.15, door.z) ?? markAt(door.x, LEVEL_M, door.z));
+			// Right in front of a door its name would stand on what is beyond it.
+			if (seen && Math.hypot(door.x - camera.position.x, door.z - camera.position.z) < 0.7)
+				continue;
 			if (seen) put(way, seen);
 			else {
 				const { x, z } = camera.position;
@@ -850,6 +856,8 @@
 	let roughWide = $state(0);
 	let upWide = $state(0);
 	let upHigh = $state(0);
+	/** With very large text only the room's name has space on the picture. */
+	const isLarge = $derived(view.where !== null && upHigh > 60);
 	/** With large text the way out and "approximate" do not fit side by side. */
 	const isUnder = $derived(view.where !== null && upWide + roughWide + 24 > width);
 
@@ -962,11 +970,32 @@
 			home.ways.filter(({ rooms }) => rooms.includes(room)),
 			Math.tan((fovInside(aspect) * Math.PI) / 360) * aspect,
 			isHidden,
-			via
+			via,
+			pieces
+				.filter(({ place }) => inRoom(place, room, rooms, home.extras, drawingCm, ratio))
+				.map(({ piece, place }) => ({
+					...standsAt(place, drawingCm, ratio),
+					reach: Math.max(piece.width_cm, piece.depth_cm) / 200,
+					share: (piece.width_cm * piece.depth_cm) / floorOf(room)
+				}))
 		);
 	}
+	/** How much floor the furniture in a room takes, in square cm. */
+	const floorOf = (room: number) =>
+		pieces.reduce(
+			(sum, { piece, place }) =>
+				inRoom(place, room, rooms, home?.extras ?? [], drawingCm, ratio)
+					? sum + piece.width_cm * piece.depth_cm
+					: sum,
+			0
+		);
 	function go(to: number | null, via?: Spot) {
 		const [from, was] = [seen, view.where];
+		// On a phone on its side the buttons to walk with may be below the screen.
+		if (to !== null) {
+			const behavior = prefersReducedMotion.current ? 'auto' : 'smooth';
+			canvas?.parentElement?.scrollIntoView({ block: 'nearest', behavior });
+		}
 		if (was === null) view.above = view.heading;
 		view.where = to;
 		view.heading = to === null ? view.above : headingIn(to, via);
@@ -1031,6 +1060,7 @@
 		blocked = isStopped ? blocked + 1 : 0;
 		if (isStopped) return;
 		view.spot = to;
+		view.tilt = 0;
 		enter(roomUnder(home, to));
 		glideOn();
 	}
@@ -1117,13 +1147,21 @@
 			return box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 		});
 	}
-	/** A tap on the floor walks there, and anywhere else turns the head that way. */
+	/**
+	 * A tap on the floor walks there, and anywhere else turns the head that way. From above it
+	 * leads into the room that was tapped.
+	 */
 	function tapAt({ clientX, clientY }: MouseEvent) {
-		if (!canvas || !within) return;
+		if (!canvas || !home) return;
 		const { left, top } = canvas.getBoundingClientRect();
 		const [x, y] = [((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2];
 		ray.setFromCamera(new Vector2(x, y), camera);
 		const hit = ray.intersectObjects([building, fitted])[0]?.point;
+		if (!within) {
+			const to = hit ? roomUnder(home, hit) : null;
+			if (names.some((name) => name.to === to)) step(to);
+			return;
+		}
 		if (hit && hit.y < 0.05) {
 			walkTo(hit);
 			return;
@@ -1131,7 +1169,9 @@
 		const { x: dx, y: dy, z: dz } = ray.ray.direction;
 		halt();
 		view.heading = Math.atan2(dx, -dz);
-		view.tilt = tiltWithin(Math.asin(dy) - LOOK);
+		// A little at a time, or what is above the walls fills the picture.
+		const up = Math.asin(dy) - LOOK - (view.tilt ?? 0);
+		view.tilt = tiltWithin((view.tilt ?? 0) + Math.min(0.2, Math.max(-0.2, up)));
 		if (prefersReducedMotion.current) fade();
 		else glideOn();
 	}
@@ -1187,12 +1227,13 @@
 	/** That a wall is in the way is said once for each press of a key. */
 	let isTold = false;
 	let lastStep: number | null = null;
-	function move([along, aside, around, up]: number[], by: typeof PACE) {
+	function move([forward, aside, around, up]: number[], by: typeof PACE) {
 		if (around) view.heading += around * by.turn;
 		if (up) view.tilt = tiltWithin((view.tilt ?? 0) + up * by.look);
-		if ((!along && !aside) || !home || !within) return;
+		if ((!forward && !aside) || !home || !within) return;
 		const from = standsNow();
 		if (!from) return;
+		const along = forward > 0 && facesWall(home, from, view.heading) ? 0 : forward;
 		const [dx, dz] = [Math.sin(view.heading), -Math.cos(view.heading)];
 		// Aside and ahead at once is no faster.
 		const pace = by.walk / Math.max(1, Math.hypot(along, aside));
@@ -1211,6 +1252,30 @@
 		if (at === from) return;
 		view.spot = at;
 		enter(roomUnder(home, at));
+	}
+	/** A button that is held goes on as its key does, and a short press is one step. */
+	let holding: { timer: ReturnType<typeof setTimeout>; isOn: boolean } | null = null;
+	function hold(event: PointerEvent, key: Key) {
+		letUp();
+		if (event.button !== 0 || prefersReducedMotion.current) return;
+		const now = { timer: setTimeout(start, 300), isOn: false };
+		function start() {
+			now.isOn = true;
+			isTold = false;
+			view.tilt = 0;
+			held.button = key;
+			again();
+		}
+		holding = now;
+	}
+	function letUp() {
+		clearTimeout(holding?.timer);
+		delete held.button;
+	}
+	/** The click that ends a hold is no step of its own. */
+	function tapped(event: MouseEvent, act: () => void) {
+		if (!(event.detail > 0 && holding?.isOn)) act();
+		holding = null;
 	}
 	/** As long as a key is held, and a moment after. */
 	function walkOn(now: number) {
@@ -1257,7 +1322,9 @@
 	const dropKeys = () => void (held = {});
 
 	function press(event: KeyboardEvent) {
-		if (event.key === 'Escape') selected = null;
+		// First what is chosen, then the room.
+		if (event.key === 'Escape' && selected !== null) selected = null;
+		else if (event.key === 'Escape' && within) step(null);
 		if (
 			!onturn ||
 			event.key.toLowerCase() !== 'r' ||
@@ -1317,6 +1384,8 @@
 	function turnTo(way: 1 | -1) {
 		if (motion?.kind === 'walk') halt();
 		view.heading += TURN * (within ? way : -way);
+		// Back to level, as nothing else on the picture does that.
+		view.tilt = 0;
 		glideOn();
 	}
 	function zoomTo(to: number) {
@@ -1376,7 +1445,7 @@
 	}
 </script>
 
-<svelte:window onblur={dropKeys} />
+<svelte:window onblur={dropKeys} onpointerup={letUp} onpointercancel={letUp} />
 
 {#if unsupported}
 	<!-- Without a drawing to go back to, the page itself says so. -->
@@ -1477,11 +1546,14 @@
 			style:top={isUnder ? `calc(0.75rem + ${upHigh}px)` : null}
 		>
 			{#if view.where !== null && rooms[view.where]}<strong>{rooms[view.where].name}</strong>{/if}
-			{#if busy}<AiMark working />{/if}{(busy === 'looks'
-				? m.fit_look_coming
-				: busy === 'windows'
-					? m.fit_3d_windows_coming
-					: m.fit_3d_rough)({}, { locale })}
+			{#if busy}<AiMark working />{/if}
+			{#if busy || !isLarge}
+				{(busy === 'looks'
+					? m.fit_look_coming
+					: busy === 'windows'
+						? m.fit_3d_windows_coming
+						: m.fit_3d_rough)({}, { locale })}
+			{/if}
 		</p>
 		{#if sunlight}
 			<svg
@@ -1511,6 +1583,12 @@
 				{m.fit_3d_above({}, { locale })}
 			</button>
 		{/if}
+		{#if blocked > 0}
+			<!-- Said to a screen reader below. -->
+			<p class="stopped" aria-hidden="true" style:bottom="{isLow ? 8 : waysHigh + 16}px">
+				{m.fit_3d_blocked({}, { locale })}
+			</p>
+		{/if}
 		<div
 			class="ways"
 			class:low={isLow}
@@ -1519,16 +1597,30 @@
 			bind:clientHeight={waysHigh}
 			bind:clientWidth={waysWide}
 		>
-			{#each [{ way: -1, label: m.fit_3d_left({}, { locale }) }, { way: 1, label: m.fit_3d_right({}, { locale }) }] as const as { way, label } (way)}
-				<button type="button" class="secondary way" aria-label={label} onclick={() => turnTo(way)}>
+			{#each [{ way: -1, key: 'turnLeft', label: m.fit_3d_left({}, { locale }) }, { way: 1, key: 'turnRight', label: m.fit_3d_right({}, { locale }) }] as const as { way, key, label } (way)}
+				<button
+					type="button"
+					class="secondary way"
+					aria-label={label}
+					onpointerdown={(event) => hold(event, key)}
+					oncontextmenu={(event) => event.preventDefault()}
+					onclick={(event) => tapped(event, () => turnTo(way))}
+				>
 					<svg viewBox="0 0 24 24" aria-hidden="true" class:mirrored={way > 0}>
 						<path d="M5 5v5h5M5.5 10a7.5 7.5 0 1 1-1 5" />
 					</svg>
 				</button>
 			{/each}
 			{#if view.where !== null}
-				{#each [{ by: 0.8, label: m.fit_3d_ahead({}, { locale }) }, { by: -0.8, label: m.fit_3d_back({}, { locale }) }] as { by, label } (by)}
-					<button type="button" class="secondary way" aria-label={label} onclick={() => stepBy(by)}>
+				{#each [{ by: 0.8, key: 'ahead', label: m.fit_3d_ahead({}, { locale }) }, { by: -0.8, key: 'back', label: m.fit_3d_back({}, { locale }) }] as const as { by, key, label } (by)}
+					<button
+						type="button"
+						class="secondary way"
+						aria-label={label}
+						onpointerdown={(event) => hold(event, key)}
+						oncontextmenu={(event) => event.preventDefault()}
+						onclick={(event) => tapped(event, () => stepBy(by))}
+					>
 						<svg viewBox="0 0 24 24" aria-hidden="true" class:flipped={by < 0}>
 							<path d="M12 20V5M5.5 11.5L12 5l6.5 6.5" />
 						</svg>
@@ -1567,8 +1659,14 @@
 	<p class="visually-hidden" role="status">
 		{#key blocked}<span>{said}</span>{/key}
 	</p>
+	{#if isLarge && !busy}<p class="below">{m.fit_3d_rough({}, { locale })}</p>{/if}
 	<!-- Seen where there is a mouse, and so most likely a keyboard. -->
-	<p class="walk-keys" id="walk-keys">{m.fit_3d_walk_keys({}, { locale })}</p>
+	<p class="walk-keys">
+		<span id="walk-keys">
+			{(view.where === null ? m.fit_3d_turn_keys : m.fit_3d_walk_keys)({}, { locale })}
+		</span>
+		{#if onturn && pieces.length > 0}<span id="fit-keys">{m.fit_3d_keys({}, { locale })}</span>{/if}
+	</p>
 {/if}
 
 <style>
@@ -1771,7 +1869,8 @@
 
 	.ways,
 	.up,
-	.rough {
+	.rough,
+	.stopped {
 		position: absolute;
 		z-index: 1;
 	}
@@ -1803,6 +1902,17 @@
 		color: var(--color-shell);
 	}
 
+	/* Over a dark wall a see-through one would not be seen. */
+	:is(.up, .way):active {
+		background: color-mix(in srgb, var(--color-shell) 18%, var(--color-drawing));
+	}
+
+	@media (hover: hover) {
+		:is(.up, .way):hover:not(:active) {
+			background: color-mix(in srgb, var(--color-shell) 10%, var(--color-drawing));
+		}
+	}
+
 	.up {
 		top: 0.5rem;
 		left: 0.5rem;
@@ -1818,6 +1928,24 @@
 		/* The home is what is to be seen, also with large text. */
 		font-size: min(0.875rem, 21px);
 		pointer-events: none;
+	}
+
+	.stopped {
+		left: 50%;
+		width: max-content;
+		max-width: calc(100% - 1rem);
+		margin: 0;
+		padding: 0.25rem 0.6rem;
+		transform: translateX(-50%);
+		border-radius: var(--radius);
+		background: var(--color-shell);
+		color: var(--color-shell-text);
+		pointer-events: none;
+	}
+
+	.below {
+		margin: 0.5rem 0 0;
+		color: var(--color-muted);
 	}
 
 	/* Where the member is. */
@@ -1837,6 +1965,10 @@
 		aspect-ratio: 1;
 		padding: 0;
 		touch-action: manipulation;
+		/* They are held, which must not mark them. */
+		-webkit-user-select: none;
+		user-select: none;
+		-webkit-touch-callout: none;
 	}
 
 	/* Not turned off, or the keyboard would lose its place at the last step. */

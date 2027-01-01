@@ -14,5 +14,8 @@ Date: 2027-01-01. Status: ✅ Decided that it moves smoothly; the details are
   otherwise be shut in, and what one stands in was left out already.
 - The steps ahead and back have buttons, in the place that zooming has from
   above, for those who can neither tap the floor nor use a keyboard.
+- After a door one looks on into the room, and not back at the door one came
+  through. Doors that are not in view are named at the picture's edge, as a
+  room without a way on was where people got lost (Impeccable critique).
 - The mouse wheel, moving the view sideways from above with a mouse and full
   screen are left for later (issue #402).
