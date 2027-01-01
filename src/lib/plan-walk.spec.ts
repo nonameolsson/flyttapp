@@ -10,6 +10,7 @@ import {
 	lengthOf,
 	roomUnder,
 	routeTo,
+	sharesOfLight,
 	slide,
 	standing,
 	standNear,
@@ -223,5 +224,26 @@ describe('what is seen on the way', () => {
 		])
 			for (const key of ['x', 'y', 'z', 'pitch', 'fov', 'in'] as const)
 				expect(at[key]).toBeCloseTo(end[key]);
+	});
+});
+
+describe('sharesOfLight', () => {
+	const door = home.passages.find(({ rooms: [a, b] }) => a !== null && b !== null)!;
+	const [a, b] = door.rooms as [number, number];
+	const within = { x: (door.x1 + door.x2) / 2, z: (door.z1 + door.z2) / 2 };
+	const of = (room: number, all: { room: number; share: number }[]) =>
+		all.find((one) => one.room === room)?.share ?? 0;
+
+	it('is half of each room in the doorway, whichever room one comes from', () => {
+		expect(of(b, sharesOfLight(home, a, within))).toBeCloseTo(0.5);
+		expect(of(a, sharesOfLight(home, b, within))).toBeCloseTo(0.5);
+	});
+	it('is all the own room away from its doors, and always adds up to one', () => {
+		expect(sharesOfLight(home, a, { x: 50, z: 50 })[0]).toEqual({ room: a, share: 1 });
+		expect(sharesOfLight(home, a, null)).toEqual([{ room: a, share: 1 }]);
+		for (const room of home.floors.keys()) {
+			const all = sharesOfLight(home, room, within);
+			expect(all.reduce((sum, { share }) => sum + share, 0)).toBeCloseTo(1);
+		}
 	});
 });

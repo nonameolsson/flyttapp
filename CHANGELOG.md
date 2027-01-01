@@ -14,6 +14,14 @@ Ni ser vem som har bockat av vad, vad som är kvar att köpa för och vad ni har
 
 Spec: 7.19, 8, 10.
 
+## 2027-01-01 — Improved — Mjukare ljus i 3D
+
+I 3D-vyn kommer ljuset nu in genom fönstren när ni är inne i ett rum.
+
+Golven glänser lite, och det finns mjuka skuggor i hörnen och under möblerna. Rummen har också fått golvlister.
+
+Spec: 7.21.
+
 ## 2027-01-01 — Improved — Gå genom hemmet i 3D
 
 När du byter rum i 3D går du genom dörren i stället för att hoppa dit.
