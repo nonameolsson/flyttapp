@@ -11,6 +11,7 @@ AI kan jämföra planritningen med foton av bostaden och föreslå fönster, dö
 Öppna Rätta ritningen och tryck på Jämför med foton. Välj annonsens foton eller era egna från visningen. Ni får ett förslag i taget, med fotot bredvid, och svarar ja eller nej eller justerar själva. Inget ändras innan ni säger ja. Era egna foton skickas bara när ni väljer dem, och appen sparar inget om dem.
 
 Spec: 7.21, 8, 9, 10.
+
 ## 2027-01-01 — Added — Uppgifter som vännerna kan ta på sig
 
 Under Medhjälpare kan ni skriva vad som ska göras i varje del av flytten, och vännerna väljer själva vad de tar.
