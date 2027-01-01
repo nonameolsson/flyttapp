@@ -55,7 +55,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 				? supabase.from('move_item').select('list, done_at').eq('plan_id', plan.id)
 				: { data: [], error: null },
 			plan
-				? supabase.from('move_part').select('id, kind, day, starts_at').eq('plan_id', plan.id)
+				? supabase
+						.from('move_part')
+						.select('id, kind, name, day, starts_at, ends_at')
+						.eq('plan_id', plan.id)
 				: { data: [], error: null },
 			plan
 				? supabase
@@ -98,6 +101,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		members: members.data,
 		/** The days things are carried, when they are more than the move-in day. */
 		daySpan: plan ? daySpan(plan.move_in_on, parts.data ?? []) : null,
+		parts: parts.data ?? [],
 		// Once for each signed home, unless the member has stopped looking already.
 		askSearch: !searchOver && askedFor !== id,
 		boxes: boxes.data && {

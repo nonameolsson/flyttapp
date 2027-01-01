@@ -86,25 +86,31 @@ export function daySpan(
 	return { first: days[0], last: days.at(-1)! };
 }
 
-export type Entry = {
+/** What a part needs to have a place among the times. */
+type PartTime = Pick<DayPart, 'id' | 'kind' | 'name' | 'day' | 'starts_at' | 'ends_at'>;
+
+export type Entry<P extends PartTime = DayPart> = {
 	id: string;
 	day: string;
 	/** "09:00", or null for any time of the day. */
 	from: string | null;
 	to: string | null;
-} & ({ part: DayPart; task?: undefined } | { task: DayTask; part?: undefined });
+} & ({ part: P; task?: undefined } | { task: DayTask; part?: undefined });
 
 const clock = (time: string | null) => time?.slice(0, 5) ?? null;
 
 /** What happens on the days of the move, by time; what has no time comes last. */
-export function dayEntries({
+export function dayEntries<P extends PartTime = DayPart>({
 	moveOn,
 	tasks,
 	parts
-}: Pick<DayState, 'moveOn' | 'tasks' | 'parts'>): { day: string; entries: Entry[] }[] {
+}: Pick<DayState, 'moveOn' | 'tasks'> & { parts: readonly P[] }): {
+	day: string;
+	entries: Entry<P>[];
+}[] {
 	const { first, last } = daySpan(moveOn, parts);
 	const within = (day: string | null): day is string => !!day && day >= first && day <= last;
-	const unsorted: Entry[] = [
+	const unsorted: Entry<P>[] = [
 		...parts
 			.filter(({ day }) => within(day))
 			.map((part) => ({
@@ -134,7 +140,12 @@ export function dayEntries({
 }
 
 /** Whether a part is over: its end has passed, or the next part has begun when it has none. */
-function isOver(entry: Entry, all: readonly Entry[], today: string, time: string): boolean {
+function isOver(
+	entry: Entry<PartTime>,
+	all: readonly Entry<PartTime>[],
+	today: string,
+	time: string
+): boolean {
 	if (entry.day !== today) return entry.day < today;
 	if (!entry.from) return false;
 	if (entry.to) return entry.to <= time;
@@ -148,35 +159,66 @@ function isOver(entry: Entry, all: readonly Entry[], today: string, time: string
 	);
 }
 
-export type Next = {
-	entry: Entry;
-	/** Its time has come. */
-	due: boolean;
+export type Next<P extends PartTime = DayPart> = {
+	entry: Entry<P>;
+	/** It is on, it is still to come, or its time went by and nobody ticked it. */
+	state: 'now' | 'next' | 'late';
 };
 
+/** A task is what goes on for so long; after that it was done without a tick, or forgotten. */
+const NOW_MINUTES = 60;
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+
 /**
- * What is next, in large on the page: a task whose time has come, then what
- * begins next, then what goes on, and last a task for any time of the day.
- * `going` is the part that goes on meanwhile.
+ * What is next, in large on the page: what began last, then what begins next,
+ * then a task whose time went by, and last one for any time of the day. So the
+ * clock leads, as nobody has a hand free to tick. `going` is a part that goes on
+ * meanwhile, `then` what follows, and `missed` a task that was never ticked.
  */
-export function nextUp(
-	days: readonly { entries: readonly Entry[] }[],
+export function nextUp<P extends PartTime = DayPart>(
+	days: readonly { entries: readonly Entry<P>[] }[],
 	today: string,
 	time: string
-): { next: Next | null; going: Entry | null } {
+): {
+	next: Next<P> | null;
+	going: Entry<P> | null;
+	then: Entry<P> | null;
+	missed: Entry<P> | null;
+} {
 	const all = days.flatMap(({ entries }) => entries);
 	const open = all.filter((entry) =>
 		entry.task ? !entry.task.done_at : !isOver(entry, all, today, time)
 	);
-	const begun = ({ day, from }: Entry) => day < today || (day === today && !!from && from <= time);
-	const going = open.filter((entry) => entry.part && begun(entry)).at(-1) ?? null;
-	const due = open.find((entry) => entry.task && entry.from && begun(entry));
-	if (due) return { next: { entry: due, due: true }, going };
-	const ahead = open.find((entry) => entry.from && !begun(entry));
-	if (ahead) return { next: { entry: ahead, due: false }, going };
-	if (going) return { next: { entry: going, due: true }, going: null };
-	const left = open.find((entry) => entry.task && entry.day <= today);
-	return { next: left ? { entry: left, due: false } : null, going: null };
+	const begun = open.filter(
+		({ day, from }) => from && (day < today || (day === today && from <= time))
+	);
+	const on = begun.filter(
+		({ task, day, from }) =>
+			!task || (day === today && minutes(time) - minutes(from!) < NOW_MINUTES)
+	);
+	const last = on.at(-1);
+	// At the same time the task comes first: the keys before what they are needed for.
+	const now = on.find(({ task, from }) => task && from === last?.from) ?? last;
+	const ahead = open.find(
+		({ day, from }) => from && (day > today || (day === today && from > time))
+	);
+	const late = begun.findLast(({ task, id }) => task && id !== now?.id);
+	const anyTime = open.find(({ task, day, from }) => task && !from && day <= today);
+	const next: Next<P> | null = now
+		? { entry: now, state: 'now' }
+		: ahead
+			? { entry: ahead, state: 'next' }
+			: late
+				? { entry: late, state: 'late' }
+				: anyTime
+					? { entry: anyTime, state: 'next' }
+					: null;
+	return {
+		next,
+		going: on.findLast(({ part, id }) => part && id !== next?.entry.id) ?? null,
+		then: now ? (ahead ?? null) : null,
+		missed: next?.state !== 'late' ? (late ?? null) : null
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -231,7 +273,7 @@ export const stayOf = (part: DayPart, { stay }: Comer) => partStay(part, stay);
 // ---------------------------------------------------------------------------
 
 /** What is still to be written before the day, in the order it is asked for. */
-export type ToPrepare = 'handover' | 'out' | 'address' | 'contact';
+export type ToPrepare = 'handover' | 'out' | 'street' | 'address' | 'contact';
 
 export function leftToPrepare(
 	{ tasks, parts, newAddress, contacts }: DayState,
@@ -242,9 +284,11 @@ export function leftToPrepare(
 	const [, home] = dayAddresses({ newAddress, parts }, adAddress);
 	const left: ToPrepare[] = [];
 	if (!handover || (!handover.at_time && !handover.done_at)) left.push('handover');
-	if (!out?.starts_at || !out.street) left.push('out');
+	if (!out?.starts_at) left.push('out');
+	else if (!out.street) left.push('street');
 	if (!home.text) left.push('address');
-	if (contacts.length === 0) left.push('contact');
+	// The one they get the keys from, so first when that is known.
+	if (handover && contacts.length === 0) left.push('contact');
 	return left;
 }
 

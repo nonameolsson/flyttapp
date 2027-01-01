@@ -118,42 +118,48 @@ describe('dayEntries', () => {
 describe('nextUp', () => {
 	const days = (tasks: DayTask[], parts: DayPart[] = []) =>
 		dayEntries({ moveOn: DAY, tasks, parts });
+	/** What leads, how it stands, what goes on, what follows and what was not ticked. */
 	const at = (time: string, list: ReturnType<typeof days>, today = DAY) => {
-		const { next, going } = nextUp(list, today, time);
-		return [next?.entry.id, next?.due, going?.id];
+		const { next, going, then, missed } = nextUp(list, today, time);
+		return [next?.entry.id, next?.state, going?.id, then?.id, missed?.id];
 	};
-	const plan = days(
-		[task({ id: 'keys', at_time: '10:00' }), task({ id: 'any' })],
-		[
-			part({ ends_at: '12:00' }),
-			part({ id: 'in', kind: 'in', starts_at: '13:00', ends_at: '16:00' })
-		]
-	);
+	const keys = (over: Partial<DayTask> = {}) => task({ id: 'keys', at_time: '10:00', ...over });
+	const parts = [
+		part({ ends_at: '12:00' }),
+		part({ id: 'in', kind: 'in', starts_at: '13:00', ends_at: '16:00' })
+	];
+	const no = undefined;
 	it('follows the clock, and says what goes on meanwhile', () => {
-		expect(at('07:00', plan)).toEqual(['out', false, undefined]);
-		expect(at('09:30', plan)).toEqual(['keys', false, 'out']);
-		expect(at('10:05', plan)).toEqual(['keys', true, 'out']);
+		const plan = days([keys(), task({ id: 'any' })], parts);
+		expect(at('07:00', plan)).toEqual(['out', 'next', no, no, no]);
+		expect(at('09:30', plan)).toEqual(['out', 'now', no, 'keys', no]);
+		expect(at('10:05', plan)).toEqual(['keys', 'now', 'out', 'in', no]);
+	});
+	it('leads with what is on when a task was done without a tick', () => {
+		const plan = days([keys(), task({ id: 'any' })], parts);
+		expect(at('11:00', plan)).toEqual(['out', 'now', no, 'in', 'keys']);
+		expect(at('12:30', plan)).toEqual(['in', 'next', no, no, 'keys']);
+		expect(at('15:00', plan)).toEqual(['in', 'now', no, no, 'keys']);
+		expect(at('21:00', plan)).toEqual(['keys', 'late', no, no, no]);
+		expect(at('08:00', plan, '2027-02-02')).toEqual(['keys', 'late', no, no, no]);
 	});
 	it('goes on when the task is ticked', () => {
-		const ticked = days(
-			[task({ id: 'keys', at_time: '10:00', done_at: 'x' }), task({ id: 'any' })],
-			[
-				part({ ends_at: '12:00' }),
-				part({ id: 'in', kind: 'in', starts_at: '13:00', ends_at: '16:00' })
-			]
-		);
-		expect(at('10:05', ticked)).toEqual(['in', false, 'out']);
-		expect(at('14:00', ticked)).toEqual(['in', true, undefined]);
-		expect(at('17:00', ticked)).toEqual(['any', false, undefined]);
+		const plan = days([keys({ done_at: 'x' }), task({ id: 'any' })], parts);
+		expect(at('10:05', plan)).toEqual(['out', 'now', no, 'in', no]);
+		expect(at('17:00', plan)).toEqual(['any', 'next', no, no, no]);
+	});
+	it('puts the keys before what begins at the same time', () => {
+		const plan = days([keys()], [part({ id: 'in', kind: 'in', starts_at: '10:00' })]);
+		expect(at('10:00', plan)).toEqual(['keys', 'now', 'in', no, no]);
 	});
 	it('ends a part without an end when the next one begins', () => {
 		const open = days([], [part(), part({ id: 'in', kind: 'in', starts_at: '13:00' })]);
-		expect(at('12:59', open)).toEqual(['in', false, 'out']);
-		expect(at('13:00', open)).toEqual(['in', true, undefined]);
+		expect(at('12:59', open)).toEqual(['out', 'now', no, 'in', no]);
+		expect(at('13:00', open)).toEqual(['in', 'now', no, no, no]);
 	});
 	it('has nothing when all is done, or there is nothing', () => {
-		expect(at('10:00', days([task({ done_at: 'x' })]))).toEqual([undefined, undefined, undefined]);
-		expect(at('10:00', [])).toEqual([undefined, undefined, undefined]);
+		expect(at('10:00', days([task({ done_at: 'x' })]))).toEqual([no, no, no, no, no]);
+		expect(at('10:00', [])).toEqual([no, no, no, no, no]);
 	});
 });
 
@@ -178,7 +184,13 @@ describe('dayAddresses', () => {
 
 describe('leftToPrepare', () => {
 	it('asks for what is missing, and for nothing once it is there', () => {
-		expect(leftToPrepare(state(), null)).toEqual(['handover', 'out', 'address', 'contact']);
+		expect(leftToPrepare(state(), null)).toEqual(['handover', 'out', 'address']);
+		// A start without a place asks for the place only, and the contact goes on the keys' task.
+		const begun = state({
+			tasks: [task({ kind: 'handover' })],
+			parts: [part({ street: null })]
+		});
+		expect(leftToPrepare(begun, 'Provvägen 2')).toEqual(['handover', 'street', 'contact']);
 		const done = state({
 			tasks: [task({ kind: 'handover', at_time: '10:00' })],
 			parts: [part()],

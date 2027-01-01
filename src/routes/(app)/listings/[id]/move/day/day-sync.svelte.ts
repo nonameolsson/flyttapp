@@ -21,6 +21,10 @@ type Options = {
 	until: (day: DayState) => string;
 };
 
+/** No connection, signed out since, or the server could not do it. */
+export type Trouble = 'offline' | 'signed_out' | 'server';
+const troubleOf = ({ status }: Response): Trouble => (status === 401 ? 'signed_out' : 'server');
+
 const RETRY_MIN_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
 /** A weak signal can leave a request hanging; past this it is tried again. */
@@ -37,8 +41,8 @@ export class DaySync {
 	heardAt = $state(0);
 	pending = $state<PendingTicks>({});
 	sending = $state(false);
-	/** The last attempt did not reach the server. */
-	failed = $state(false);
+	/** Why the last attempt did not go through, if it did not. */
+	trouble = $state<Trouble | null>(null);
 
 	#options: Options;
 	#again = false;
@@ -92,7 +96,7 @@ export class DaySync {
 			void this.#read();
 		};
 		const following = follow(async () =>
-			document.visibilityState === 'visible' && !(this.failed && this.count > 0)
+			document.visibilityState === 'visible' && !(this.trouble && this.count > 0)
 				? this.#read()
 				: false
 		);
@@ -117,7 +121,9 @@ export class DaySync {
 	};
 
 	tick(task: string, done: boolean) {
-		this.pending[task] = { done, at: new Date(Date.now()).toISOString() };
+		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once, as text
+		const now = new Date();
+		this.pending[task] = { done, at: now.toISOString() };
 		this.#keep();
 		this.send();
 	}
@@ -141,12 +147,11 @@ export class DaySync {
 		try {
 			do {
 				this.#again = false;
-				if (await this.#sendAll()) {
-					this.failed = false;
+				this.trouble = await this.#sendAll();
+				if (!this.trouble) {
 					this.#retryMs = RETRY_MIN_MS;
 					continue;
 				}
-				this.failed = true;
 				if (this.#left) return;
 				this.#retry = setTimeout(() => void this.#flush(), this.#retryMs);
 				this.#retryMs = Math.min(this.#retryMs * 2, RETRY_MAX_MS);
@@ -157,8 +162,8 @@ export class DaySync {
 		}
 	}
 
-	/** Every waiting tick once; false when the server could not be reached. */
-	async #sendAll(): Promise<boolean> {
+	/** Every waiting tick once; what went wrong, when something did. */
+	async #sendAll(): Promise<Trouble | null> {
 		for (const id of Object.keys(this.pending)) {
 			const sent = $state.snapshot(this.pending[id]);
 			if (!sent) continue;
@@ -171,21 +176,23 @@ export class DaySync {
 					redirect: 'error',
 					signal: AbortSignal.timeout(TIMEOUT_MS)
 				});
-				if (!response.ok) return false;
-				const { day } = (await response.json()) as { day: DayState | null };
+				if (!response.ok) return troubleOf(response);
+				const { day } = (await response.json()) as { day?: DayState | null };
+				// Not this page's answer: nothing says that it was saved.
+				if (day === undefined) return 'server';
 				this.#version += 1;
 				// Saved, but not read: what it became is asked for next.
 				if (day) this.#heard(day);
 				else this.day = { ...this.day, tasks: withTicks(this.day.tasks, { [id]: sent }) };
 			} catch {
-				return false;
+				return 'offline';
 			}
 			// Changed again meanwhile: that one is sent too.
 			if (this.pending[id]?.at === sent.at) delete this.pending[id];
 			else this.#again = true;
 			this.#keep();
 		}
-		return true;
+		return null;
 	}
 
 	/** What the other member has done since, and whether that was anything. */
@@ -201,19 +208,22 @@ export class DaySync {
 			});
 			if (response.status === 304) {
 				this.heardAt = Date.now();
-				this.failed = false;
+				this.trouble = null;
 				return false;
 			}
-			if (!response.ok) return false;
+			if (!response.ok) {
+				this.trouble = troubleOf(response);
+				return false;
+			}
 			const { day } = (await response.json()) as { day: DayState };
 			if (version !== this.#version || this.sending) return false;
-			this.failed = false;
+			this.trouble = null;
 			this.#etag = response.headers.get('etag') ?? '';
 			this.#heard(day);
 			return true;
 		} catch {
 			// No connection: the page says from when it is.
-			this.failed = true;
+			this.trouble = 'offline';
 			return false;
 		} finally {
 			this.#reading = false;

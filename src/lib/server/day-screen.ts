@@ -73,7 +73,7 @@ export async function loadDay(
 	return {
 		moveOn,
 		newAddress,
-		tasks: tasks.data.map(({ contact: _, ...task }) => task),
+		tasks: tasks.data.map(({ contact, ...task }) => ({ ...task, contact_id: contact?.id ?? null })),
 		parts: withRoute(parts.data).map((part) => ({
 			...part,
 			coming: people.data.flatMap(({ name, move_helper_part }) =>

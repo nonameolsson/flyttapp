@@ -14,7 +14,8 @@
 		values = null,
 		errors = null,
 		submit = kept(),
-		warn
+		warn,
+		oncancel
 	}: {
 		task: Pick<MoveTaskRow, 'id' | 'title' | 'due_on' | 'at_time' | 'assignee_id' | 'note'>;
 		/** The app's own title for this task, in the reader's language. */
@@ -27,6 +28,8 @@
 		submit?: SubmitFunction;
 		/** What a chosen date leads to, said before it is saved. */
 		warn?: (due: string) => string | null;
+		/** Closes the form without saving, where no fold does. */
+		oncancel?: () => void;
 	} = $props();
 
 	/** The date picked but not saved yet. */
@@ -155,7 +158,12 @@
 		<p class="hint" id="note-hint-{key}">{m.move_field_note_hint()}</p>
 	{/if}
 
-	<button type="submit">{m.move_save()}</button>
+	<div class="ends">
+		<button type="submit">{m.move_save()}</button>
+		{#if oncancel}
+			<button type="button" class="secondary" onclick={oncancel}>{m.nav_cancel()}</button>
+		{/if}
+	</div>
 </form>
 
 <style>
@@ -166,6 +174,12 @@
 		gap: 0.6rem;
 		max-width: 36rem;
 		margin: 0;
+	}
+
+	.ends {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
 	}
 
 	label {

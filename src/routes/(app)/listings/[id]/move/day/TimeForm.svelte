@@ -89,7 +89,7 @@
 			/>
 		</label>
 		<label>
-			{m.move_field_time()}
+			{m.day_time_when()}
 			<input
 				id="{about}-time"
 				type="time"

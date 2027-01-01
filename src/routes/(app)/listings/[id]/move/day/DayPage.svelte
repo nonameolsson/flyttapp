@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount, tick as afterUpdate, untrack } from 'svelte';
-	import { enhance } from '$app/forms';
-	import { preloadData } from '$app/navigation';
+	import { beforeNavigate, preloadData } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { AnswerRow } from '#lib/answer-rows.ts';
 	import AnswerRows from '#lib/AnswerRows.svelte';
@@ -33,7 +32,7 @@
 	import type { ContactErrors } from '#lib/move-calls.ts';
 	import ContactForm from '#lib/move-plan/ContactForm.svelte';
 	import TaskForm from '#lib/move-plan/TaskForm.svelte';
-	import { addDays, taskTitle, type TaskErrors } from '#lib/move-plan.ts';
+	import { addDays, nearDate, taskTitle, type TaskErrors } from '#lib/move-plan.ts';
 	import { boxesCopyKey, keepBoxesCopy, type BoxesCopy } from '#lib/moving-boxes.ts';
 	import { kept as keptForm } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -137,6 +136,16 @@
 	const days = $derived(dayEntries(day));
 	const up = $derived(nextUp(days, today, time));
 	const homes = $derived(dayAddresses(day, data.listing.address));
+	/** The home they are at now, or go to next: its address and code are wanted at the door. */
+	const at = $derived.by(() => {
+		const part = up.next?.entry.part ?? up.going?.part;
+		if (!part) return null;
+		return part.kind === 'in'
+			? homes[1]
+			: part.kind === 'out' || part.kind === 'clean'
+				? homes[0]
+				: null;
+	});
 	const contactOf = (task: DayTask) => day.contacts.find(({ id }) => id === task.contact_id);
 	const handover = $derived(day.tasks.find(({ kind }) => kind === 'handover') ?? null);
 	const outPart = $derived(day.parts.find(({ kind }) => kind === 'out'));
@@ -165,7 +174,7 @@
 	/** "I dag 10:00", or the day before the time when it is another. */
 	const whenOf = (entry: Entry) =>
 		[
-			entry.day === today ? '' : formatQueueDate(entry.day, language),
+			entry.day === today ? '' : nearDate(entry.day, today, language),
 			entry.from && (entry.to ? `${entry.from}–${entry.to}` : entry.from)
 		]
 			.filter(Boolean)
@@ -256,15 +265,23 @@
 	/** The row, or what is missing, whose form is open: one at a time. */
 	let editing = $state<string | null>(null);
 	let partDirty = $state(false);
+	/** Something is typed in the open form; door codes and what is looked through save themselves. */
+	let typed = $state(false);
+	const mayClose = () => !(typed || partDirty) || confirm(m.settings_leave_confirm());
+	beforeNavigate(({ willUnload, cancel }) => {
+		if (!willUnload && !mayClose()) cancel();
+	});
 	async function open(id: string | null, focus: string) {
-		if (partDirty && !confirm(m.settings_leave_confirm())) return;
+		if (!mayClose()) return false;
+		typed = partDirty = false;
 		editing = id;
 		await afterUpdate();
 		document.getElementById(focus)?.focus();
+		return true;
 	}
 	const saved = () => {
 		announced = m.move_saved();
-		partDirty = false;
+		typed = partDirty = false;
 		void open(null, 'day-title');
 	};
 	const submit = keptForm({
@@ -316,6 +333,7 @@
 		return all;
 	});
 
+	const allLooked = $derived(boxesLeft === 0 && LOOK_THROUGH.every((one) => looked.includes(one)));
 	const look: Record<(typeof LOOK_THROUGH)[number], () => string> = {
 		cellar: () => m.day_look_cellar(),
 		attic: () => m.day_look_attic(),
@@ -328,6 +346,7 @@
 		handover: { ask: () => m.day_missing_handover(), focus: 'handover-time' },
 		out: { ask: () => m.day_missing_out(), focus: '' },
 		address: { ask: () => m.day_missing_address(), focus: '' },
+		street: { ask: () => m.day_missing_street(), focus: '' },
 		contact: { ask: () => m.day_missing_contact(), focus: '' }
 	};
 </script>
@@ -387,7 +406,13 @@
 
 <p class="visually-hidden" role="status">{announced}</p>
 
-<div class="day-page" data-sveltekit-reload={offline || undefined}>
+<div
+	class="day-page"
+	data-sveltekit-reload={offline || undefined}
+	oninput={(event) => {
+		if ((event.target as HTMLElement).closest('form')) typed = true;
+	}}
+>
 	<header>
 		{#if !offline}
 			<p class="back">
@@ -402,7 +427,13 @@
 				{m.boxes_offline_back()}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- this page -->
 				<a class="tap" href="{url('/move')}/day">{m.boxes_offline_reload()}</a>
-			{:else if offline || sync.failed}
+			{:else if sync.trouble === 'signed_out'}
+				{m.day_signed_out()}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- this page, which asks for the sign-in -->
+				<a class="tap" href="{url('/move')}/day" data-sveltekit-reload>{m.day_sign_in()}</a>
+			{:else if sync.trouble === 'server'}
+				{m.day_server()}
+			{:else if offline || sync.trouble}
 				{m.day_offline({
 					time: formatShortDateTime(new Date(sync.heardAt).toISOString(), data.timeZone)
 				})}
@@ -412,7 +443,7 @@
 				})}
 				{isKept ? m.day_kept() : ''}
 			{/if}
-			{#if sync.count > 0 && (offline || sync.failed)}
+			{#if sync.count > 0 && (offline || sync.trouble)}
 				{sync.count === 1 ? m.day_waiting_one() : m.day_waiting({ count: sync.count })}
 			{/if}
 		</p>
@@ -427,16 +458,14 @@
 						<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `url` -->
 						{#if missing === 'address'}
 							<a class="tap" href="{url('/move/lists')}?list=tell">{prepared[missing].ask()} →</a>
-						{:else if missing === 'contact' && !handover}
-							<a class="tap" href={planUrl}>{prepared[missing].ask()} →</a>
 						{:else if editing === missing}
 							<h3>{prepared[missing].ask()}</h3>
 							{#if missing === 'handover'}
 								{@render timeForm('handover', 'prepare-title')}
-							{:else if missing === 'out'}
+							{:else if missing === 'out' || missing === 'street'}
 								{@render partForm(outPart, 'out', 'prepare-title')}
 							{:else if handover}
-								{@render contactForm(handover)}
+								{@render contactForm(handover, 'prepare-title')}
 							{/if}
 						{:else}
 							<button
@@ -449,7 +478,9 @@
 											? 'handover-time'
 											: missing === 'out'
 												? `part-${outPart?.id ?? 'new'}-from`
-												: `contact-name-${handover?.id}`
+												: missing === 'street'
+													? `part-${outPart?.id}-street`
+													: `contact-name-${handover?.id}`
 									)}
 							>
 								{prepared[missing].ask()}
@@ -463,11 +494,13 @@
 	{/if}
 
 	{#if up.next}
-		{@const { entry, due } = up.next}
+		{@const { entry, state } = up.next}
 		{@const contact = entry.task && contactOf(entry.task)}
 		{@const map = entry.part && mapOf(entry.part)}
 		<section class="card up-next" aria-labelledby="up-title">
-			<p class="box-label">{due ? m.day_now() : m.move_tab_next()}</p>
+			<p class="box-label">
+				{state === 'now' ? m.day_now() : state === 'late' ? m.day_late() : m.move_tab_next()}
+			</p>
 			<h2 id="up-title">
 				{#if whenOf(entry)}<span class="when">{whenOf(entry)}</span>{/if}
 				<span class="what">{nameOf(entry)}</span>
@@ -483,16 +516,20 @@
 						: m.day_going({ what: nameOf(up.going) })}
 				</p>
 			{/if}
+			{#if up.then}
+				<p>{m.day_then({ when: whenOf(up.then), what: nameOf(up.then) })}</p>
+			{/if}
+			{#if at?.text}
+				<p>
+					{at.text.replaceAll('\n', ', ')}{#if codes[at.home]}<br />{m.day_code()}
+						<strong class="code">{codes[at.home]}</strong>{/if}
+				</p>
+			{/if}
 			<div class="ways">
 				{#if entry.task}
 					{@const task = entry.task}
-					<button
-						type="button"
-						class="big"
-						aria-label={m.move_tick({ task: nameOf(entry) })}
-						onclick={() => setDone(task, true)}
-					>
-						{m.day_done()}
+					<button type="button" class="big" onclick={() => setDone(task, true)}>
+						{m.day_done()}<span class="visually-hidden">: {nameOf(entry)}</span>
 					</button>
 				{/if}
 				{#if contact}{@render call(contact, true)}{/if}
@@ -502,6 +539,17 @@
 					</a>
 				{/if}
 			</div>
+			{#if up.missed?.task}
+				{@const missed = up.missed.task}
+				<div class="missed">
+					<p>{m.day_missed({ what: titleOf(missed), when: whenOf(up.missed) })}</p>
+					<button type="button" class="secondary" onclick={() => setDone(missed, true)}>
+						{m.day_done()}<span class="visually-hidden">: {titleOf(missed)}</span>
+					</button>
+				</div>
+			{/if}
+			<!-- Past all the times, which are long on the day. -->
+			<a class="tap jump" href="#homes-title">{m.day_to_homes()}</a>
 		</section>
 	{:else if days.length > 0 && today >= span.first}
 		<p class="all-done" role="status">{m.day_all_done()}</p>
@@ -514,9 +562,9 @@
 				<button
 					type="button"
 					class="link"
-					onclick={() => {
-						changing = !changing;
-						if (!changing) void open(null, 'day-title');
+					onclick={async () => {
+						if (!changing) changing = true;
+						else if (await open(null, 'day-title')) changing = false;
 					}}
 				>
 					{changing ? m.day_change_done() : m.move_edit()}
@@ -532,7 +580,7 @@
 					<li class:done={task?.done_at} class:current={up.next?.entry.id === entry.id}>
 						<span class="at">
 							{#if entry.from}{entry.from}{#if entry.to}<span class="to">–{entry.to}</span>{/if}
-							{:else}<span class="any">{m.day_any_time()}</span>{/if}
+							{:else}<span class="any">{m.day_no_time()}</span>{/if}
 						</span>
 						<div class="about">
 							<p class="name">{nameOf(entry)}</p>
@@ -552,7 +600,7 @@
 											: ''}
 								</p>
 							{/if}
-							{#if changing && editing !== entry.id}
+							{#if changing && editing !== entry.id && editing !== `contact:${entry.id}`}
 								<button
 									type="button"
 									class="link"
@@ -590,19 +638,23 @@
 											: null}
 										errors={form?.id === task.id ? (form?.taskErrors as TaskErrors) : null}
 										{submit}
+										oncancel={() => void open(null, `change-${entry.id}`)}
 									/>
-									<h4>{m.move_contact_add()}</h4>
-									{@render contactForm(task)}
 									<button
 										type="button"
 										class="link"
-										onclick={() => void open(null, `change-${entry.id}`)}
+										onclick={() => void open(`contact:${entry.id}`, `contact-name-${task.id}`)}
 									>
-										{m.nav_cancel()}
+										{contact ? m.day_contact_change({ name: contact.name }) : m.move_contact_add()}
 									</button>
 								{:else if entry.part}
 									{@render partForm(entry.part, entry.part.kind, `change-${entry.id}`)}
 								{/if}
+							</div>
+						{:else if task && editing === `contact:${entry.id}`}
+							<div class="form">
+								<h4>{m.move_contact_add()}</h4>
+								{@render contactForm(task, `change-${entry.id}`)}
 							</div>
 						{/if}
 					</li>
@@ -629,7 +681,7 @@
 	</section>
 
 	<section class="card" aria-labelledby="homes-title">
-		<h2 id="homes-title">{m.day_homes_title()}</h2>
+		<h2 id="homes-title" tabindex="-1">{m.day_homes_title()}</h2>
 		{#each homes as home (home.home)}
 			<div class="place">
 				<h3>{home.home === 'old' ? m.day_home_old() : m.day_home_new()}</h3>
@@ -637,6 +689,20 @@
 					<p class="address">{home.text}</p>
 				{:else}
 					<p class="muted">{m.day_no_address()}</p>
+					{#if !offline && home.home === 'new'}
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `url` -->
+						<a class="tap" href="{url('/move/lists')}?list=tell">{m.day_address_add()} →</a>
+					{:else if !offline && editing === 'old-address'}
+						{@render partForm(outPart, 'out', 'homes-title')}
+					{:else if !offline}
+						<button
+							type="button"
+							class="link"
+							onclick={() => void open('old-address', `part-${outPart?.id ?? 'new'}-street`)}
+						>
+							{m.day_address_add()}
+						</button>
+					{/if}
 				{/if}
 				{#if home.floor !== null || home.lift !== null || home.parking}
 					<p class="small">
@@ -700,38 +766,44 @@
 		<section class="links" aria-label={m.move_tab_rows()}><AnswerRows {rows} /></section>
 	{/if}
 
-	<section class="card" aria-labelledby="lock-title">
-		<h2 id="lock-title">{m.day_lock_title()}</h2>
-		<p class="small muted">{m.day_lock_hint()}</p>
-		{#if boxesLeft > 0}
-			<p>
-				<strong>
-					{boxesLeft === 1 ? m.day_boxes_left_one() : m.day_boxes_left({ count: boxesLeft })}
-				</strong>
-			</p>
-		{/if}
-		<ul class="plain look">
-			{#each LOOK_THROUGH as place (place)}
-				<li>
-					<label>
-						<input
-							type="checkbox"
-							checked={looked.includes(place)}
-							onchange={(event) => {
-								looked = event.currentTarget.checked
-									? [...looked, place]
-									: looked.filter((one) => one !== place);
-							}}
-						/>
-						{look[place]()}
-					</label>
-				</li>
-			{/each}
-		</ul>
-	</section>
+	<!-- From the evening before: until then nothing is to be carried out. -->
+	{#if today >= addDays(span.first, -1)}
+		<section class="card" aria-labelledby="lock-title">
+			<h2 id="lock-title">{m.day_lock_title()}</h2>
+			<p class="small muted">{m.day_lock_hint()}</p>
+			{#if boxesLeft > 0}
+				<p>
+					<strong>
+						{boxesLeft === 1 ? m.day_boxes_left_one() : m.day_boxes_left({ count: boxesLeft })}
+					</strong>
+				</p>
+			{/if}
+			<ul class="plain look">
+				{#each LOOK_THROUGH as place (place)}
+					<li>
+						<label>
+							<input
+								class="visually-hidden"
+								type="checkbox"
+								checked={looked.includes(place)}
+								onchange={(event) => {
+									looked = event.currentTarget.checked
+										? [...looked, place]
+										: looked.filter((one) => one !== place);
+								}}
+							/>
+							{@render tickBox(looked.includes(place))}
+							{look[place]()}
+						</label>
+					</li>
+				{/each}
+			</ul>
+			<p class="through" role="status">{allLooked ? m.day_lock_done() : ''}</p>
+		</section>
+	{/if}
 </div>
 
-{#snippet contactForm(task: DayTask)}
+{#snippet contactForm(task: DayTask, back: string)}
 	<ContactForm
 		id={task.id}
 		contact={contactOf(task) ?? null}
@@ -742,6 +814,7 @@
 		typed={form?.contactOf === task.id ? (form?.contactValues as Record<string, string>) : null}
 		errors={form?.contactOf === task.id ? (form?.contactErrors as ContactErrors) : null}
 		save={submit}
+		oncancel={() => void open(null, back)}
 	/>
 {/snippet}
 
@@ -788,8 +861,12 @@
 	}
 
 	.missing .link,
-	.missing .tap {
+	.missing .tap,
+	.place .link {
+		display: flex;
+		align-items: center;
 		min-height: 2.75rem;
+		margin: 0;
 		text-align: left;
 	}
 
@@ -810,12 +887,40 @@
 
 	.up-next p {
 		margin: 0 0 0.5rem;
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 	}
 
 	.up-next .box-label {
 		margin: 0;
 		font-size: 0.85rem;
+	}
+
+	.up-next .code {
+		font-family: var(--font-carbon);
+		font-size: 1.35rem;
+	}
+
+	.missed {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.35rem 1rem;
+		margin-top: 0.75rem;
+		padding-top: 0.75rem;
+		border-top: 1px dashed var(--color-keyline);
+	}
+
+	.up-next .missed p {
+		flex: 1 1 11rem;
+		margin: 0;
+	}
+
+	.jump {
+		display: inline-flex;
+		align-items: center;
+		min-height: 2.75rem;
+		margin-top: 0.35rem;
 	}
 
 	.ways {
@@ -826,12 +931,16 @@
 
 	.big {
 		flex: 1 1 9rem;
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		min-height: 3.5rem;
-		font-size: 1.15rem;
+		text-align: center;
+		font-size: 1.2rem;
 	}
 
 	.all-done {
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 		font-weight: 700;
 	}
 
@@ -843,7 +952,18 @@
 		gap: 0 1rem;
 	}
 
+	.plain > li,
+	.callees li,
+	section > p {
+		margin-block: 0;
+	}
+
+	section > p:not(:last-child) {
+		margin-bottom: 0.6rem;
+	}
+
 	.head button {
+		min-width: 2.75rem;
 		min-height: 2.75rem;
 	}
 
@@ -852,23 +972,44 @@
 		font-size: 1rem;
 	}
 
+	.times {
+		container-type: inline-size;
+	}
+
 	.times li {
 		display: grid;
-		grid-template-columns: 4rem minmax(0, 1fr) 2.75rem;
+		grid-template-columns: 4.5rem minmax(0, 1fr) 2.75rem;
 		gap: 0 0.5rem;
 		padding: 0.6rem 0;
+	}
+
+	/* Large text: the time above what happens, or a word gets a letter's width. */
+	@container (max-width: 13rem) {
+		.times li {
+			grid-template-columns: minmax(0, 1fr) 2.75rem;
+		}
+
+		.at {
+			grid-column: 1 / -1;
+		}
 	}
 
 	.times li + li {
 		border-top: 1px dashed var(--color-keyline);
 	}
 
+	.about .name {
+		/* In line with the time and the box. */
+		line-height: 1.6rem;
+	}
+
 	.at {
 		display: grid;
+		line-height: 1.6rem;
 		align-content: start;
 		font-family: var(--font-carbon);
 		font-weight: 700;
-		font-size: 1.15rem;
+		font-size: 1.2rem;
 		color: var(--color-carbon);
 	}
 
@@ -883,7 +1024,7 @@
 	}
 
 	.name {
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 		font-weight: 700;
 	}
 
@@ -892,8 +1033,11 @@
 		text-decoration: line-through;
 	}
 
-	.about .link {
+	.about .link,
+	.form > .link {
+		min-width: 2.75rem;
 		min-height: 2.75rem;
+		text-align: left;
 	}
 
 	.form {
@@ -904,10 +1048,11 @@
 	/* The whole square is the target; the box inside is what is seen. */
 	.tick {
 		display: grid;
-		place-items: center;
+		place-items: center end;
 		width: 2.75rem;
 		height: 2.75rem;
 		min-height: 0;
+		margin-top: -0.6rem;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -951,7 +1096,7 @@
 	}
 
 	.address {
-		font-size: 1.15rem;
+		font-size: 1.2rem;
 		font-weight: 700;
 		white-space: pre-line;
 	}
@@ -975,6 +1120,8 @@
 	}
 
 	.callees .button {
+		min-width: 12.5rem;
+		text-align: center;
 		min-height: 2.75rem;
 	}
 
@@ -986,10 +1133,21 @@
 		font-weight: 400;
 	}
 
-	.look input {
+	.look .box {
 		flex: none;
-		width: 1.5rem;
-		height: 1.5rem;
+	}
+
+	.look input:focus-visible + .box {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+
+	.through {
 		margin: 0;
+		font-weight: 700;
+	}
+
+	.through:not(:empty) {
+		margin-top: 0.5rem;
 	}
 </style>

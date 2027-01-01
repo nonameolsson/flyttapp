@@ -7,15 +7,16 @@
 	import { page } from '$app/state';
 	import type { AnswerRow } from '#lib/answer-rows.ts';
 	import AnswerRows from '#lib/AnswerRows.svelte';
-	import { dayTicksKey } from '#lib/day-screen.ts';
+	import { dayEntries, dayTicksKey, nextUp } from '#lib/day-screen.ts';
 	import { hasKeptInspection } from '#lib/inspection.ts';
 	import { freshOnReturn } from '#lib/instant/back-on-screen.ts';
+	import { partName } from '#lib/invite.ts';
 	import { listingName, unbroken } from '#lib/listings/labels.ts';
 	import { hasKeptLists } from '#lib/move-lists.ts';
 	import { boxesEndKey, hasKeptBoxes } from '#lib/moving-boxes.ts';
 	import { isEnd, type End } from '#lib/moving-day.ts';
 	import { endToTick, moveStage } from '#lib/moving-stage.ts';
-	import { nearDate, type PlanErrors } from '#lib/move-plan.ts';
+	import { nearDate, taskTitle, type PlanErrors } from '#lib/move-plan.ts';
 	import { tabSeen } from '#lib/move-plan/tab-seen.svelte.ts';
 	import MovePlan from '#lib/move-plan/MovePlan.svelte';
 	import PlanForm from '#lib/move-plan/PlanForm.svelte';
@@ -23,7 +24,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ProgressBar from '#lib/ProgressBar.svelte';
-	import { daysBetween } from '#lib/queues.ts';
+	import { daysBetween, todayIn } from '#lib/queues.ts';
 	import type { PageProps, Snapshot } from './$types';
 
 	/**
@@ -138,6 +139,32 @@
 	let stage = $derived(
 		data.plan ? moveStage(data.moveInOn, data.today, data.boxes, data.daySpan ?? undefined) : null
 	);
+	/** What is next by the clock, so that the card answers before it is opened. */
+	let upNext = $derived.by(() => {
+		if (!data.plan || stage !== 'day') return '';
+		const now = new Date();
+		const time = new Intl.DateTimeFormat('en-GB', {
+			hour: '2-digit',
+			minute: '2-digit',
+			hourCycle: 'h23',
+			timeZone: data.timeZone
+		}).format(now);
+		const { next } = nextUp(
+			dayEntries({ moveOn: data.plan.move_in_on, tasks: data.plan.tasks, parts: data.parts }),
+			todayIn(data.timeZone, now),
+			time
+		);
+		if (!next?.entry.from || next.state === 'late' || next.entry.day !== data.today) return '';
+		const { entry, state } = next;
+		const what = entry.task
+			? taskTitle(entry.task, language, {
+					me: data.userId,
+					names: Object.fromEntries(members.map(({ id, name }) => [id, name]))
+				})
+			: partName(entry.part, language);
+		const words = { time: entry.from!, what };
+		return state === 'now' ? m.move_tab_day_now(words) : m.move_tab_day_then(words);
+	});
 	/** Not on top of moving day: the question waits until they are in. */
 	let askSearch = $derived(data.askSearch && stage !== 'eve' && stage !== 'day' && !making);
 	let stageUrl = $derived(
@@ -406,6 +433,7 @@
 							: m.move_tab_next()}
 					</p>
 					<h2 id="stage-title" tabindex="-1">{m.move_tab_day()}</h2>
+					{#if upNext}<p class="up-next">{upNext}</p>{/if}
 					{#if count > 0}
 						<ProgressBar done={inside} total={count} />
 						<p>
@@ -530,6 +558,11 @@
 
 	.next h2 {
 		line-height: 1.2;
+	}
+
+	.up-next {
+		font-size: 1.2rem;
+		font-weight: 700;
 	}
 
 	.to-day {

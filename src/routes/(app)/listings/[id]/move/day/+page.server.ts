@@ -1,6 +1,5 @@
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { formText } from '#lib/form.ts';
 import { INVITE_DEFAULTS } from '#lib/invite.ts';
 import { parseTaskForm } from '#lib/move-plan.ts';
 import { loadDay } from '#lib/server/day-screen.ts';
@@ -62,7 +61,9 @@ async function time({ request, locals, params }: RequestEvent<{ id: string }>) {
 		[],
 		handover ? { kind: 'handover', due_on: null, due_changed: false } : null
 	);
-	if (!parsed.ok) return fail(400, { about, timeErrors: parsed.errors });
+	// A time is what this form is for, so what is wrong is said at once.
+	const noTime = form.get('at_time') ? {} : { at_time: 'invalid' as const };
+	if (!parsed.ok) return fail(400, { about, timeErrors: { ...noTime, ...parsed.errors } });
 	const { title, due_on, at_time, note } = parsed.value;
 	if (!due_on || !at_time) return fail(400, { about, timeErrors: { at_time: 'invalid' as const } });
 	const plan = await locals.supabase
