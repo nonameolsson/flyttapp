@@ -8,7 +8,7 @@ import { formText } from '#lib/form.ts';
 export async function answerSearch({ request, locals }: RequestEvent) {
 	const form = await request.formData();
 	const over = formText(form, 'over');
-	if (over !== 'yes' && over !== 'no') return fail(400, { actionError: true });
+	if (over !== 'yes' && over !== 'no' && over !== 'undo') return fail(400, { actionError: true });
 	const { data: home } = await locals.supabase
 		.from('listing')
 		.select('id')
@@ -18,15 +18,16 @@ export async function answerSearch({ request, locals }: RequestEvent) {
 	const { error } = await locals.supabase
 		.from('user_preferences')
 		.update({
-			search_asked_listing_id: home.id,
-			...(over === 'yes' ? { alerts_paused: true } : {})
+			// Undone: as before the answer, with the question there again.
+			search_asked_listing_id: over === 'undo' ? null : home.id,
+			...(over === 'no' ? {} : { alerts_paused: over === 'yes' })
 		})
 		.eq('user_id', locals.user!.id);
 	if (error) {
 		console.error('Saving whether the search is over failed', error.code, error.message);
 		return fail(500, { actionError: true });
 	}
-	return { searchOver: over === 'yes' };
+	return over === 'undo' ? { searchAsked: true } : { searchOver: over === 'yes' };
 }
 
 /** The member looks again: alerts about new homes come back, and the tabs with them. */

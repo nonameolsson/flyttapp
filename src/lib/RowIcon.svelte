@@ -15,6 +15,10 @@
 		<path d="M5.75 16a3 3 0 0 1 6 0M14.5 9.75h3.25M14.5 13.5h3.25" />
 	{:else if name === 'document'}
 		<path d="M6 3.5h8l4 4v13H6zM14 3.5v4h4M9 12h6M9 15.75h6" />
+	{:else if name === 'search'}
+		<!-- As the tab Hitta, which is away while this row shows. -->
+		<circle cx="10.5" cy="10.5" r="6" />
+		<path d="m15 15 4.75 4.75" />
 	{:else if name === 'household'}
 		<!-- Who lives in the home; the two people alone are the tab Vi. -->
 		<path d="M4 10.75 12 4l8 6.75M5.75 9.5v10h12.5v-10M8.5 19.5a3.5 3.5 0 0 1 7 0" />

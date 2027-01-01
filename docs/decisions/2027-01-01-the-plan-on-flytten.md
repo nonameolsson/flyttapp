@@ -10,7 +10,8 @@ Builds on [a tab for the move](2026-12-31-a-tab-for-the-move.md).
   so that notices already sent still work.
 - **The question comes at signing**, not two weeks after the move, as that is
   when most people stop looking. A yes leaves Flytten and Vi as tabs.
-- **Nothing is out of reach after a yes.** Vi starts with the homes and "Leta
+  The question stands under the plan, as a task may be due the same day.
+- **Nothing is out of reach after a yes.** Vi starts with Hitta, På gång and "Leta
   igen", which brings back both the tabs and the notices.
 
 Defaults that may change: each member answers alone, once per signed home; the

@@ -390,11 +390,13 @@
 	const added = $derived(form?.added as { id: string; title: string | null } | undefined);
 	const rescheduled = $derived(form?.rescheduled as { moved: number; kept: number } | undefined);
 
-	async function unfold(add = false) {
+	/** The task opened among the next few; the first one always is. */
+	let opened = $state('');
+
+	async function unfold() {
 		open = true;
-		if (add) adding = true;
 		await afterUpdate();
-		document.getElementById(add ? 'title-new' : 'move-title')?.focus({ preventScroll: !add });
+		document.getElementById('move-title')?.focus({ preventScroll: true });
 	}
 	async function foldUp() {
 		open = adding = changingDate = false;
@@ -424,15 +426,50 @@
 	{/if}
 {/snippet}
 
+{#snippet addTool()}
+	<details
+		class="tool"
+		open={adding || backId === 'new'}
+		ontoggle={(event) => (adding = event.currentTarget.open)}
+	>
+		<summary>{m.move_add_title()}</summary>
+		{#if added}
+			<p class="success" role="status">
+				{m.move_added({ task: added.title ?? '' })}
+				<a
+					class="tap"
+					href="#task-{added.id}"
+					onclick={(event) => {
+						// Folded, it may not be among the next few.
+						event.preventDefault();
+						onlyMine = false;
+						void seek(`#task-${added.id}`);
+					}}
+				>
+					{m.move_added_show()}
+				</a>
+			</p>
+		{/if}
+		<TaskForm
+			listingId={data.listing.id}
+			{members}
+			values={backId === 'new' ? backValues : null}
+			errors={backId === 'new' ? backErrors : null}
+			submit={addTask}
+		/>
+	</details>
+{/snippet}
+
 {#snippet moveInDay()}
 	<li class="move-in-day">{m.move_in_on_day({ date: date(moveIn) })}</li>
 {/snippet}
 
-{#snippet row(task: Task, full: boolean)}
+{#snippet row(task: Task, full: boolean, opens = false)}
 	{@const title = titleOf(task)}
 	<li
 		class="task"
 		class:done={task.done_at}
+		class:closed={!full}
 		class:late={groupOf(task, moveIn, data.today) === 'late'}
 		class:sought={sought === task.id}
 		id="task-{task.id}"
@@ -457,7 +494,21 @@
 			</button>
 		</form>
 		<div class="body">
-			<h3>{title}</h3>
+			{#if opens}
+				<h3>
+					<button
+						type="button"
+						class="name"
+						aria-expanded={full}
+						onclick={() => (opened = full ? '' : task.id)}
+					>
+						{title}
+						<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4" /></svg>
+					</button>
+				</h3>
+			{:else}
+				<h3>{title}</h3>
+			{/if}
 			<p class="meta">
 				<span class="due">
 					{dueText(task)}
@@ -557,12 +608,16 @@
 {#if !all}
 	<section class="card next" aria-labelledby="move-title">
 		<h2 id="move-title" tabindex="-1">
-			{m.move_todo()}
-			<span class="count">{m.move_progress({ done: progress.done, total: progress.total })}</span>
+			{m.move_title()}
+			<span class="so-far">{m.move_progress({ done: progress.done, total: progress.total })}</span>
 		</h2>
 		{#if upNext.length > 0}
 			<ul>
-				{#each upNext as task, i (task.id)}{@render row(task, i === 0)}{/each}
+				{#each upNext as task, i (task.id)}{@render row(
+						task,
+						i === 0 || opened === task.id || backId === task.id,
+						i > 0
+					)}{/each}
 			</ul>
 		{:else if progress.total > 0}
 			<p class="all-done">
@@ -571,21 +626,21 @@
 		{/if}
 		<div class="ways">
 			{#if progress.total > 0}
-				<button type="button" class="link" aria-expanded="false" onclick={() => void unfold()}>
+				<button type="button" class="link" aria-expanded="false" onclick={unfold}>
 					{m.move_show_all({ count: progress.total })}
 				</button>
 			{/if}
-			<button type="button" class="link" onclick={() => void unfold(true)}>
-				{m.move_add_title()}
-			</button>
+			{@render addTool()}
 		</div>
 	</section>
 {:else}
 	{#if inTab}
 		<div class="opened">
 			<h2 id="move-title" tabindex="-1">
-				{m.move_todo()}
-				<span class="count">{m.move_progress({ done: progress.done, total: progress.total })}</span>
+				{m.move_title()}
+				<span class="so-far">
+					{m.move_progress({ done: progress.done, total: progress.total })}
+				</span>
 			</h2>
 			<button type="button" class="link" aria-expanded="true" onclick={() => void foldUp()}>
 				{m.move_show_fewer()}
@@ -624,28 +679,7 @@
 	{/if}
 
 	<div class="tools">
-		<details
-			class="tool"
-			open={adding || backId === 'new'}
-			ontoggle={(event) => (adding = event.currentTarget.open)}
-		>
-			<summary>{m.move_add_title()}</summary>
-			{#if added}
-				<p class="success" role="status">
-					{m.move_added({ task: added.title ?? '' })}
-					<a class="tap" href="#task-{added.id}" onclick={() => (onlyMine = false)}>
-						{m.move_added_show()}
-					</a>
-				</p>
-			{/if}
-			<TaskForm
-				listingId={data.listing.id}
-				{members}
-				values={backId === 'new' ? backValues : null}
-				errors={backId === 'new' ? backErrors : null}
-				submit={addTask}
-			/>
-		</details>
+		{@render addTool()}
 
 		<details class="tool" bind:open={changingDate}>
 			<summary id="change-date">{m.move_change_date()}</summary>
@@ -711,7 +745,15 @@
 		</section>
 	{/each}
 
-	<div class="foot">
+	{#if inTab}
+		<p class="fold-end">
+			<button type="button" class="link" onclick={() => void foldUp()}>
+				{m.move_show_fewer()}
+			</button>
+		</p>
+	{/if}
+
+	<div class="foot" class:in-tab={inTab}>
 		{#if inspectable && !tasks.some((task) => task.kind === 'photos')}
 			<!-- The task that leads there was removed. -->
 			<p><a class="tap" href={inspectionUrl}>{m.inspection_link()} →</a></p>
@@ -847,6 +889,7 @@
 	}
 
 	.ways button,
+	.fold-end button,
 	.opened button {
 		min-height: 2.75rem;
 	}
@@ -859,6 +902,14 @@
 		gap: 0 1rem;
 	}
 
+	.ways .tool[open] {
+		flex-basis: 100%;
+	}
+
+	.fold-end {
+		margin: 0;
+	}
+
 	.opened h2 {
 		margin-bottom: 0.25rem;
 	}
@@ -869,6 +920,17 @@
 
 	.count {
 		font-family: var(--font-carbon);
+		color: var(--color-carbon);
+	}
+
+	/* As on the home's page: words, not part of the heading's capitals. */
+	.so-far {
+		margin-left: 0.35rem;
+		font-family: var(--font-carbon);
+		font-size: 1rem;
+		letter-spacing: 0;
+		text-transform: none;
+		white-space: nowrap;
 		color: var(--color-carbon);
 	}
 
@@ -997,6 +1059,60 @@
 		text-transform: none;
 	}
 
+	/* As much under the text as over it, when there are no buttons under it. */
+	.task.closed {
+		padding-bottom: 1rem;
+	}
+
+	/* All of a closed task opens it, except its box. */
+	.closed .body {
+		position: relative;
+	}
+
+	.closed .name::after {
+		content: '';
+		position: absolute;
+		inset: -0.5rem 0 -1rem;
+	}
+
+	.name {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		width: 100%;
+		min-height: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		text-align: start;
+		text-transform: none;
+	}
+
+	.name svg {
+		flex: none;
+		width: 0.9rem;
+		height: 0.9rem;
+		fill: none;
+		stroke: currentcolor;
+		stroke-width: 1.75;
+	}
+
+	.name[aria-expanded='true'] svg {
+		rotate: 90deg;
+	}
+
+	@media (hover: hover) {
+		.name:hover {
+			background: none;
+			color: inherit;
+			text-decoration: underline;
+		}
+	}
+
 	.done h3 {
 		font-weight: 400;
 		color: var(--color-muted);
@@ -1051,6 +1167,11 @@
 		display: grid;
 		gap: 0.5rem;
 		max-width: 40rem;
+	}
+
+	/* Clear of the rows that come after it on a phone. */
+	.foot.in-tab {
+		margin-bottom: 2rem;
 	}
 
 	.foot p {

@@ -244,10 +244,11 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 export function topBar(routeId: string | null, data: TopBarData): TopBar | null {
 	const bar = (routeId && BARS[routeId]?.(data)) || null;
 	if (!bar || !data.searchOver) return bar;
-	// Under Vi while it has no tab of its own.
-	if (routeId === '/(app)/ongoing' && !bar.back) return { ...bar, back: toUs() };
-	// Hitta is not there to go back to.
-	return bar.back?.href === resolve('/(app)')
+	// Under Vi while they have no tabs of their own.
+	if ((routeId === '/(app)' || routeId === '/(app)/ongoing') && !bar.back)
+		return { ...bar, back: toUs() };
+	// Hitta is not there to go back to, except from a view within it.
+	return bar.back?.href === resolve('/(app)') && !bar.back.within
 		? { ...bar, back: bar.back.cancels ? { ...bar.back, href: toMove().href } : toMove() }
 		: bar;
 }

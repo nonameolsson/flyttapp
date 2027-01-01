@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 På Flytten ser ni nu de närmaste uppgifterna och bockar av dem där, och Visa alla visar resten på samma sida.
 
-Den egna sidan Flyttplan är borta, men gamla notiser och länkar leder rätt. När ett kontrakt är skrivet frågar Flytten om du har slutat leta bostad. Svarar du ja får du inga fler notiser om nya bostäder, och bara Flytten och Vi är kvar som flikar. Era bostäder ligger då överst under Vi, och Leta igen tar tillbaka allt. Ni svarar var för sig.
+Den egna sidan Flyttplan är borta, men gamla notiser och länkar leder rätt. När ett kontrakt är skrivet frågar Flytten om du har slutat leta bostad. Svarar du ja får du inga fler notiser om nya bostäder, och bara Flytten och Vi är kvar som flikar. Hitta och På gång ligger då överst under Vi, och Leta igen tar tillbaka allt. Ni svarar var för sig.
 
 Spec: 7.19, 9.
 
