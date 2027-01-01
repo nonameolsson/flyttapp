@@ -33,7 +33,7 @@ type Options = { model?: LanguageModel; fetcher?: typeof fetch };
 
 export const MATERIALS_TIMEOUT_MS = 60_000;
 /** The API takes pictures of up to 10 MB in base64, a third larger than the file. */
-const MAX_BYTES = 7_400_000;
+export const MAX_BYTES = 7_400_000;
 /** Thinking counts too. */
 const MAX_OUTPUT_TOKENS = 12_000;
 const PHOTO_CHECK_MS = 3_000;
@@ -63,7 +63,7 @@ export function materialsState(
 }
 
 /** One photo that the API cannot take fails the whole question, so those known to be bad are left out. */
-async function isUsable(url: string, fetcher: typeof fetch): Promise<boolean> {
+export async function isUsable(url: string, fetcher: typeof fetch): Promise<boolean> {
 	try {
 		const response = await fetcher(url, {
 			method: 'HEAD',

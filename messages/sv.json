@@ -1971,7 +1971,7 @@
 	"privacy_sharing_processors": "Uppgifterna lagras hos Supabase (databas, inloggning och bilder från visningar och inflyttningsbesiktningar) och appen körs hos Vercel, båda i EU (Frankfurt). De behandlar uppgifterna för appens räkning.",
 	"privacy_sharing_push": "Aviseringar går via din webbläsares pushtjänst (till exempel Apple, Google eller Mozilla).",
 	"privacy_sharing_travel": "För restider skickas bostädernas och platsernas koordinater, och adressen du skriver för en plats, till OpenRouteService. Har en hämtad annons inget läge skickas gatuadressen och orten dit också. För buss och tåg skickas koordinaterna och tiden du vill vara framme till ResRobot (Trafiklab). För vad som finns i närheten och utsikten i 3D skickas bostädernas ungefärliga läge och sökområdenas mitt till en server med OpenStreetMaps kartdata (Private.coffee, ovp.dresel.systems eller overpass-api.de). För utsikten hämtas också kartan runt bostaden från OpenFreeMap. Inget om vem du är eller vad platsen heter följer med.",
-	"privacy_sharing_ai": "När du använder AI-funktionerna skickas det som behövs till Anthropic: annonsens text, även den du själv klistrar in (med namn och kontaktuppgifter som står i den), och annonsens bilder och planlösning med rummens namn, ett foto du tar av en lapp om en bostad (med namn och telefonnummer som står på den; fotot sparas inte), dina frågor om bostäderna, det du skriver när du beskriver vad du söker, det du berättar om en visning, ett svar från en hyresvärd som du klistrar in (med namn och kontaktuppgifter som står i det), bostäderna du jämför med era önskemål, reglage och betyg och, när du låter AI skriva en ansökan, meddelandet och bara de ekonomiuppgifter du kryssar i. Fyller du i en hyresvärds formulär med genvägen skickas de frågor appen inte känner igen, aldrig svaren. Personnummer tas bort eller stoppas innan något skickas, och appen har inga bankuppgifter om dig att skicka. Pratar du in text med mikrofonknappen gör din webbläsare om talet till text, och en del webbläsare skickar då ljudet till sin tillverkare. Appen får aldrig ljudet.",
+	"privacy_sharing_ai": "När du använder AI-funktionerna skickas det som behövs till Anthropic: annonsens text, även den du själv klistrar in (med namn och kontaktuppgifter som står i den), och annonsens bilder och planlösning med rummens namn, egna foton från visningen bara när du väljer dem för att jämföra med planlösningen, ett foto du tar av en lapp om en bostad (med namn och telefonnummer som står på den; fotot sparas inte), dina frågor om bostäderna, det du skriver när du beskriver vad du söker, det du berättar om en visning, ett svar från en hyresvärd som du klistrar in (med namn och kontaktuppgifter som står i det), bostäderna du jämför med era önskemål, reglage och betyg och, när du låter AI skriva en ansökan, meddelandet och bara de ekonomiuppgifter du kryssar i. Fyller du i en hyresvärds formulär med genvägen skickas de frågor appen inte känner igen, aldrig svaren. Personnummer tas bort eller stoppas innan något skickas, och appen har inga bankuppgifter om dig att skicka. Pratar du in text med mikrofonknappen gör din webbläsare om talet till text, och en del webbläsare skickar då ljudet till sin tillverkare. Appen får aldrig ljudet.",
 	"privacy_cookies_title": "Kakor",
 	"privacy_cookies": "Appen använder bara de kakor som behövs: en för inloggningen, en för språket, en för färgschemat och, om du delar en annons när du är utloggad, en som minns den i högst en timme medan du loggar in. Fyller du i vad du söker på startsidan minns en kaka det i högst en timme, så att det står ifyllt när du skapar ett konto. Webbläsaren minns det också tills du stänger fliken eller loggar ut. En kaka minns i ett dygn att appen har öppnats på På gång eller Flytten i dag, så att den gör det högst en gång om dagen. Öppnar du en länk för hjälpare vid en flytt utan att vara inloggad minns en kaka länken i högst ett år, så att koden på en flyttlåda visar vilket rum den ska till. Svarar du på en inbjudan att hjälpa till minns en kaka ett slumpat nummer lika länge, så att du kan ändra svaret. Telefonen sparar också sidan, så att den går att öppna utan täckning i högst två dagar. Ingen spårning och ingen statistik från tredje part.",
 	"privacy_retention_title": "Hur länge",
@@ -5201,6 +5201,96 @@
 	"opening_dismiss_label": "Ta bort: {name}",
 	"opening_save": "Spara",
 	"opening_leave": "Rättningarna är inte sparade. Vill du lämna sidan ändå?",
+	"photos_title": "Jämför med foton",
+	"photos_how": "AI letar efter fönster, dörrar och balkonger som saknas eller sitter fel. Inget ändras innan ni säger ja.",
+	"photos_ad": "Annonsens foton",
+	"photos_own": "Egna foton",
+	"photos_pick": "Välj egna foton",
+	"photos_pick_how": "Välj högst {max} foton där man ser fönster, dörrar eller balkongen.",
+	"photos_pick_sent": "Bara de foton du väljer skickas till AI-tjänsten (Anthropic). Appen sparar inte svaret.",
+	"photos_compare": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Jämför {count} foto",
+				"countPlural=other": "Jämför {count} foton"
+			}
+		}
+	],
+	"photos_asking_ad": "AI jämför annonsens foton med ritningen. Det kan ta en minut.",
+	"photos_asking_own": "AI jämför era foton med ritningen. Det kan ta en minut. Stanna på sidan tills svaret kommer.",
+	"photos_failed": "Jämförelsen misslyckades. Försök igen, eller rätta ritningen själva.",
+	"photos_failed_last": "Det går inte att jämföra de här fotona. Rätta ritningen själva.",
+	"photos_none": "Fotona stämmer med ritningen, så långt AI kan se.",
+	"photos_unsure": "Det gick inte att se på fotona om ritningen stämmer. Titta efter när ni är på plats.",
+	"photos_done": "Inga fler förslag.",
+	"photos_done_save": "Inga fler förslag. Tryck på Spara för att behålla ändringarna.",
+	"photos_window_missing": "Lägga till ett fönster?",
+	"photos_window_missing_text": "{photo} visar ett fönster som inte finns på ritningen.",
+	"photos_window_rough": "Läget är ungefärligt. Bredden blir {width} cm tills ni ändrar den.",
+	"photos_door_missing": "Lägga till en dörr?",
+	"photos_door_missing_text": "{photo} visar en dörr som inte finns på ritningen.",
+	"photos_rough": "Läget är ungefärligt.",
+	"photos_window_extra": "Ta bort fönstret?",
+	"photos_window_extra_text": "{photo} visar inget fönster här.",
+	"photos_door_extra": "Ta bort dörren?",
+	"photos_door_extra_text": "{photo} visar ingen dörr här.",
+	"photos_balcony_missing": "Lägga till balkongen?",
+	"photos_balcony_moved": "Flytta balkongen?",
+	"photos_balcony_text": "{photo} visar balkongen utanför den här väggen.",
+	"photos_mirrored": "Spegelvända ritningen?",
+	"photos_mirrored_text": "{photo} visar hemmet tvärtom mot ritningen, från vänster till höger.",
+	"photos_mirrored_unsaved": "Spara först, annars försvinner det ni har ändrat.",
+	"photos_no": "Nej",
+	"photos_adjust": "Justera själv",
+	"photos_enlarge": "Visa större: {photo}",
+	"photos_gone": "Ett foto",
+	"photos_noes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Ni har sagt nej till 1 förslag.",
+				"countPlural=other": "Ni har sagt nej till {count} förslag."
+			}
+		}
+	],
+	"photos_again": "Försök igen",
+	"photos_show": "Visa förslagen",
+	"photos_compare_none": "Jämför",
+	"photos_pick_back": "Tillbaka",
+	"photos_turned": "Ritningen är spegelvänd. Jämför igen för att se om något saknas eller sitter fel.",
+	"photos_no_unsaved": "Ert nej sparades inte, så förslaget kan komma tillbaka.",
+	"photos_no_again": "Spara nej igen",
+	"photos_stop": "Sluta jämföra",
+	"photos_left": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} förslag till.",
+				"countPlural=other": "{count} förslag till."
+			}
+		}
+	],
+	"photos_back": "Visa förslagen ({count})",
+	"photos_key": "Förslag från foto",
+	"photos_yes_add": "Ja, lägg till",
+	"photos_yes_remove": "Ja, ta bort",
+	"photos_yes_move": "Ja, flytta",
+	"photos_yes_mirror": "Ja, spegelvänd",
+	"photos_no_undo": "Ångra nej",
+	"photos_found": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} förslag från fotona.",
+				"countPlural=other": "{count} förslag från fotona."
+			}
+		}
+	],
 	"fix_north": "Väderstreck",
 	"fix_north_none": "Appen vet inte var norr är. Det behövs för att visa solen och utsikten.",
 	"sun_title": "Solen",

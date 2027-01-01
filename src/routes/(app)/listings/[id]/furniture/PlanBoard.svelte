@@ -572,7 +572,11 @@
 				];
 		return [
 			...rows,
-			marks.some(({ gone }) => gone) && { sign: 'gone', text: m.opening_key_gone() }
+			marks.some(({ gone, asked }) => gone && !asked) && {
+				sign: 'gone',
+				text: m.opening_key_gone()
+			},
+			marks.some(({ asked }) => asked) && { sign: 'asked', text: m.photos_key() }
 		].filter((row) => row !== false);
 	});
 	const cornerName = (name: string, corner: 0 | 1) =>
@@ -1361,11 +1365,12 @@
 						{/if}
 						{#if ratio && !measuring && !correcting}
 							<!-- The landlord's picture stays as it was: what is not true on it is crossed out. -->
-							{#each marks as { kind, box, gone }, i (i)}
+							{#each marks as { kind, box, gone, asked }, i (i)}
 								{@const least = gone ? CROSS_PX : THICK_PX}
 								<span
 									class="mark {kind}"
 									class:gone
+									class:asked
 									aria-hidden="true"
 									style:left="{((box.x1 + box.x2) / 2) * 100}%"
 									style:top="{((box.y1 + box.y2) / 2) * 100}%"
@@ -1670,7 +1675,7 @@
 	}
 
 	/* What one came for is always in reach, over what goes by under it. */
-	.board-frame :global(.bar) {
+	.board-frame :global(.bar:not(dialog *)) {
 		position: sticky;
 		z-index: 1;
 		/* Large text on a low screen leaves no room for it, and it then scrolls with the rest. */
@@ -1688,6 +1693,13 @@
 
 	:global(:root:has(.board-frame .bar)) {
 		scroll-padding-bottom: calc(var(--dock) + 5rem);
+	}
+
+	/* A low screen: what is asked about, the question and its answers at the same time. */
+	@media (max-width: 63.99rem) and (min-height: 28.01rem) and (max-height: 46rem) {
+		.slim:has(.mark.asked) {
+			--high: max(9rem, 100svh - 32rem);
+		}
 	}
 
 	/* A phone lying down has no height for both. */
@@ -2082,6 +2094,24 @@
 	.sign.balcony {
 		border-style: dashed;
 		background: color-mix(in srgb, var(--color-drawing-room) 12%, transparent);
+	}
+
+	/* What is asked about: in the line's colour, which nothing else has here, and round it. */
+	.mark.asked,
+	.sign.asked {
+		outline: 2px solid var(--color-drawing-line);
+		outline-offset: 4px;
+	}
+
+	.mark.asked {
+		z-index: 3;
+	}
+
+	/* The ring by itself, on paper as the drawing is. */
+	.sign.asked {
+		border: 2px solid var(--color-drawing-line);
+		outline: 2px solid var(--color-drawing);
+		outline-offset: 0;
 	}
 
 	.mark.gone {

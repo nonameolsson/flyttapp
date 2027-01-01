@@ -59,6 +59,8 @@
 	import SunTools from './SunTools.svelte';
 	import { HomeOutside } from './home-outside.svelte.ts';
 	import ViewTools from './ViewTools.svelte';
+	import PhotoSuggestions from './PhotoSuggestions.svelte';
+	import { land, PlanPhotos, turning } from './plan-photos.svelte.ts';
 	import { WayIn } from './way-in.svelte.ts';
 	import WayTools from './WayTools.svelte';
 	import type { PageProps } from './$types';
@@ -86,6 +88,28 @@
 		ratio: () => ratio,
 		model: modelOf
 	});
+
+	/** What photos of the home show that the drawing does not. */
+	const planPhotos = new PlanPhotos(
+		openings,
+		untrack(() => ({
+			listing: data.listing.id,
+			plan,
+			mirrored: data.mirrored,
+			ai: () => data.ai,
+			photos: () => data.photos
+		}))
+	);
+	onDestroy(() => planPhotos.close());
+	let mirrorer = $state<HTMLFormElement>();
+	/** Everything on the drawing is turned, so what is not saved cannot come along. */
+	async function mirrorByPhoto() {
+		if (openings.unsaved && !confirm(m.fit_rooms_discard())) return;
+		openings.stop();
+		await tick();
+		turning.plan = plan;
+		mirrorer?.requestSubmit();
+	}
 
 	/** What the keyboard's place moves to when the view it was in is replaced. */
 	let goal: 'measure' | 'pieces' | 'choose' | 'furnish' | 'used' | null = null;
@@ -323,13 +347,25 @@
 	let undoOpening = $state<HTMLButtonElement>();
 	/** It is said at the picture, where the page has gone to show it. */
 	let savedOpenings = $state(false);
-	function correctOpenings() {
+	function correctOpenings(atPicture = true) {
 		savedOpenings = false;
 		shows = 'drawing';
 		selected = null;
 		openings.start();
-		toPicture();
+		if (atPicture) toPicture();
 	}
+	/** The same correction, at its part about photos. */
+	function compareWithPhotos() {
+		correctOpenings(false);
+		void tick().then(() => {
+			const part = document.getElementById('photos-title')?.closest('section');
+			const first = part?.querySelector('button');
+			first?.focus({ preventScroll: true });
+			first?.scrollIntoView({ block: 'end' });
+		});
+	}
+	/** There are photos to compare it with, and AI to do it. */
+	const comparable = $derived(data.ai && (data.photos.ad.length > 0 || data.photos.own.length > 0));
 	function stopOpenings() {
 		if (openings.unsaved && !confirm(m.fit_rooms_discard())) return;
 		openings.stop();
@@ -395,10 +431,16 @@
 		}
 		return kept({ reset: false, navigate: false })(input);
 	};
+	let turnedByPhoto = $state(false);
 	/** It has just been mirrored: up to the picture that shows it. */
 	const turnedOver = $derived(form !== null && 'mirrored' in form);
 	$effect(() => {
-		if (turnedOver) untrack(toPicture);
+		if (!turnedOver) return;
+		// A photo said so: what else is wrong can first be seen now.
+		const byPhoto = turning.plan === plan;
+		turning.plan = null;
+		if (byPhoto) turnedByPhoto = true;
+		untrack(byPhoto && comparable ? compareWithPhotos : toPicture);
 	});
 	const saveDrawn: SubmitFunction = (input) => {
 		hideDrawn = true;
@@ -547,7 +589,9 @@
 		const now = { windows: windows ?? [], doors, rooms: drawnRooms };
 		const all = marksOf(read, now, homeSun.home?.passages ?? [], { drawingCm, ratio });
 		// While they are corrected, what there is can be moved and is drawn for that.
-		return openings.open ? all.filter(({ gone }) => gone) : all;
+		if (!openings.open) return all;
+		const asked = planPhotos.mark;
+		return [...all.filter(({ gone }) => gone), ...(asked ? [asked] : [])];
 	});
 	const turningNorth = $derived(homeSun.turning !== null);
 	const furnishing = new Furnishing({
@@ -1233,6 +1277,17 @@
 	<RoomPhoto photos={roomPhotos} bind:chosen={selected} />
 {/snippet}
 
+{#snippet suggestions()}
+	<PhotoSuggestions
+		photos={planPhotos}
+		{openings}
+		all={roomPhotos.all}
+		onadjust={() => void board?.startAim()}
+		onmirror={() => void mirrorByPhoto()}
+		turned={turnedByPhoto}
+	/>
+{/snippet}
+
 {#snippet mirrorForm(text: string)}
 	<form method="POST" action="?/mirror" use:enhance={mirror}>
 		<input type="hidden" name="plan" value={plan} />
@@ -1248,9 +1303,11 @@
 			class="link tap"
 			bind:this={undoOpening}
 			onclick={() => {
+				const asked = planPhotos.left;
 				openings.undo();
 				// The button is away when there is no more to undo.
-				if (!openings.canUndo) void tick().then(() => title?.focus({ preventScroll: true }));
+				if (planPhotos.left > asked) void land();
+				else if (!openings.canUndo) void tick().then(() => title?.focus({ preventScroll: true }));
 				board?.tell();
 			}}
 		>
@@ -1485,11 +1542,16 @@
 			onaim={() => void board?.startAim()}
 			onstop={stopOpenings}
 			onsaved={() => {
+				planPhotos.keep();
 				openings.stop();
 				savedOpenings = true;
 				toPicture();
 			}}
 			onremoved={() => void tick().then(() => undoOpening?.focus({ preventScroll: true }))}
+			onback={() => (planPhotos.waiting = false)}
+			left={planPhotos.left}
+			waiting={planPhotos.waiting}
+			suggestions={openings.hasWalls && comparable ? suggestions : undefined}
 		/>
 	{:else if turningNorth}
 		<NorthTools sun={homeSun} {plan} mapUrl={externalMapUrl(data.listing)} ondone={doneNorth} />
@@ -1684,7 +1746,7 @@
 	<!-- Also while AI reads: what the member draws wins over what it finds. -->
 	{#if rooms.length === 0}
 		<div class="needs">
-			<button type="button" class="secondary" onclick={correctOpenings}>
+			<button type="button" class="secondary" onclick={() => correctOpenings()}>
 				{m.fit_rooms_draw()}
 			</button>
 			{#if data.ai && read.status === 'failed' && read.again}
@@ -1706,9 +1768,14 @@
 						{#if leftOver}{leftOver}{:else if data.rooms || data.own.windows || data.own.doors}{m.fix_plan_yours()}{:else}<AiMark
 							/>{m.fix_plan_ai()}{/if}
 					</p>
-					<button type="button" class="link tap" onclick={correctOpenings}>
+					<button type="button" class="link tap" onclick={() => correctOpenings()}>
 						{m.fix_plan_correct()}
 					</button>
+					{#if comparable}
+						<button type="button" class="link tap" onclick={compareWithPhotos}>
+							<AiMark />{m.photos_title()}
+						</button>
+					{/if}
 					{#if !in3d && !inPhoto}
 						<label class="switch">
 							<input type="checkbox" bind:checked={showRooms} />
@@ -1928,6 +1995,12 @@
 	</div>
 {/snippet}
 
+<!-- For a yes to what a photo suggests, which stands inside another form. -->
+<form method="POST" action="?/mirror" hidden use:enhance={mirror} bind:this={mirrorer}>
+	<input type="hidden" name="plan" value={plan} />
+	<input type="hidden" name="mirror" value={data.mirrored ? '' : '1'} />
+</form>
+
 <section class="card" aria-labelledby="work-title" bind:this={card}>
 	<PlanBoard
 		bind:this={board}
@@ -1973,7 +2046,7 @@
 			if (draft) draft[i] = area;
 		}}
 		model={turningNorth ? north : in3d ? solid : inPhoto ? photo : undefined}
-		slim={painting || turningNorth || furnishing.open}
+		slim={painting || turningNorth || furnishing.open || planPhotos.mark !== null}
 		stays={in3d && !unsupported && homeSun.on}
 		near={furnishing.open ? rooms[furnishing.room] : null}
 		{more}
