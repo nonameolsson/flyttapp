@@ -3,7 +3,7 @@
 -- member does not want to see.
 --
 -- Safe while the current app runs: new columns with defaults, a new function,
--- and admin_save_landlord() takes two more arguments that may be left out. Left
+-- and admin_save_landlord() takes four more arguments that may be left out. Left
 -- out, they change nothing, so a save from the running app keeps them.
 
 -- ---------------------------------------------------------------------------
@@ -16,7 +16,12 @@ alter table public.landlord
 	add column has_queue boolean,
 	-- The page where a member joins the queue; the website is used without one.
 	add column queue_url text
-		check (queue_url ~ '^https://[^\s]+$' and char_length(queue_url) <= 300);
+		check (queue_url ~ '^https://[^\s]+$' and char_length(queue_url) <= 300),
+	-- How often the place must be renewed or logged in to. Null: the
+	-- landlord's page does not say.
+	add column queue_renew_months smallint check (queue_renew_months between 1 and 36),
+	-- Whether the landlord's page says that the queue costs money.
+	add column queue_costs boolean not null default false;
 
 comment on column public.landlord.has_queue is
 	'Whether the landlord has a queue of its own (spec 7.14); null when not checked.';
@@ -44,6 +49,25 @@ from (values
 ) as v (id, url)
 where l.id = v.id;
 
+-- Simrishamns Bostäder asks for a login every calendar year, which a renewal
+-- within 12 months always meets.
+update public.landlord l
+set queue_renew_months = v.months
+from (values
+	('heimstaden', 6),
+	('simrishamns_bostader', 12),
+	('stangastaden', 12),
+	('k2a', 12),
+	('byggvesta', 12),
+	('derome_fastighet', 12),
+	('sollentunahem', 24)
+) as v (id, months)
+where l.id = v.id;
+
+update public.landlord
+set queue_costs = true
+where id in ('skb', 'bostadsformedlingen_stockholm');
+
 -- Choose freely among applicants, or let through someone else's queue (MKB:
 -- Boplats Syd; Stena: its own queue is for its tenants only).
 update public.landlord
@@ -65,7 +89,9 @@ create function public.admin_save_landlord(
 	p_new boolean,
 	p_vacancy_url text default null,
 	p_queue text default null,
-	p_queue_url text default null
+	p_queue_url text default null,
+	p_queue_renew_months integer default null,
+	p_queue_costs boolean default false
 )
 returns void
 language plpgsql
@@ -81,7 +107,9 @@ begin
 		end if;
 		update public.landlord
 		set has_queue = case p_queue when 'yes' then true when 'no' then false end,
-			queue_url = case when p_queue = 'yes' then nullif(btrim(coalesce(p_queue_url, '')), '') end
+			queue_url = case when p_queue = 'yes' then nullif(btrim(coalesce(p_queue_url, '')), '') end,
+			queue_renew_months = case when p_queue = 'yes' then p_queue_renew_months end,
+			queue_costs = p_queue = 'yes' and coalesce(p_queue_costs, false)
 		where id = p_id;
 	end if;
 	perform private.log_admin_action(
@@ -90,9 +118,9 @@ begin
 end;
 $$;
 
-revoke all on function public.admin_save_landlord(text, text, text, text, boolean, text, text, text)
+revoke all on function public.admin_save_landlord(text, text, text, text, boolean, text, text, text, integer, boolean)
 	from public, anon;
-grant execute on function public.admin_save_landlord(text, text, text, text, boolean, text, text, text)
+grant execute on function public.admin_save_landlord(text, text, text, text, boolean, text, text, text, integer, boolean)
 	to authenticated;
 
 -- ---------------------------------------------------------------------------

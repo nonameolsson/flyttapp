@@ -14,5 +14,8 @@ in the household's areas that a member is not in (issue #222).
 - Landlords for students only are left as "not known", as the app does not ask
   who studies. So is Sveafastigheter, whose queue counts only in Stockholm and
   Visby: the catalog has one answer per landlord.
+- How often a place must be renewed is stored only where the landlord's page
+  says it, and fills in the form of someone who has joined. Otherwise the form
+  says that the app does not know, since an empty field means no reminder.
 - "Not interested" is the member's own and stays when they change household.
 - No notification. Someone who waits for years wants quiet in between.

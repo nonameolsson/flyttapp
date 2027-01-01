@@ -9,6 +9,11 @@ select test.assert(
 	'a landlord whose queue was read has the page to join it'
 );
 select test.assert(
+	(select queue_renew_months = 6 and not queue_costs from public.landlord where id = 'heimstaden')
+		and (select queue_costs from public.landlord where id = 'skb'),
+	'what the rules say about renewal and cost is known'
+);
+select test.assert(
 	(select not has_queue and queue_url is null from public.landlord where id = 'trianon'),
 	'a landlord without a queue says so'
 );
@@ -27,9 +32,12 @@ select test.assert(
 	(select has_queue and queue_url = 'https://example.se/ko' from public.landlord where id = 'kovard'),
 	'an admin adds a landlord with its queue'
 );
+select public.admin_save_landlord(
+	'kovard', 'Kövärden', 'Ystad', null, false, null, 'yes', 'https://example.se/ko', 6, true
+);
 select public.admin_save_landlord('kovard', 'Kövärden AB', 'Ystad', null, false);
 select test.assert(
-	(select has_queue and queue_url = 'https://example.se/ko' from public.landlord where id = 'kovard'),
+	(select has_queue and queue_url = 'https://example.se/ko' and queue_renew_months = 6 and queue_costs from public.landlord where id = 'kovard'),
 	'a save that does not mention the queue keeps it'
 );
 select test.assert_raises(
@@ -38,14 +46,19 @@ select test.assert_raises(
 	'the page to join must be https'
 );
 select test.assert_raises(
+	$$select public.admin_save_landlord('kovard', 'K', 'Ystad', null, false, null, 'yes', null, 37)$$,
+	'check constraint',
+	'a renewal is at most 36 months away'
+);
+select test.assert_raises(
 	$$select public.admin_save_landlord('kovard', 'K', 'Ystad', null, false, null, 'maybe')$$,
 	'invalid_queue',
 	'only yes, no and unknown are answers'
 );
-select public.admin_save_landlord('kovard', 'Kövärden', 'Ystad', null, false, null, 'no', 'https://example.se/ko');
+select public.admin_save_landlord('kovard', 'Kövärden', 'Ystad', null, false, null, 'no', 'https://example.se/ko', 6, true);
 select test.assert(
-	(select not has_queue and queue_url is null from public.landlord where id = 'kovard'),
-	'without a queue there is no page to join it'
+	(select not has_queue and queue_url is null and queue_renew_months is null and not queue_costs from public.landlord where id = 'kovard'),
+	'without a queue there is nothing more to say about it'
 );
 select public.admin_save_landlord('kovard', 'Kövärden', 'Ystad', null, false, null, 'unknown');
 select test.assert(

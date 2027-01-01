@@ -64,7 +64,9 @@ describe('parseLandlordForm', () => {
 				website: null,
 				vacancy_url: null,
 				queue: 'unknown',
-				queue_url: null
+				queue_url: null,
+				queue_renew_months: null,
+				queue_costs: false
 			}
 		});
 	});
@@ -79,6 +81,17 @@ describe('parseLandlordForm', () => {
 		expect(read({ queue: 'no', queue_url: 'not a page' })).toMatchObject({
 			ok: true,
 			value: { queue: 'no', queue_url: null }
+		});
+		const rules = { queue_renew_months: '12', queue_costs: 'on' };
+		expect(read({ queue: 'yes', ...rules })).toMatchObject({
+			value: { queue_renew_months: 12, queue_costs: true }
+		});
+		expect(read({ queue: 'no', ...rules })).toMatchObject({
+			value: { queue_renew_months: null, queue_costs: false }
+		});
+		expect(read({ queue: 'yes', queue_renew_months: '40' })).toEqual({
+			ok: false,
+			errors: { queue_renew_months: true }
 		});
 		expect(read({ queue: 'yes', queue_url: 'not a page' })).toEqual({
 			ok: false,

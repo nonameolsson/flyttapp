@@ -1,5 +1,6 @@
 import { m } from '#lib/paraglide/messages.js';
-import { parseQueueUrl } from '#lib/queues.ts';
+import { wholeNumber } from '#lib/typed-number.ts';
+import { MAX_RENEW_MONTHS, parseQueueUrl } from '#lib/queues.ts';
 import type { FetchedSourceName, LandlordQueue } from '#lib/supabase/database.types.ts';
 
 /**
@@ -27,6 +28,10 @@ export type Landlord = {
 	has_queue?: boolean | null;
 	/** The page where a member joins the queue. */
 	queue_url?: string | null;
+	/** How often the place in the queue must be renewed, when its page says so. */
+	queue_renew_months?: number | null;
+	/** Whether its page says that the queue costs money. */
+	queue_costs?: boolean;
 };
 
 /** Landlord ids that have an adapter. Add a new landlord adapter here too. */
@@ -132,9 +137,14 @@ export type LandlordInput = {
 	vacancy_url: string | null;
 	queue: LandlordQueue;
 	queue_url: string | null;
+	queue_renew_months: number | null;
+	queue_costs: boolean;
 };
 export type LandlordErrors = Partial<
-	Record<'name' | 'municipality' | 'website' | 'vacancy_url' | 'queue_url', true>
+	Record<
+		'name' | 'municipality' | 'website' | 'vacancy_url' | 'queue_url' | 'queue_renew_months',
+		true
+	>
 >;
 
 /** What the catalog says about a landlord's queue, as the admin form's answer. */
@@ -158,13 +168,18 @@ export function parseLandlordForm(
 	const vacancyUrl = parseWebsite(text('vacancy_url'));
 	const answer = text('queue');
 	const queue: LandlordQueue = answer === 'yes' || answer === 'no' ? answer : 'unknown';
-	// Only a landlord with a queue has a page to join it: what is left in the field otherwise is dropped.
+	// Only a landlord with a queue has more to say about it; the form hides the fields otherwise.
 	const queueUrl = queue === 'yes' ? parseQueueUrl(text('queue_url')) : null;
+	const typedMonths = queue === 'yes' ? text('queue_renew_months') : '';
+	const months = typedMonths === '' ? null : wholeNumber(typedMonths);
 	if (name === '' || name.length > 100) errors.name = true;
 	if (municipality === '' || municipality.length > 100) errors.municipality = true;
 	if (website === undefined) errors.website = true;
 	if (vacancyUrl === undefined) errors.vacancy_url = true;
 	if (queueUrl === undefined) errors.queue_url = true;
+	if (months !== null && !(Number.isInteger(months) && months >= 1 && months <= MAX_RENEW_MONTHS)) {
+		errors.queue_renew_months = true;
+	}
 	if (
 		Object.keys(errors).length > 0 ||
 		website === undefined ||
@@ -175,7 +190,16 @@ export function parseLandlordForm(
 	}
 	return {
 		ok: true,
-		value: { name, municipality, website, vacancy_url: vacancyUrl, queue, queue_url: queueUrl }
+		value: {
+			name,
+			municipality,
+			website,
+			vacancy_url: vacancyUrl,
+			queue,
+			queue_url: queueUrl,
+			queue_renew_months: months,
+			queue_costs: queue === 'yes' && text('queue_costs') !== ''
+		}
 	};
 }
 

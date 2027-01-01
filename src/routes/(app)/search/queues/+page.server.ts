@@ -53,7 +53,9 @@ async function context(locals: App.Locals) {
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase
 			.from('landlord')
-			.select('id, name, website, municipality, municipalities, has_queue, queue_url')
+			.select(
+				'id, name, website, municipality, municipalities, has_queue, queue_url, queue_renew_months, queue_costs'
+			)
 			.order('name')
 	]);
 	if (members.error || landlords.error) error(500, 'Queues could not be loaded');

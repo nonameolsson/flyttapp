@@ -16,6 +16,9 @@ export type QueueLandlord = Pick<
 	/** Null: nobody has checked, so it is never suggested. */
 	has_queue: boolean | null;
 	queue_url: string | null;
+	/** Null: the landlord's page does not say. */
+	queue_renew_months: number | null;
+	queue_costs: boolean;
 };
 
 export type QueueSuggestion = {
@@ -88,18 +91,22 @@ export function queueSuggestions({
 	};
 }
 
-/** Who is not in the queue, as the signed-in member reads it. */
+/**
+ * Who is not in the queue, as the signed-in member reads it. Null when nobody
+ * is: the list is of queues to join, so only a difference is worth a line.
+ */
 export function missingText(
 	missing: readonly string[],
 	me: string,
 	members: readonly { id: string; name: string }[]
-): string {
+): string | null {
+	if (missing.length === members.length) return null;
 	if (!missing.includes(me)) {
 		return m.queue_missing_other({
 			name: members.find((member) => member.id === missing[0])?.name ?? ''
 		});
 	}
-	return missing.length > 1 ? m.queue_missing_both() : m.queue_missing_you();
+	return m.queue_missing_you();
 }
 
 /** Where to join: the page an admin found, or the landlord's website. */

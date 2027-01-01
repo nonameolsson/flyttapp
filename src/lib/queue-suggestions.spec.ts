@@ -15,6 +15,8 @@ const landlord = (id: string, more: Partial<QueueLandlord> = {}): QueueLandlord 
 	website: 'https://example.se',
 	has_queue: true,
 	queue_url: null,
+	queue_renew_months: null,
+	queue_costs: false,
 	...more
 });
 const base = {
@@ -74,10 +76,11 @@ describe('missingText', () => {
 		{ id: 'me', name: 'Alex' },
 		{ id: 'sam', name: 'Sam' }
 	];
-	it('says who is not in the queue', () => {
+	it('says who is not in the queue, only when someone is', () => {
 		overwriteGetLocale(() => 'sv');
 		expect(missingText(['me'], 'me', members)).toBe('Du står inte i kön.');
-		expect(missingText(['me', 'sam'], 'me', members)).toBe('Ingen av er står i kön.');
+		expect(missingText(['me', 'sam'], 'me', members)).toBeNull();
+		expect(missingText(['me'], 'me', members.slice(0, 1))).toBeNull();
 		expect(missingText(['sam'], 'me', members)).toBe('Sam står inte i kön.');
 	});
 });

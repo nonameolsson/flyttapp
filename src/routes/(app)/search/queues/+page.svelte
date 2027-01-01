@@ -118,16 +118,37 @@
 
 	/** "I've joined": the form below, filled in with the landlord, the member and today. */
 	let joining = $state.raw<Record<string, string> | null>(null);
+	/** Landlords whose page to join was opened from here. */
+	let visited = $state<string[]>([]);
 	let addTitle = $state<HTMLElement>();
-	async function join({ landlord, missing }: QueueSuggestion) {
-		joining = { member: missing[0], landlord_id: landlord.id, joined_on: data.today };
-		await tick();
-		addTitle?.focus({ preventScroll: true });
+	let addAnswer = $state<HTMLElement>();
+	function goTo(place: HTMLElement | undefined) {
+		place?.focus({ preventScroll: true });
 		addTitle?.scrollIntoView({ block: 'start' });
 	}
+	async function join({ landlord, missing }: QueueSuggestion) {
+		joining = {
+			member: missing[0],
+			landlord_id: landlord.id,
+			joined_on: data.today,
+			renew_every_months: landlord.queue_renew_months?.toString() ?? ''
+		};
+		await tick();
+		goTo(addTitle);
+	}
+	const renewHint = $derived(
+		joining &&
+			(joining.renew_every_months ? m.queue_form_renew_known() : m.queue_form_renew_unknown())
+	);
 	$effect(() => {
 		// The form's own answer takes over from what was filled in.
 		if (form && ('added' in form || ('id' in form && form.id === 'new'))) joining = null;
+	});
+	$effect(() => {
+		// Whether the queue was added is said above the form, and the button is below it.
+		if (form && ('added' in form || ('saveError' in form && form.id === 'new'))) {
+			void tick().then(() => goTo(addAnswer));
+		}
 	});
 
 	function dueText(due: string, state: ReturnType<typeof queueState>): string {
@@ -285,11 +306,13 @@
 				{#each suggestions.shown as suggestion (suggestion.landlord.id)}
 					{@const { landlord, missing } = suggestion}
 					{@const url = joinUrl(landlord)}
+					{@const who = missingText(missing, me, names)}
 					{@const other = names.find(({ id }) => id === missing[0])?.name ?? ''}
 					<li class="queue">
 						<span class="queue-name">{landlord.name}</span>
-						<p>{missingText(missing, me, names)}</p>
-						<div class="queue-actions">
+						{#if who}<p>{who}</p>{/if}
+						{#if landlord.queue_costs}<p>{m.queue_suggest_costs()}</p>{/if}
+						<div class="queue-actions suggest-actions">
 							{#if url}
 								<a
 									class="button secondary"
@@ -297,37 +320,41 @@
 									target="_blank"
 									rel="noopener noreferrer external"
 									aria-label={m.queue_suggest_join_label({ queue: landlord.name })}
+									onclick={() => (visited = [...visited, landlord.id])}
 								>
 									{m.queue_suggest_join()}
 								</a>
 							{/if}
-							<button
-								type="button"
-								class="secondary"
-								aria-label={missing[0] === me
-									? m.queue_suggest_joined_label({ queue: landlord.name })
-									: m.queue_suggest_joined_other_label({ name: other, queue: landlord.name })}
-								onclick={() => join(suggestion)}
-							>
-								{missing[0] === me
-									? m.queue_suggest_joined()
-									: m.queue_suggest_joined_other({ name: other })}
-							</button>
-							<form
-								method="POST"
-								action="?/suggestion"
-								use:enhance={(input) => hide(landlord.id, landlord.name, true)(input)}
-							>
-								<input type="hidden" name="landlord" value={landlord.id} />
-								<input type="hidden" name="hidden" value="true" />
+							<div class="answers">
+								<!-- The next step once the landlord's page has been opened, so then it leads. -->
 								<button
-									type="submit"
-									class="link tap"
-									aria-label={m.queue_suggest_hide_label({ queue: landlord.name })}
+									type="button"
+									class={visited.includes(landlord.id) ? '' : 'link tap'}
+									aria-label={missing[0] === me
+										? m.queue_suggest_joined_label({ queue: landlord.name })
+										: m.queue_suggest_joined_other_label({ name: other, queue: landlord.name })}
+									onclick={() => join(suggestion)}
 								>
-									{m.queue_suggest_hide()}
+									{missing[0] === me
+										? m.queue_suggest_joined()
+										: m.queue_suggest_joined_other({ name: other })}
 								</button>
-							</form>
+								<form
+									method="POST"
+									action="?/suggestion"
+									use:enhance={(input) => hide(landlord.id, landlord.name, true)(input)}
+								>
+									<input type="hidden" name="landlord" value={landlord.id} />
+									<input type="hidden" name="hidden" value="true" />
+									<button
+										type="submit"
+										class="link tap"
+										aria-label={m.queue_suggest_hide_label({ queue: landlord.name })}
+									>
+										{m.queue_suggest_hide()}
+									</button>
+								</form>
+							</div>
 						</div>
 					</li>
 				{/each}
@@ -368,10 +395,12 @@
 		{m.queue_add_title()}
 	</h2>
 	{#if form && 'added' in form && form.added}
-		<p class="success" role="status">{m.queue_added({ queue: form.added })}</p>
+		<p class="success" role="status" tabindex="-1" bind:this={addAnswer}>
+			{m.queue_added({ queue: form.added })}
+		</p>
 	{/if}
 	{#if form && 'saveError' in form && formId === 'new'}
-		<p class="error" role="alert">
+		<p class="error" role="alert" tabindex="-1" bind:this={addAnswer}>
 			{form.saveError === 'queue_member_not_in_household'
 				? m.error_queue_member_not_in_household()
 				: m.error_generic()}
@@ -386,6 +415,7 @@
 			today={data.today}
 			values={joining ?? (formId === 'new' ? formValues : null)}
 			errors={formId === 'new' && !joining ? formErrors : {}}
+			{renewHint}
 		/>
 	{/key}
 </section>
@@ -466,6 +496,22 @@
 		margin: 0;
 	}
 
+	/* The answers stay together when they wrap under the button, clear of it. */
+	.suggest-actions {
+		gap: 0.25rem 1rem;
+	}
+
+	.answers {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1.25rem;
+	}
+
+	.answers .tap {
+		margin-block: 0;
+	}
+
 	.queue-edit {
 		margin-top: 0.5rem;
 	}
@@ -475,7 +521,7 @@
 		min-height: 2.75rem;
 		display: inline-flex;
 		align-items: center;
-		color: var(--color-action);
+		color: var(--color-accent);
 		font-weight: 600;
 	}
 

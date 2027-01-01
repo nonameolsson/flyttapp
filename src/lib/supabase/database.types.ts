@@ -2301,6 +2301,8 @@ export type Database = {
 					has_queue: boolean | null;
 					/** The page where a member joins the queue. */
 					queue_url: string | null;
+					queue_renew_months: number | null;
+					queue_costs: boolean;
 					created_at: string;
 				};
 				Insert: never;
@@ -2884,6 +2886,8 @@ export type Database = {
 					/** Left out, the queue stays as it is. */
 					p_queue?: LandlordQueue;
 					p_queue_url?: string | null;
+					p_queue_renew_months?: number | null;
+					p_queue_costs?: boolean;
 				};
 				Returns: undefined;
 			};
