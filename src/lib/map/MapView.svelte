@@ -670,6 +670,19 @@
 		growsFirst: true,
 		onmoving: (moving) => (sheetMoving = moving)
 	});
+
+	/** The map reaches down to the tabs, however much there is above it: search chips, a notice. */
+	function fitted(frame: HTMLElement) {
+		const main = frame.closest('main');
+		const fit = () =>
+			frame.style.setProperty('--map-top', `${frame.getBoundingClientRect().top + scrollY}px`);
+		fit();
+		if (!main) return;
+		const above = new ResizeObserver(fit);
+		// Whatever grows above it makes the page taller.
+		above.observe(main);
+		return () => above.disconnect();
+	}
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} bind:innerWidth />
@@ -860,6 +873,7 @@
 <div class="map-view">
 	<div
 		class="map-frame"
+		{@attach fitted}
 		style:--map-tools="{toolsHeight}px"
 		style:--sheet-room="calc({mapHeight - noteHeight}px - 1rem)"
 		bind:clientHeight={mapHeight}
@@ -1264,7 +1278,7 @@
 	   down to the tabs, and the sheet sits on it. */
 	.map-frame {
 		position: relative;
-		height: calc(100dvh - 8.5rem - var(--app-tabs-height) - var(--tab-bar-height));
+		height: calc(100dvh - var(--map-top, 16.5rem) - var(--tab-bar-height) - 0.5rem);
 		/* On a small or sideways screen low enough that the sheet stays above the tabs. */
 		min-height: min(24rem, max(18rem, 100dvh - 15rem));
 	}
@@ -1940,6 +1954,24 @@
 
 		.map-panel.grown {
 			max-height: calc(100% - 1rem);
+		}
+	}
+
+	@media (orientation: portrait) and (max-width: 39.99rem) {
+		.map-frame {
+			min-height: 15rem;
+		}
+
+		.sheet-card {
+			/* As much of the map stays in sight above the sheet, however low it is. */
+			max-height: max(
+				11rem,
+				calc(100dvh - var(--map-top, 16.5rem) - var(--tab-bar-height) - 4.5rem)
+			);
+		}
+
+		.tight .sheet-card {
+			max-height: var(--sheet-room);
 		}
 	}
 

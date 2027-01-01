@@ -29,4 +29,10 @@ describe('startPage', () => {
 	it('needs no other file, which may not be there', async () => {
 		expect(await startPage().text()).not.toMatch(/src=|href=|url\(/);
 	});
+
+	it('goes on to another page, whose address cannot end the script', async () => {
+		expect(await startPage().text()).toContain('var elsewhere = null;');
+		const html = await startPage('/search?q=</script>$&').text();
+		expect(html).toContain('var elsewhere = "/search?q=\\u003c/script>$&";');
+	});
 });

@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"app_name": "Flyttapp",
 	"nav_label": "Main menu",
+	"nav_cancel": "Cancel",
+	"home_glimpse_loading": "Loading the rest of the home …",
 	"nav_back_to": "Back to {name}",
 	"nav_sign_out": "Sign out",
 	"login_title": "Sign in",

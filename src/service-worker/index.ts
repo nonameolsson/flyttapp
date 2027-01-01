@@ -9,6 +9,7 @@
 import { version } from '$app/env';
 import { assets, immutable } from '$app/manifest';
 import { self as sw } from '$app/service-worker';
+import { lastPath } from '#lib/nav/last-place.ts';
 import { LatePage, mayBeSlow } from '#lib/no-page/late-page.ts';
 import { isStarting, startPage } from '#lib/no-page/start-page.ts';
 import { showAppBadge } from '#lib/notifications/app-badge.ts';
@@ -65,6 +66,8 @@ async function kept(path: string): Promise<Response> {
 }
 
 const latePage = new LatePage<Response>();
+/** When a tapped notification opened the app, which then starts where that leads. */
+let openedByPush = -Infinity;
 
 sw.addEventListener('fetch', (event) => {
 	if (event.request.method !== 'GET') return;
@@ -95,6 +98,15 @@ sw.addEventListener('fetch', (event) => {
 		const answer = async () => {
 			if (!mayBeSlow(url.pathname)) return ask();
 			const starting = await isStarting(sw.clients);
+			// Closed by the phone a while ago: on with the page the member was on.
+			if (starting && url.pathname === '/' && !url.search && Date.now() - openedByPush > 10_000) {
+				const last = await lastPath();
+				if (last) {
+					// The first page is on its way already, and is not needed.
+					event.waitUntil(event.preloadResponse.catch(() => undefined));
+					return startPage(last);
+				}
+			}
 			const response = await latePage.within(event.request.url, ask, starting);
 			return response ?? (starting ? startPage() : kept(SLOW));
 		};
@@ -243,6 +255,7 @@ sw.addEventListener('notificationclick', (event) => {
 				if (await askToShow(open, path)) return;
 				return open.navigate(target).then(() => undefined);
 			}
+			openedByPush = Date.now();
 			return sw.clients.openWindow(target).then(() => undefined);
 		});
 	event.waitUntil(Promise.all([opened, markOpened(path)]));

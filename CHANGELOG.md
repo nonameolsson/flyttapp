@@ -4,6 +4,20 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Appen är lättare att gå runt i på telefonen
+
+Sveper du tillbaka på en iPhone kommer du nu dit pilen leder, aldrig till en annan flik.
+
+Det här är också nytt på telefonen:
+
+- Trycker du på den öppna fliken kommer du tillbaka till listan där du var i den.
+- En bostad som tar tid att hämta visar genast adress, bild, hyra och rum.
+- Har din iPhone stängt appen i bakgrunden öppnas den där du var, om det är samma dag och högst tre timmar sedan.
+- Lägg till annons kommer upp nerifrån och stängs med Avbryt. Det du har skrivit finns kvar.
+- Kartan slutar ovanför flikarna, så att alla knappar syns.
+
+Spec: 7.8, 9.
+
 ## 2027-01-01 — Fixed — Husnyckeln syns medan appen startar på iPhone
 
 Öppnar du appen från hemskärmen på en iPhone ser du husnyckeln tills första sidan har kommit, i stället för en tom färg.

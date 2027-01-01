@@ -1027,6 +1027,11 @@ a {
 		font-size: min(1rem, 5.5vw, 21px);
 	}
 
+	/* Cancel stands beside the page's title. */
+	.app-header .bar-back .bar-cancel {
+		margin-right: 8px;
+	}
+
 	.app-header .bar-title {
 		flex: 1;
 		min-width: 0;
@@ -5280,6 +5285,24 @@ button.link.seat-action {
 		animation: page-uncover 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
 	}
 
+	/* A task of its own covers the page from below, and uncovers it. */
+	:root[data-page-move='up']::view-transition-old(root) {
+		animation: page-dim 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-page-move='up']::view-transition-new(root) {
+		animation: page-rise 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-page-move='down']::view-transition-old(root) {
+		z-index: 1;
+		animation: page-sink 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
+	:root[data-page-move='down']::view-transition-new(root) {
+		animation: page-undim 260ms cubic-bezier(0.32, 0.72, 0, 1) both;
+	}
+
 	/* Tabs and sections lie beside each other: the two pages pass side by side,
 	   the way the tab's mark goes and in step with it (tab-mark.ts). */
 	:root[data-tab-way='next']::view-transition-old(root) {
@@ -5331,6 +5354,30 @@ button.link.seat-action {
 @keyframes page-over {
 	from {
 		transform: translateX(100%);
+	}
+}
+
+@keyframes page-rise {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+@keyframes page-sink {
+	to {
+		transform: translateY(100%);
+	}
+}
+
+@keyframes page-dim {
+	to {
+		opacity: 0.5;
+	}
+}
+
+@keyframes page-undim {
+	from {
+		opacity: 0.5;
 	}
 }
 

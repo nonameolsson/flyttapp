@@ -31,13 +31,16 @@ export function readTabPlaces(): TabPlaces {
 export function rememberTabPlace(places: TabPlaces, tab: string, place: TabPlace): TabPlaces {
 	// The page its arrow leads to is no longer behind it in the history.
 	const opener = place.opener && { ...place.opener, steps: 0 };
-	const next = { ...places, [tab]: { ...place, opener } };
+	return keepTabPlaces({ ...places, [tab]: { ...place, opener } });
+}
+
+export function keepTabPlaces(places: TabPlaces): TabPlaces {
 	try {
-		sessionStorage.setItem(KEY, JSON.stringify(next));
+		sessionStorage.setItem(KEY, JSON.stringify(places));
 	} catch {
 		// Storage is off or full: kept until the next reload.
 	}
-	return next;
+	return places;
 }
 
 export function forgetTabPlaces() {

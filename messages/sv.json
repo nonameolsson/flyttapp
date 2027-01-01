@@ -2,6 +2,8 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"app_name": "Flyttapp",
 	"nav_label": "Huvudmeny",
+	"nav_cancel": "Avbryt",
+	"home_glimpse_loading": "Hämtar resten av bostaden …",
 	"nav_back_to": "Tillbaka till {name}",
 	"nav_sign_out": "Logga ut",
 	"login_title": "Logga in",

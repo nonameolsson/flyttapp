@@ -292,6 +292,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   where it was left, `TabIcon.svelte` holds the icons of the tab bar at
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
+  `tab-stack.ts` keeps only the open tab's pages in the browser's history, from an entry called
+  the base (`openAtBase()` and `layBehind()` in the (app) layout), so that the swipe back follows the
+  arrow: change tab only through `openTab()`. A page pushed without a tap is skipped by an iPhone's swipe.
+  A task that comes up from below with Cancel is named in `isTask()` (`top-bar.ts`).
+  `last-place.ts` is where the member was when the phone closed the app; the service worker starts there.
 - `src/lib/install/startup-images.ts`: the installed app's splash screen (spec 9):
   the iPhone screen sizes (also those of Display Zoom's Larger Text) with four pictures
   each in `static/startup` (light and dark, upright and sideways); `hooks.server.ts` puts the links in `src/app.html`. A new iPhone size is a line there and a run of
@@ -797,6 +802,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   compares it with `src/routes`). `ahead.ts` fetches the tabs, the open tab's
   sections and the homes on screen, with `WARM_HEADER`: a `load` that makes
   something costly must not do so for such a request (see `listings/[id]`).
+  `glimpse.ts` and `HomeGlimpse.svelte` are what shows of a tapped home until its page has come, read from
+  the open page's `listings` or `homes`: a new list of homes is found there only under those names.
 - `src/lib/pull/`: pull down to refresh the feed (spec 7.2), only in the installed
   app. `pull.ts` is the arithmetic, `PullToRefresh.svelte` the touch and the tag.
   It calls `reloadPage()` (`src/lib/instant/instant.ts`), which asks the server

@@ -69,6 +69,8 @@ svg { display: block; width: 152px; height: 97.7px; margin: 0 auto 28px; }
 	var upright = matchMedia('(orientation: portrait)').matches;
 	var tall = Math[upright ? 'max' : 'min'](screen.width, screen.height);
 	document.documentElement.style.setProperty('--middle', tall / 2 + 'px');
+	var elsewhere = __ELSEWHERE__;
+	if (elsewhere) return location.replace(elsewhere);
 	var opened = false;
 	function open() {
 		if (opened) return;
@@ -94,8 +96,16 @@ svg { display: block; width: 152px; height: 97.7px; margin: 0 auto 28px; }
 </body>
 </html>`;
 
-/** Holds nothing personal and no words, and needs no other file. */
-export const startPage = (): Response =>
-	new Response(HTML, {
-		headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
-	});
+/**
+ * Holds nothing personal and no words, and needs no other file. `elsewhere`: it
+ * opens that page instead, and stands in front of it until it has come. A redirect
+ * would do, but in Chromium it left a page that came after the start page empty.
+ */
+export const startPage = (elsewhere: string | null = null): Response =>
+	new Response(
+		// A function, so that no "$&" in the address is filled in; "<" could end the script.
+		HTML.replace('__ELSEWHERE__', () => JSON.stringify(elsewhere).replaceAll('<', '\\u003c')),
+		{
+			headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
+		}
+	);

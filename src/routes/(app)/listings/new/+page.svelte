@@ -3,7 +3,7 @@
 	import { PUBLIC_IOS_SHORTCUT_URL } from '$app/env/public';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Os } from '#lib/device.ts';
@@ -1246,6 +1246,10 @@
 							} catch {
 								// Storage off: nothing was kept.
 							}
+							// In the form's place: the way back from the home leads past it.
+							await goto(result.location, { replace: true, refreshAll: true });
+							busy = null;
+							return;
 						}
 						// On success the page moves to the new listing; on a refusal the
 						// form shows why. Either way the fields keep what was typed.

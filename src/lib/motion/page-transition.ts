@@ -7,6 +7,8 @@ import { isStepUp } from '#lib/nav/opened-from.ts';
  * - `forward`: a page opened from another one (a listing from the feed, the
  *   notifications from anywhere) slides in from the right.
  * - `back`: the way back slides it out again.
+ * - `up` and `down`: a task of its own (adding a home) comes up from below on a
+ *   phone, and goes down again.
  * - `switch`: changing tab, or section within a section menu. They lie beside each other, not on top:
  *   on a phone the pages pass sideways in the order of the tabs (`tabWay()`),
  *   on a wide screen they crossfade.
@@ -14,7 +16,7 @@ import { isStepUp } from '#lib/nav/opened-from.ts';
  *   section of admin: nine short pages gone through in a row, where the empty
  *   moment in the middle of a crossfade reads as a flash.
  */
-export type PageMove = 'forward' | 'back' | 'switch' | 'none';
+export type PageMove = 'forward' | 'back' | 'up' | 'down' | 'switch' | 'none';
 
 export type MovePage = {
 	routeId: string | null;
@@ -25,6 +27,8 @@ export type MovePage = {
 	opener?: string | null;
 	/** The section menu it is an entry of, when the screen shows one (tabs.ts). */
 	menu?: string | null;
+	/** A task of its own, on a phone (top-bar.ts). */
+	task?: boolean;
 };
 
 /**
@@ -45,6 +49,8 @@ const inAdmin = (page: MovePage) => `${page.routeId}/`.startsWith('/(app)/admin/
 export function pageMove(from: MovePage | null, to: MovePage | null, by: MoveBy): PageMove {
 	if (!from?.routeId || !to?.routeId) return 'none';
 	const move = moveBetween(from, to, by);
+	if (to.task && move === 'forward') return 'up';
+	if (from.task && move === 'back') return 'down';
 	return move === 'switch' && inAdmin(from) && inAdmin(to) ? 'none' : move;
 }
 

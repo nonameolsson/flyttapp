@@ -44,6 +44,14 @@ export function rememberBase(base: Base) {
 	}
 }
 
+export function forgetBase() {
+	try {
+		sessionStorage.removeItem(KEY);
+	} catch {
+		// Storage is off: nothing was kept.
+	}
+}
+
 /** Whether a tap on the open tab can step back to the page at the base: the tab's start, filters and all. */
 export function isStart(path: string, start: string): boolean {
 	const { pathname, searchParams } = new URL(path, 'http://x');
