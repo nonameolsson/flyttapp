@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Bestäm vad som händer med varje möbel
+
+Ni kan säga vilka möbler som följer med i flytten, och vilka ni säljer, ger bort eller slänger.
+
+Välj vid varje möbel under Vi > Era möbler, och tryck på Resten följer med när ni är klara. Det ni ska bli av med hamnar på listan Bli av med, och visas inte längre på ritningarna. Ångrar ni er står möbeln kvar på sin plats. Ni kan också lägga till en möbel ni inte har än och prova den på ritningen. Den hamnar på listan Köpa.
+
+Spec: 7.19, 7.21, 8. Page: /us/furniture.
+
 ## 2027-01-01 — Added — Bjud in vänner till flytten
 
 Ni kan skicka en länk där vännerna svarar vad de kan hjälpa till med.

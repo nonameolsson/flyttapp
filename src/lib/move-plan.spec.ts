@@ -166,7 +166,16 @@ describe('initialTasks', () => {
 			{ kind: 'notice', assignee_id: A, home_of: A, notice_months: 3, due_on: '2027-01-31' },
 			{ kind: 'notice', assignee_id: B, home_of: B, notice_months: 1, due_on: '2027-03-31' }
 		]);
-		expect(tasks).toHaveLength(9 + 3 * 2);
+		expect(tasks).toHaveLength(10 + 3 * 2);
+	});
+
+	it('sorts before anything is packed, six weeks before the move', () => {
+		const due = (moveIn: string) =>
+			initialTasks({ moveIn, contractOn: null, homes: [] }, TODAY).find((t) => t.kind === 'sorting')
+				?.due_on;
+		expect(due('2027-05-01')).toBe('2027-03-20');
+		// Less time than that: today, and never late from the start.
+		expect(due('2027-01-05')).toBe(TODAY);
 	});
 
 	it('leaves the old home out when nobody rents', () => {

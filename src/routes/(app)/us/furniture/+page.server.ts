@@ -1,8 +1,13 @@
 import { error, fail } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
 import { alikeNames, parseCount, parseFurnitureForm } from '#lib/furniture.ts';
+import { isGone, parseChoice, toGoThrough } from '#lib/furniture-choice.ts';
+import { floorPlansOf } from '#lib/listings/floor-plans.ts';
 import { listingName } from '#lib/listings/labels.ts';
+import { loadCurrentMove } from '#lib/server/move-plan.ts';
 import type { Actions, PageServerLoad } from './$types';
+
+const byName = new Intl.Collator('sv', { numeric: true });
 
 /**
  * The household's furniture (spec 7.21), saved once and tried in every home. Row-level security
@@ -11,13 +16,11 @@ import type { Actions, PageServerLoad } from './$types';
  */
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const from = url.searchParams.get('home');
-	const [furniture, home] = await Promise.all([
+	const [furniture, home, current] = await Promise.all([
 		locals.supabase
 			.from('furniture')
-			.select('id, name, width_cm, depth_cm, height_cm, in_parts, coming')
+			.select('id, name, width_cm, depth_cm, height_cm, in_parts, coming, choice, created_at')
 			.order('created_at')
-			// Several alike are added at the same moment.
-			.order('name')
 			.order('id'),
 		from
 			? locals.supabase
@@ -25,16 +28,62 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 					.select('id, title, address, type')
 					.eq('id', from)
 					.maybeSingle()
-			: null
+			: null,
+		loadCurrentMove(locals.supabase, locals.user!.id)
 	]);
+	// Several alike are added at the same moment: 2 before 10.
+	furniture.data?.sort(
+		(a, b) => a.created_at.localeCompare(b.created_at) || byName.compare(a.name, b.name)
+	);
 	if (furniture.error) {
 		console.error('Loading furniture failed', furniture.error.message);
 		error(500, 'The furniture could not be loaded');
 	}
 	// Only a way back: the page works without it.
 	const back = home?.data ?? null;
+	const move = current?.move ?? null;
+	const [places, sources, items] = move
+		? await Promise.all([
+				locals.supabase.from('furniture_place').select('furniture_id').eq('listing_id', move.id),
+				locals.supabase
+					.from('listing_source')
+					.select('floor_plans:raw_payload->floorPlans')
+					.eq('listing_id', move.id),
+				locals.supabase
+					.from('move_item')
+					.select('furniture_id, list, done_at, price, sold_for, link, note, assignee_id')
+					.not('furniture_id', 'is', null)
+			])
+		: [];
+	// Each only takes its own line with it.
+	for (const failed of [places?.error, sources?.error, items?.error])
+		if (failed) console.error('Loading furniture for the move failed', failed.code, failed.message);
+	const placed = new Set((places?.data ?? []).map(({ furniture_id }) => furniture_id));
+	const going = (items?.data ?? []).filter(({ list }) => list === 'part');
+	const rows = new Map((items?.data ?? []).map((item) => [item.furniture_id, item]));
+	const hasPlan = Boolean(move?.plan) && Boolean(items?.data);
 	return {
-		furniture: furniture.data,
+		furniture: toGoThrough(furniture.data, placed),
+		/** The move there is something to decide for, or null. */
+		move: move && {
+			id: move.id,
+			hasPlan: move.plan !== null,
+			/** The pieces on its drawing; null without one, when it says nothing that they are not. */
+			placed:
+				places?.data && sources?.data && floorPlansOf(move.id, sources.data).length > 0
+					? [...placed]
+					: null,
+			/** Sold, given away or thrown out already. */
+			gone: furniture.data.flatMap(({ id, choice }) =>
+				isGone(choice, rows.get(id), hasPlan) ? [id] : []
+			),
+			/** Something is written about it on the list, which another choice would remove. */
+			written: going.flatMap(({ furniture_id, done_at, ...item }) =>
+				done_at || Object.entries(item).some(([field, value]) => field !== 'list' && value !== null)
+					? [furniture_id]
+					: []
+			)
+		},
 		home: back && {
 			id: back.id,
 			name: listingName(back),
@@ -50,6 +99,7 @@ function typedValues(form: FormData) {
 		depth: formText(form, 'depth'),
 		height: formText(form, 'height'),
 		inParts: form.get('in_parts') !== null,
+		wanted: form.get('wanted') !== null,
 		count: formText(form, 'count')
 	};
 }
@@ -65,14 +115,26 @@ export const actions: Actions = {
 		}
 		const { data, error: saveError } = await locals.supabase
 			.from('furniture')
-			.insert(alikeNames(parsed.value.name, count).map((name) => ({ ...parsed.value, name })))
+			.insert(
+				alikeNames(parsed.value.name, count).map((name) => ({
+					...parsed.value,
+					name,
+					...(form.get('wanted') !== null && { choice: 'buy' as const })
+				}))
+			)
 			.select('id');
 		if (saveError) {
 			const full = saveError.message === 'too_much_furniture';
-			if (!full) console.error('Adding furniture failed', saveError.code, saveError.message);
-			return fail(full ? 400 : 500, {
+			const listFull = saveError.message.includes('too_many_items');
+			if (!full && !listFull)
+				console.error('Adding furniture failed', saveError.code, saveError.message);
+			return fail(full || listFull ? 400 : 500, {
 				id: 'new',
-				saveError: full ? ('full' as const) : ('failed' as const),
+				saveError: full
+					? ('full' as const)
+					: listFull
+						? ('listFull' as const)
+						: ('failed' as const),
 				values: typedValues(form)
 			});
 		}
@@ -84,40 +146,58 @@ export const actions: Actions = {
 		const id = formText(form, 'id');
 		const parsed = parseFurnitureForm(form);
 		if (!parsed.ok) return fail(400, { id, errors: parsed.errors, values: typedValues(form) });
+		const wanted = form.get('wanted') !== null;
 		const { data, error: saveError } = await locals.supabase
 			.from('furniture')
-			.update(parsed.value)
+			.update({ ...parsed.value, ...(wanted && { choice: 'buy' as const }) })
 			.eq('id', id)
-			.select('id');
+			.select('id, choice');
 		if (saveError || data.length === 0) {
-			if (saveError) console.error('Changing furniture failed', saveError.code, saveError.message);
-			return fail(saveError ? 500 : 404, {
+			const listFull = saveError?.message.includes('too_many_items');
+			if (saveError && !listFull)
+				console.error('Changing furniture failed', saveError.code, saveError.message);
+			return fail(listFull ? 400 : saveError ? 500 : 404, {
 				id,
-				saveError: 'failed' as const,
+				saveError: listFull ? ('listFull' as const) : ('failed' as const),
 				values: typedValues(form)
 			});
+		}
+		// No longer to be bought: they have it.
+		if (!wanted && data[0].choice === 'buy') {
+			const { error: boughtError } = await locals.supabase
+				.from('furniture')
+				.update({ choice: 'bring' })
+				.eq('id', id)
+				.eq('choice', 'buy');
+			if (boughtError) {
+				console.error('Changing furniture failed', boughtError.code, boughtError.message);
+				return fail(500, { id, saveError: 'failed' as const, values: typedValues(form) });
+			}
 		}
 		return { saved: id };
 	},
 
-	/** Whether a piece comes along to the new home; one that does not is left out of the estimate. */
-	coming: async ({ request, locals }) => {
+	/**
+	 * What becomes of a piece, or of several at once (issue #358). The database puts
+	 * what goes, and what is to be bought, on the shared lists. With `undecided`, a
+	 * piece that the other member has decided about meanwhile is left as it is.
+	 */
+	choose: async ({ request, locals }) => {
 		const form = await request.formData();
-		const id = formText(form, 'id');
-		const coming = formText(form, 'coming') === 'yes';
-		const { data, error: saveError } = await locals.supabase
-			.from('furniture')
-			.update({ coming })
-			.eq('id', id)
-			.select('id');
-		if (saveError || data.length === 0) {
-			if (saveError) console.error('Changing furniture failed', saveError.code, saveError.message);
-			// No row was changed: the other member has removed the piece.
-			return saveError
-				? fail(500, { id, actionError: 'coming' as const })
-				: fail(404, { id, actionError: 'gone' as const });
+		const ids = form.getAll('id').filter((id) => typeof id === 'string');
+		const choice = parseChoice(formText(form, 'choice'));
+		if (choice === undefined || ids.length === 0) return fail(400, {});
+		const change = locals.supabase.from('furniture').update({ choice }).in('id', ids);
+		const { data, error: saveError } = await (
+			form.get('undecided') === null ? change : change.is('choice', null)
+		).select('id');
+		if (saveError) {
+			const full = saveError.message.includes('too_many_items');
+			if (!full) console.error('Choosing furniture failed', saveError.code, saveError.message);
+			return fail(full ? 400 : 500, { full });
 		}
-		return { id, comingSaved: coming };
+		// The other member has removed the piece.
+		return data.length === 0 && ids.length === 1 ? fail(404, { gone: true }) : {};
 	},
 
 	/** Gone from every home's plan too. */

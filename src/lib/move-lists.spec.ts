@@ -40,6 +40,8 @@ const thing = (n: number, fields: Partial<MoveItem> = {}): MoveItem => ({
 	created_at: `2027-01-01T10:00:${String(n).padStart(2, '0')}Z`,
 	done_at: null,
 	done_by: null,
+	furniture_id: null,
+	furniture: null,
 	...fields
 });
 const at = '2027-01-02T10:00:00.000Z';

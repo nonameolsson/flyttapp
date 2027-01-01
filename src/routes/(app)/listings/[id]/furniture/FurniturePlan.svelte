@@ -1037,14 +1037,8 @@
 		toPicture();
 	}
 
-	/** What can be put out at once: all that comes along and is not on the drawing yet. */
-	const waiting = $derived(
-		data.furniture.filter(({ id, coming }) => coming !== false && !placeOf(id)).map(({ id }) => id)
-	);
-	/** What does not come along is not missed on the drawing. */
-	const total = $derived(
-		data.furniture.filter(({ id, coming }) => coming !== false || placeOf(id)).length
-	);
+	/** What can be put out at once: all that is not on the drawing yet. */
+	const waiting = $derived(data.furniture.filter(({ id }) => !placeOf(id)).map(({ id }) => id));
 
 	/** How it went for all of the pieces, said first in the list, as the list is higher than a phone. */
 	let wayAll = $state<HTMLElement>();
@@ -1316,7 +1310,14 @@
 			{@const moving = more && !in3d && !inPhoto}
 			<div class="chosen" role="group" aria-label={piece.name} bind:this={chosenCard}>
 				<div class="which">
-					<p><strong>{piece.name}</strong> <span class="muted">{pieceSize(piece)}</span></p>
+					<p>
+						<strong>{piece.name}</strong>
+						<span class="muted">
+							{[pieceSize(piece), piece.choice === 'buy' && m.furniture_wanted()]
+								.filter(Boolean)
+								.join(' · ')}
+						</span>
+					</p>
 					{#if undoable}
 						<button
 							type="button"
@@ -1669,7 +1670,7 @@
 					<Fold
 						row
 						title={m.fit_pieces_title()}
-						answer={m.fit_pieces_answer({ placed: pieces.length, total })}
+						answer={m.fit_pieces_answer({ placed: pieces.length, total: data.furniture.length })}
 						bind:open={rows.pieces}
 						bind:this={piecesFold}
 					>
@@ -1944,8 +1945,8 @@
 								<strong>{piece.name}</strong>
 							{/if}
 							<span class="muted">{pieceSize(piece)}</span>
-							{#if piece.coming === false}
-								<span class="muted not-coming">{m.furniture_not_coming()}</span>
+							{#if piece.choice === 'buy'}
+								<span class="muted not-owned">{m.furniture_wanted()}</span>
 							{/if}
 							{#if canAsk && wayIn.levels.has(piece.id)}
 								{@const level = wayIn.levels.get(piece.id)!}
@@ -1993,6 +1994,9 @@
 				</button>
 				<p class="muted small" id="way-check-hint">{m.way_check_hint()}</p>
 			</div>
+		{/if}
+		{#if data.leftBehind > 0}
+			<p class="muted">{m.fit_left_behind({ count: data.leftBehind })}</p>
 		{/if}
 		<p>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query -->
@@ -2378,7 +2382,7 @@
 	}
 
 	/* A line of its own, so that the buttons stay where the other rows have them. */
-	.not-coming,
+	.not-owned,
 	.gets-in {
 		display: block;
 	}

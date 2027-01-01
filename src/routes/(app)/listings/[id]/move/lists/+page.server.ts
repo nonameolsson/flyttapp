@@ -2,7 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { MAX_ADDRESS } from '#lib/address-message.ts';
 import { todayIn } from '#lib/queues.ts';
-import { loadItems } from '#lib/server/move-lists.ts';
+import { loadItems, loadUndecided } from '#lib/server/move-lists.ts';
 import { planOf } from '#lib/server/moving-boxes.ts';
 import { textProblem } from '#lib/viewing.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -27,8 +27,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	if (!listing.data) error(404, 'Not found');
 	// The lists belong to the plan, which is made first.
 	if (!plan) redirect(303, resolve('/(app)/listings/[id]/move', { id: params.id }));
-	const [items, move] = await Promise.all([
+	const [items, undecided, move] = await Promise.all([
 		loadItems(locals.supabase, plan),
+		loadUndecided(locals.supabase),
 		locals.supabase
 			.from('move_plan')
 			.select('move_in_on, new_address, move_task (id, kind, done_at)')
@@ -42,6 +43,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	return {
 		listing: listing.data,
 		items,
+		/** How many pieces of furniture nobody has decided about. */
+		undecided: undecided ?? 0,
 		/** For the message with the new address; null when it could not be read. */
 		moveIn: move.data?.move_in_on ?? null,
 		/** The home is theirs already: the message says it in the past. */

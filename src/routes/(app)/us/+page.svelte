@@ -127,14 +127,18 @@
 					href: resolve('/(app)/us/furniture'),
 					label: m.furniture_title(),
 					icon: 'sofa',
-					answer:
+					answer: [
 						data.furniture === null
 							? ''
 							: data.furniture === 0
 								? m.us_furniture_none()
 								: data.furniture === 1
 									? m.us_furniture_one()
-									: m.us_furniture({ count: data.furniture })
+									: m.us_furniture({ count: data.furniture }),
+						data.undecided > 0 ? m.furniture_decide_left({ count: data.undecided }) : ''
+					]
+						.filter(Boolean)
+						.join(' · ')
 				},
 				{
 					href: resolve('/(app)/search/places'),

@@ -8,6 +8,7 @@
 		piece = null,
 		values = null,
 		errors = {},
+		wanting = false,
 		submit,
 		unsaved = $bindable(false),
 		oncancel
@@ -20,9 +21,12 @@
 			depth: string;
 			height: string;
 			inParts: boolean;
+			wanted: boolean;
 			count: string;
 		} | null;
 		errors?: FurnitureErrors;
+		/** A new piece starts as one they don't have yet. */
+		wanting?: boolean;
 		submit: SubmitFunction;
 		/** Something is typed that would be lost by closing the form. */
 		unsaved?: boolean;
@@ -62,6 +66,11 @@
 	let inParts = $state(values?.inParts ?? piece?.in_parts ?? false);
 
 	// svelte-ignore state_referenced_locally
+	const wantedFirst = piece ? piece.choice === 'buy' : wanting;
+	// svelte-ignore state_referenced_locally
+	let wanted = $state(values?.wanted ?? wantedFirst);
+
+	// svelte-ignore state_referenced_locally
 	let count = $state(values?.count || '1');
 
 	$effect(() => {
@@ -71,6 +80,7 @@
 			depth !== (piece?.depth_cm.toString() ?? '') ||
 			height !== (piece?.height_cm?.toString() ?? '') ||
 			inParts !== (piece?.in_parts ?? false) ||
+			wanted !== wantedFirst ||
 			(!piece && count !== '1');
 	});
 
@@ -175,6 +185,10 @@
 	<label class="switch">
 		<input type="checkbox" name="in_parts" bind:checked={inParts} />
 		{m.furniture_in_parts()}
+	</label>
+	<label class="switch">
+		<input type="checkbox" name="wanted" bind:checked={wanted} />
+		{m.furniture_want()}
 	</label>
 	{#if errors.count}
 		<p class="error" role="alert" id="furniture-count-error">

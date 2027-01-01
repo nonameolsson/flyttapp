@@ -1,12 +1,23 @@
 <script lang="ts">
-	import { tick } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { tick, untrack } from 'svelte';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import {
+		alikeUndecided,
+		CHOICES,
+		goes,
+		leftToDecide,
+		parseChoice,
+		type FurnitureChoice
+	} from '#lib/furniture-choice.ts';
 	import { stepBackTo } from '#lib/nav/opened-from.ts';
 	import { fresh } from '#lib/optimistic/fresh.ts';
-	import { confirmed, kept } from '#lib/optimistic/optimistic.svelte.ts';
+	import { confirmed, kept, Optimistic, resend } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { Removal } from '#lib/viewing/removal.svelte.ts';
+	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
 	import FurnitureForm from './FurnitureForm.svelte';
 	import type { PageProps } from './$types';
 
@@ -22,6 +33,16 @@
 		if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		if (stepBackTo(event.currentTarget.pathname)) event.preventDefault();
 	}
+	/** Where a new piece is tried: the drawing they came from, or that of the home they move to. */
+	const placing = $derived(
+		drawing
+			? `${drawing}&pieces`
+			: data.move?.placed
+				? `${resolve('/(app)/listings/[id]/furniture', { id: data.move.id })}?pieces`
+				: null
+	);
+	/** From the list of what to buy: the form is for a piece they don't have. */
+	const wanting = untrack(() => page.url.searchParams.has('wanted'));
 
 	let editing = $state<string | null>(null);
 	/** What is typed and not saved, in the open piece and in the form for a new one. */
@@ -44,14 +65,176 @@
 	/** What could not be done with a piece: said beside its button, which may be far down the list. */
 	const failedAt = $derived(form && 'actionError' in form ? form.actionError : null);
 	const added = $derived(form && 'added' in form ? form.added : null);
-	const comingSaved = $derived.by(() => {
-		if (!form || !('comingSaved' in form)) return '';
-		const name = data.furniture.find((piece) => piece.id === form.id)?.name;
-		if (!name) return '';
-		return form.comingSaved
-			? m.furniture_coming_saved({ name })
-			: m.furniture_not_coming_saved({ name });
-	});
+	type Piece = (typeof data.furniture)[number];
+	/** A choice shows at the tap: there may be many pieces to go through. */
+	const choices = new Optimistic<Piece>();
+	const pieces = $derived(data.furniture.map((piece) => choices.over(piece.id, piece)));
+	const undecided = $derived(leftToDecide(pieces));
+	const placed = $derived(data.move?.placed ? new Set(data.move.placed) : null);
+	const label: Record<FurnitureChoice, () => string> = {
+		bring: m.furniture_choice_bring,
+		sell: m.furniture_choice_sell,
+		give: m.furniture_choice_give,
+		throw: m.furniture_choice_throw,
+		buy: m.furniture_wanted
+	};
+	const goneLabel: Partial<Record<FurnitureChoice, () => string>> = {
+		sell: m.furniture_gone_sell,
+		give: m.furniture_gone_give,
+		throw: m.furniture_gone_throw
+	};
+	const gone = $derived(new Set(data.move?.gone));
+	const here = $derived(pieces.filter(({ id }) => !gone.has(id)));
+	const away = $derived(pieces.filter(({ id }) => gone.has(id)));
+	let awayOpen = $state(false);
+
+	/**
+	 * Where the piece is in the move, in a few words. In a move there is always something
+	 * to say, so that no row changes its height under the finger.
+	 */
+	function status(piece: Piece): string | null {
+		if (piece.choice === 'buy') return m.furniture_wanted();
+		if (gone.has(piece.id)) return goneLabel[piece.choice ?? 'buy']?.() ?? null;
+		if (goes(piece.choice))
+			return data.move?.hasPlan ? m.furniture_on_list() : m.furniture_not_coming();
+		// Marked before there were choices, or the choice shows only when the piece is opened.
+		if (!piece.choice && piece.coming === false) return m.furniture_not_coming();
+		if (!data.move) return null;
+		if (!placed) return piece.choice ? m.furniture_on_way() : m.furniture_undecided();
+		return placed.has(piece.id) ? m.furniture_placed() : m.furniture_unplaced();
+	}
+
+	function chosen(form: FormData) {
+		const value = form.get('choice');
+		return parseChoice(typeof value === 'string' ? value : '') ?? null;
+	}
+
+	/** What was just done to one piece that turned into something else, or to several, with a way back. */
+	type Step = { ids: string[]; back: FurnitureChoice | null; text: string };
+	const undoable = new Removal<Step>(() => {});
+	/** The piece chosen about last: the others like it can go the same way. */
+	let last = $state<string | null>(null);
+	/** The second half of a double tap must not take the choice back. */
+	let tapped = { id: '', at: -Infinity };
+
+	/** Saves a choice for one piece, or the same for several. */
+	function save(ids: string[], name: string | null): SubmitFunction {
+		let why: 'full' | 'gone' | null = null;
+		const send = choices.submit({
+			key: ids,
+			change: (form) => {
+				const choice = chosen(form);
+				return (now) => ({ ...now, choice, coming: choice === null || choice === 'bring' });
+			},
+			retry: true,
+			onfailed: () => undoable.take(),
+			failed: () =>
+				why === 'full'
+					? m.furniture_lists_full()
+					: why === 'gone'
+						? m.furniture_gone()
+						: name
+							? m.save_failed_for({ name })
+							: m.save_failed()
+		});
+		return async (input) => {
+			const answered = await send(input);
+			return async (outcome) => {
+				const { result } = outcome;
+				why =
+					result.type !== 'failure'
+						? null
+						: result.data?.full
+							? 'full'
+							: result.data?.gone
+								? 'gone'
+								: null;
+				await answered?.(outcome);
+				if (why === 'gone') await dropGone();
+			};
+		};
+	}
+
+	function choose(piece: Piece): SubmitFunction {
+		const send = save([piece.id], piece.name);
+		return (input) => {
+			const now = performance.now();
+			if (tapped.id === piece.id && now - tapped.at < 400) return input.cancel();
+			const next = chosen(input.formData);
+			if (
+				data.move?.written.includes(piece.id) &&
+				!goes(next) &&
+				!confirm(m.furniture_choice_confirm({ name: piece.name }))
+			)
+				return input.cancel();
+			tapped = { id: piece.id, at: performance.now() };
+			last = piece.id;
+			if (piece.choice === 'buy')
+				undoable.start({
+					ids: [piece.id],
+					back: 'buy',
+					text: m.furniture_bought_done({ name: piece.name })
+				});
+			else undoable.take();
+			return send(input);
+		};
+	}
+
+	/** The same choice for several that nobody has decided about. */
+	function chooseAll(some: Piece[], choice: FurnitureChoice, text: string) {
+		const ids = some.map(({ id }) => id);
+		post(ids, choice, true);
+		undoable.start({ ids, back: null, text });
+	}
+	function post(ids: string[], choice: FurnitureChoice | null, undecidedOnly = false) {
+		resend(
+			new URL('?/choose', location.href),
+			[
+				...ids.map((id): [string, string] => ['id', id]),
+				['choice', choice ?? ''],
+				...(undecidedOnly ? [['undecided', '1'] as [string, string]] : [])
+			],
+			save(ids, null)
+		);
+	}
+	function undo() {
+		const step = undoable.take();
+		if (!step) return;
+		post(step.ids, step.back);
+		void tick().then(() =>
+			(document.getElementById(`change-${step.ids[0]}`) ?? listTitle)?.focus({
+				preventScroll: true
+			})
+		);
+	}
+	function theRest() {
+		const rest = here.filter(({ choice }) => !choice);
+		chooseAll(
+			rest,
+			'bring',
+			rest.length === 1
+				? m.furniture_rest_one({ name: rest[0].name })
+				: m.furniture_rest_done({ count: rest.length })
+		);
+		void tick().then(() => endLine?.focus({ preventScroll: true }));
+	}
+	const toList = $derived(
+		data.move && `${resolve('/(app)/listings/[id]/move/lists', { id: data.move.id })}?list=part`
+	);
+	function sameFor(piece: Piece, alike: Piece[]) {
+		if (!piece.choice) return;
+		chooseAll(alike, piece.choice, m.furniture_same_done({ count: alike.length + 1 }));
+		void tick().then(() =>
+			document.getElementById(`change-${piece.id}`)?.focus({ preventScroll: true })
+		);
+	}
+	let endLine = $state<HTMLElement>();
+
+	/** The other member decides on their own phone: what they did shows when this one is looked at again. */
+	function lookAgain() {
+		if (document.visibilityState === 'visible' && data.move && navigator.onLine)
+			void fresh(() => {});
+	}
 	const problemsOf = (id: string) => ({
 		values: formId === id && form && 'values' in form ? form.values : null,
 		errors: (formId === id && form && 'errors' in form && form.errors) || {}
@@ -81,7 +264,7 @@
 		await tick();
 		listTitle?.focus({ preventScroll: true });
 	}
-	const save = kept({
+	const saveEdit = kept({
 		reset: false,
 		navigate: false,
 		after: (type) => {
@@ -94,8 +277,10 @@
 	<title>{m.furniture_title()} · {m.nav_us()} · {m.app_name()}</title>
 </svelte:head>
 
+<svelte:document onvisibilitychange={lookAgain} />
+
 <h1>{m.furniture_title()}</h1>
-<p class="intro">{m.furniture_empty()}</p>
+{#if !data.move || data.furniture.length === 0}<p class="intro">{m.furniture_empty()}</p>{/if}
 {#if data.home}
 	<p>
 		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query -->
@@ -105,111 +290,165 @@
 	</p>
 {/if}
 
-<!-- The row and its button show it too; this is for those who listen. -->
-<p class="visually-hidden" role="status">{comingSaved}</p>
+{#snippet choosing(piece: Piece)}
+	<form method="POST" action="?/choose" class="choosing" use:enhance={choose(piece)}>
+		<input type="hidden" name="id" value={piece.id} />
+		{#if piece.choice === 'buy'}
+			<button
+				type="submit"
+				name="choice"
+				value="bring"
+				class="chip"
+				aria-label={m.furniture_bought_label({ name: piece.name })}
+			>
+				{m.furniture_bought()}
+			</button>
+		{:else}
+			<div class="chips" role="group" aria-label={m.furniture_choose({ name: piece.name })}>
+				{#each CHOICES as choice (choice)}
+					<!-- A tap on the chosen one takes it back. -->
+					<button
+						type="submit"
+						name="choice"
+						value={piece.choice === choice ? '' : choice}
+						class="chip"
+						aria-pressed={piece.choice === choice}
+					>
+						{label[choice]()}
+					</button>
+				{/each}
+			</div>
+		{/if}
+	</form>
+{/snippet}
+
+{#snippet row(piece: Piece)}
+	{@const now = status(piece)}
+	{@const alike = last === piece.id && piece.choice !== 'buy' ? alikeUndecided(here, piece) : []}
+	<li>
+		<div class="piece">
+			<p>
+				<strong>{piece.name}</strong>
+				<span class="muted">{pieceSize(piece)}</span>
+				{#if now}
+					<span class="muted status">
+						{#if data.move && alike.length > 0 && piece.choice}
+							<button
+								type="button"
+								class="link tap"
+								aria-label={m.furniture_same_label({ name: piece.name, count: alike.length })}
+								onclick={() => sameFor(piece, alike)}
+							>
+								{alike.length === 1
+									? m.furniture_same_one()
+									: m.furniture_same({ count: alike.length })}
+							</button>
+						{:else}
+							{now}
+						{/if}
+					</span>
+				{/if}
+			</p>
+			<button
+				type="button"
+				class="link tap"
+				id="change-{piece.id}"
+				aria-expanded={editing === piece.id}
+				aria-label={m.furniture_edit_label({ name: piece.name })}
+				onclick={() => toggle(piece.id)}
+			>
+				{m.furniture_edit()}
+			</button>
+		</div>
+		{#if data.move}{@render choosing(piece)}{/if}
+		{#if editing === piece.id}
+			<div class="edit">
+				<FurnitureForm
+					{piece}
+					{...problemsOf(piece.id)}
+					submit={saveEdit}
+					bind:unsaved={editUnsaved}
+					oncancel={() => closeEdit(piece.id)}
+				/>
+				{#if formId === piece.id && form && 'saveError' in form}
+					<p class="error" role="alert">
+						{form.saveError === 'listFull' ? m.furniture_lists_full() : m.error_generic()}
+					</p>
+				{/if}
+				{#if !data.move}{@render choosing(piece)}{/if}
+				<form
+					method="POST"
+					action="?/remove"
+					use:enhance={confirmed(
+						() => m.furniture_remove_confirm({ name: piece.name }),
+						kept({
+							navigate: false,
+							after: (type) => {
+								if (type !== 'success') return;
+								void tick().then(() => (listTitle ?? addTitle)?.focus({ preventScroll: true }));
+							}
+						})
+					)}
+				>
+					<input type="hidden" name="id" value={piece.id} />
+					<button type="submit" class="danger">{m.furniture_remove()}</button>
+					{#if formId === piece.id && failedAt === 'remove'}
+						<p class="error" role="alert">{m.error_generic()}</p>
+					{/if}
+				</form>
+			</div>
+		{/if}
+	</li>
+{/snippet}
+
 {#if data.furniture.length > 0 || failedAt}
 	<section class="card" aria-labelledby="furniture-title">
 		<h2 id="furniture-title" tabindex="-1" bind:this={listTitle}>{m.furniture_saved()}</h2>
+		{#if data.move}
+			<p class="left" class:going={undecided > 0} role="status">
+				{undecided > 0 ? m.furniture_decide_left({ count: undecided }) : m.furniture_decide_done()}
+			</p>
+			<p class="muted small">
+				{m.furniture_decide_hint()}
+				{#if data.move.hasPlan}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `toList` -->
+					<a class="tap" href={toList}>
+						{m.furniture_to_list()}
+					</a>
+				{/if}
+			</p>
+		{/if}
 		{#if failedAt && formId !== editing}
 			<p class="error" role="alert">
-				{failedAt === 'gone' ? m.furniture_gone() : m.error_generic()}
+				{m.error_generic()}
 			</p>
 		{/if}
 		<ul>
-			{#each data.furniture as piece (piece.id)}
-				<li>
-					<div class="piece">
-						<p>
-							<strong>{piece.name}</strong>
-							<span class="muted">{pieceSize(piece)}</span>
-							{#if piece.coming === false}
-								<span class="muted not-coming">{m.furniture_not_coming()}</span>
-							{/if}
-						</p>
-						<button
-							type="button"
-							class="link tap"
-							id="change-{piece.id}"
-							aria-expanded={editing === piece.id}
-							aria-label={m.furniture_edit_label({ name: piece.name })}
-							onclick={() => toggle(piece.id)}
-						>
-							{m.furniture_edit()}
-						</button>
-					</div>
-					{#if editing === piece.id}
-						<div class="edit">
-							<FurnitureForm
-								{piece}
-								{...problemsOf(piece.id)}
-								submit={save}
-								bind:unsaved={editUnsaved}
-								oncancel={() => closeEdit(piece.id)}
-							/>
-							{#if formId === piece.id && form && 'saveError' in form}
-								<p class="error" role="alert">{m.error_generic()}</p>
-							{/if}
-							<!-- Saved at once, so apart from the name and size above. -->
-							<form
-								method="POST"
-								action="?/coming"
-								use:enhance={kept({
-									reset: false,
-									navigate: false,
-									// A save moves the focus to the top of the page: back to the button.
-									after: (type) => {
-										if (failedAt === 'gone') return void dropGone();
-										if (type !== 'success') return;
-										void tick().then(() =>
-											document
-												.getElementById(`coming-change-${piece.id}`)
-												?.focus({ preventScroll: true })
-										);
-									}
-								})}
-							>
-								<input type="hidden" name="id" value={piece.id} />
-								<input type="hidden" name="coming" value={piece.coming === false ? 'yes' : 'no'} />
-								<p class="muted small" id="coming-{piece.id}">{m.furniture_coming_hint()}</p>
-								<button
-									type="submit"
-									class="secondary"
-									id="coming-change-{piece.id}"
-									aria-describedby="coming-{piece.id}"
-								>
-									{piece.coming === false ? m.furniture_coming_yes() : m.furniture_coming_no()}
-								</button>
-								{#if formId === piece.id && failedAt === 'coming'}
-									<p class="error" role="alert">{m.error_generic()}</p>
-								{/if}
-							</form>
-							<form
-								method="POST"
-								action="?/remove"
-								use:enhance={confirmed(
-									() => m.furniture_remove_confirm({ name: piece.name }),
-									kept({
-										navigate: false,
-										after: (type) => {
-											if (type !== 'success') return;
-											void tick().then(() =>
-												(listTitle ?? addTitle)?.focus({ preventScroll: true })
-											);
-										}
-									})
-								)}
-							>
-								<input type="hidden" name="id" value={piece.id} />
-								<button type="submit" class="danger">{m.furniture_remove()}</button>
-								{#if formId === piece.id && failedAt === 'remove'}
-									<p class="error" role="alert">{m.error_generic()}</p>
-								{/if}
-							</form>
-						</div>
-					{/if}
-				</li>
-			{/each}
+			{#each here as piece (piece.id)}{@render row(piece)}{/each}
 		</ul>
+		{#if data.move && here.length > 0}
+			<div class="end" tabindex="-1" bind:this={endLine}>
+				{#if undecided > 0}
+					<button type="button" class="secondary" onclick={theRest}>{m.furniture_rest()}</button>
+				{:else}
+					<p>
+						{m.furniture_decide_done()}
+						{#if data.move.hasPlan && pieces.some(({ choice }) => goes(choice))}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `toList` -->
+							<a class="tap" href={toList}>{m.furniture_to_list()}</a>
+						{/if}
+					</p>
+				{/if}
+			</div>
+		{/if}
+		{#if away.length > 0}
+			<details class="away" bind:open={awayOpen}>
+				<summary>{m.furniture_group_gone()} <span class="count">{away.length}</span></summary>
+				<ul>
+					{#each away as piece (piece.id)}{@render row(piece)}{/each}
+				</ul>
+			</details>
+		{/if}
 	</section>
 {/if}
 
@@ -221,22 +460,35 @@
 				{added.ids.length > 1
 					? m.furniture_added_many({ count: added.ids.length, name: added.name })
 					: m.furniture_added({ name: added.name })}
-				{#if data.home}
+				{#if placing}
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above, with a query -->
-					<a class="tap" href="{drawing}&pieces" onclick={toDrawing}>{m.furniture_place_it()}</a>
+					<a class="tap" href={placing} onclick={toDrawing}>{m.furniture_place_it()}</a>
 				{/if}
 			</p>
 		{/if}
 	</div>
 	{#if formId === 'new' && form && 'saveError' in form}
 		<p class="error" role="alert">
-			{form.saveError === 'full' ? m.furniture_full() : m.error_generic()}
+			{form.saveError === 'full'
+				? m.furniture_full()
+				: form.saveError === 'listFull'
+					? m.furniture_lists_full()
+					: m.error_generic()}
 		</p>
 	{/if}
 	{#key adds}
-		<FurnitureForm {...problemsOf('new')} submit={add} bind:unsaved={addUnsaved} />
+		<FurnitureForm
+			{...problemsOf('new')}
+			wanting={wanting && adds === 0}
+			submit={add}
+			bind:unsaved={addUnsaved}
+		/>
 	{/key}
 </section>
+
+{#if undoable.what}
+	<UndoSlip removal={undoable} text={(step: Step) => step.text} onundo={undo} />
+{/if}
 
 <style>
 	.card {
@@ -267,26 +519,78 @@
 
 	.piece {
 		display: flex;
+		/* With large text Change goes under, so that no word is cut in two. */
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.25rem 0.75rem;
 	}
 
 	.piece p {
+		flex: 1 1 8rem;
 		min-width: 0;
 		overflow-wrap: anywhere;
 	}
 
 	/* As high as a thumb, also where only its text shows. */
-	.piece .link.tap {
+	.piece > .link.tap {
 		flex: none;
 		min-width: 2.75rem;
 		margin-block: 0;
 		text-align: end;
 	}
 
-	.not-coming {
+	.status {
 		display: block;
+	}
+
+	.choosing {
+		margin: 0.35rem 0 0;
+	}
+
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+
+	/* Narrow: two by two rather than one left over. */
+	@media (max-width: 23rem) {
+		.chips {
+			display: grid;
+			/* And one by one when the text is large. */
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+		}
+
+		.chips .chip {
+			width: 100%;
+			justify-content: center;
+		}
+	}
+
+	.card .left {
+		padding-block: 0.4rem;
+		font-weight: 700;
+	}
+
+	/* How much is left stays in sight all the way down the list. */
+	.left.going {
+		position: sticky;
+		top: var(--app-tabs-height);
+		z-index: 2;
+		background: var(--color-surface);
+		border-bottom: 1px solid var(--color-keyline);
+	}
+
+	.end:focus {
+		outline: none;
+	}
+
+	.away summary {
+		min-height: 2.75rem;
+		align-content: center;
+		font-weight: 700;
+		cursor: pointer;
 	}
 
 	.edit {

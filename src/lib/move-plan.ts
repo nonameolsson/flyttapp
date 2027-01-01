@@ -25,6 +25,7 @@ import type {
 export const MOVE_TASK_KINDS = [
 	'notice',
 	'contract',
+	'sorting',
 	'movers',
 	'electricity',
 	'broadband',
@@ -46,6 +47,8 @@ export const MOVE_TASK_KINDS = [
  * month's notice for the old home.
  */
 const DAYS_FROM_MOVE_IN = {
+	// Selling takes longest, and nothing should be packed in vain.
+	sorting: -42,
 	movers: -42,
 	electricity: -35,
 	broadband: -28,
@@ -442,6 +445,7 @@ export function planState(
 const titles: Record<Exclude<MoveTaskKind, 'custom'>, typeof m.move_task_notice> = {
 	notice: m.move_task_notice,
 	contract: m.move_task_contract,
+	sorting: m.move_task_sorting,
 	movers: m.move_task_movers,
 	electricity: m.move_task_electricity,
 	broadband: m.move_task_broadband,

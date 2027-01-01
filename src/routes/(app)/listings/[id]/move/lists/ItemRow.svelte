@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { copyText } from '#lib/copy.ts';
 	import {
 		HOWS,
@@ -139,6 +140,10 @@
 
 	async function copyAd() {
 		const lines = [m.lists_ad({ name: item.name })];
+		if (item.furniture)
+			lines.push(
+				m.lists_ad_size({ width: item.furniture.width_cm, depth: item.furniture.depth_cm })
+			);
 		if (item.price !== null) lines.push(m.lists_ad_price({ amount: kronor(item.price) }));
 		copied = await copyText(lines.join('\n'));
 	}
@@ -295,7 +300,10 @@
 						m.lists_how(),
 						HOWS.map((value) => ({ value, label: hows[value]() })),
 						item.how,
-						(value) => onchange({ how: value as MoveItem['how'] })
+						// A piece of furniture is always on its way somewhere while it is on this list:
+						// taking the choice back takes it off, as on the furniture's own page.
+						(value) =>
+							value || !item.furniture_id ? onchange({ how: value as MoveItem['how'] }) : onremove()
 					)}
 				{/if}
 				{#if members.length > 1}
@@ -347,7 +355,14 @@
 						{/if}
 					</div>
 				{/if}
-				{@render text('name', telling ? m.lists_name_tell() : m.lists_name(), MAX_NAME)}
+				{#if item.furniture_id}
+					<p class="small">
+						{m.lists_furniture_own()}
+						<a class="tap" href={resolve('/(app)/us/furniture')}>{m.lists_furniture()} →</a>
+					</p>
+				{:else}
+					{@render text('name', telling ? m.lists_name_tell() : m.lists_name(), MAX_NAME)}
+				{/if}
 				<div class="ways">
 					<button type="button" class="secondary" onclick={onopen}>{m.lists_close()}</button>
 					<button type="button" class="link" onclick={onremove}>{m.lists_remove()}</button>

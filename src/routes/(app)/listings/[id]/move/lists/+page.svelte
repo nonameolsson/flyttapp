@@ -57,6 +57,7 @@
 				url: here,
 				key: keptListsKey(data.userId, listingId),
 				items: data.items,
+				undecided: data.undecided,
 				me: data.userId
 			})
 	);
@@ -354,6 +355,14 @@
 		void refocus(() => document.getElementById(`tick-${now.id}`));
 	}
 
+	/** A piece still to buy is only on the list and among the furniture: it goes from both. */
+	const removedText = (item: MoveItem) =>
+		item.list === 'buy' && item.furniture_id && !item.done_at
+			? m.lists_furniture_removed({ name: item.name })
+			: item.furniture_id && !item.done_at
+				? m.lists_furniture_undecided({ name: item.name })
+				: m.lists_removed({ name: spoken(item) });
+
 	function remove(item: MoveItem) {
 		const next = nextAfter(item.id);
 		ticked.take();
@@ -362,7 +371,7 @@
 		if (soldId === item.id) soldId = null;
 		removal.start(item);
 		if (known?.id === item.id) known = null;
-		announced = m.lists_removed({ name: spoken(item) });
+		announced = removedText(item);
 		void refocus(() => document.getElementById(next));
 	}
 
@@ -511,6 +520,20 @@
 	{/if}
 </div>
 
+{#if (list === 'part' && sync.undecided > 0) || list === 'buy'}
+	<p class="to-furniture">
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved here, with a query -->
+		<a
+			class="tap"
+			href="{resolve('/(app)/us/furniture')}{list === 'buy' ? '?wanted#add-title' : ''}"
+		>
+			{list === 'part'
+				? m.lists_furniture_left({ count: sync.undecided })
+				: m.lists_furniture_buy()} →
+		</a>
+	</p>
+{/if}
+
 {#if empty}
 	<p class="muted">
 		{emptyText[list]()}
@@ -603,12 +626,7 @@
 {/if}
 
 {#if removal.what}
-	<UndoSlip
-		{removal}
-		text={(item: MoveItem) => m.lists_removed({ name: spoken(item) })}
-		onundo={undoRemove}
-		said
-	/>
+	<UndoSlip {removal} text={(item: MoveItem) => removedText(item)} onundo={undoRemove} said />
 {:else if added.what}
 	<UndoSlip removal={added} text={(what: { text: string }) => what.text} onundo={undoAdded} said />
 {:else}
@@ -623,6 +641,10 @@
 <style>
 	.views {
 		margin-bottom: 0.9rem;
+	}
+
+	.to-furniture {
+		margin: 0 0 0.9rem;
 	}
 
 	.add {

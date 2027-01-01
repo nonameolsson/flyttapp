@@ -1160,6 +1160,7 @@
 								class:selected={selected === piece.id}
 								class:backed={hasBack(piece.name)}
 								class:bent
+								class:wanted={piece.choice === 'buy'}
 								data-piece={piece.id}
 								style:left="{place.x * 100}%"
 								style:top="{place.y * 100}%"
@@ -1168,11 +1169,11 @@
 								style:--turn="{place.turn}deg"
 								style:--reach-x="{Math.min(0, (w - TOUCH_PX) / 2)}px"
 								style:--reach-y="{Math.min(0, (d - TOUCH_PX) / 2)}px"
-								aria-label={m.fit_piece_label({
+								aria-label="{m.fit_piece_label({
 									name: piece.name,
 									width: piece.width_cm,
 									depth: piece.depth_cm
-								})}
+								})}{piece.choice === 'buy' ? `, ${m.furniture_wanted()}` : ''}"
 								aria-pressed={selected === piece.id}
 								aria-describedby="fit-keys"
 								onclick={(event) => {
@@ -2068,6 +2069,17 @@
 	.piece.bent {
 		border: 0;
 		background: none;
+	}
+
+	/* Not owned yet: an outline to fill. */
+	.piece.wanted:not(.bent) {
+		border-style: dashed;
+		background: color-mix(in srgb, var(--color-drawing) 55%, transparent);
+	}
+
+	.wanted path {
+		fill: color-mix(in srgb, var(--color-drawing) 55%, transparent);
+		stroke-dasharray: 8 5;
 	}
 
 	/* What is chosen is the L, not the floor in its bend. */

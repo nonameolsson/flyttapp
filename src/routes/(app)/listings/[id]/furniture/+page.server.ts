@@ -8,6 +8,7 @@ import {
 	parseRooms,
 	parseScaleForm
 } from '#lib/furniture.ts';
+import { inNewHome } from '#lib/furniture-choice.ts';
 import {
 	mirrorBox,
 	mirrorLine,
@@ -86,7 +87,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.maybeSingle(),
 		locals.supabase
 			.from('furniture')
-			.select('id, name, width_cm, depth_cm, height_cm, in_parts, coming')
+			.select('id, name, width_cm, depth_cm, height_cm, in_parts, coming, choice')
 			.order('created_at')
 			// Several alike are added at the same moment.
 			.order('name')
@@ -169,6 +170,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const own = ownOpenings(correction);
 	const scale = of(scales.data);
 	const adPhotos = listing_image.toSorted((a, b) => a.position - b.position).map(({ url }) => url);
+	// What goes stays off the drawing, with its place kept in case the household changes its mind.
+	const pieces = (furniture.data ?? []).filter(inNewHome);
+	const shown = new Set(pieces.map(({ id }) => id));
+	const standing = (places.data ?? []).filter(({ furniture_id }) => shown.has(furniture_id));
 	return {
 		listing: home,
 		/** The way the balcony faces, as a member picked or the ad says (7.18). */
@@ -182,7 +187,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			own: (photos.data ?? []).map(({ id }) => id),
 			ad: adPhotos
 		},
-		furniture: furniture.data ?? [],
+		furniture: pieces,
+		/** How many pieces are not shown, as they do not come along. */
+		leftBehind: (furniture.data?.length ?? 0) - pieces.length,
 		/**
 		 * The plan is shown left to right. Everything about it here is turned already, and what
 		 * the page saves is turned back.
@@ -192,7 +199,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			...turn(scale, mirrorScale),
 			north: turn(scale.north, mirrorTurn)
 		},
-		places: (places.data ?? [])
+		places: standing
 			.filter((place) => place.plan_url === plan)
 			.map((place) => turn(place, mirrorPlace)),
 		/** The home's other drawings, which are printed together with this one. */
@@ -201,7 +208,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.map(({ url }) => ({
 				measured: [...(scales.data ?? []), ...measures].some((row) => row.plan_url === url),
 				hasRooms: roomsOf(url, rooms.data ?? [], readings.data ?? []).length > 0,
-				placed: (places.data ?? [])
+				placed: standing
 					.filter((place) => place.plan_url === url)
 					.map(({ furniture_id }) => furniture_id)
 			})),

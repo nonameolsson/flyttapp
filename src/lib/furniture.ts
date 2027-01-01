@@ -1,4 +1,5 @@
 import { formText } from '#lib/form.ts';
+import type { FurnitureChoice } from '#lib/furniture-choice.ts';
 import { decimalNumber } from '#lib/typed-number.ts';
 
 /**
@@ -17,8 +18,10 @@ export type Furniture = {
 	height_cm?: number | null;
 	/** Taken apart when it is moved, such as a bed frame. */
 	in_parts?: boolean;
-	/** False for a piece that will not come along to the new home. */
+	/** False for a piece that is not carried along to the new home. */
 	coming?: boolean;
+	/** What becomes of it in the move (`furniture-choice.ts`); null while nobody has decided. */
+	choice?: FurnitureChoice | null;
 };
 
 export type Point = { x: number; y: number };
