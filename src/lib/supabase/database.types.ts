@@ -147,7 +147,8 @@ export type SummaryField =
 	| 'contact'
 	| 'photo'
 	| 'household_size'
-	| 'move_in';
+	| 'move_in'
+	| 'guarantor';
 
 /** A document landlords usually ask for, on the "ready to apply" checklist (spec 7.5). */
 export type ApplicationItem =
@@ -217,6 +218,8 @@ export type SummaryPayload = {
 	children?: number;
 	/** The `move_in` group: the later of the members' target move-in dates. */
 	move_in?: string;
+	/** The `guarantor` group, only when the household has one. Never who it is. */
+	guarantor?: true;
 	members: SummaryMember[];
 };
 
@@ -482,6 +485,8 @@ export type Database = {
 					/** How many will live in the home (spec 7.5); null adults counts the members. */
 					adults: number | null;
 					children: number;
+					/** Whether someone guarantees the rent (spec 7.5); never who. */
+					has_guarantor: boolean;
 					/** Monthly cost estimates (spec 7.2): SEK per m² and month. */
 					cost_electricity_per_m2: number;
 					cost_heating_per_m2: number;
@@ -509,6 +514,7 @@ export type Database = {
 					summary_intro?: string | null;
 					adults?: number | null;
 					children?: number;
+					has_guarantor?: boolean;
 					cost_electricity_per_m2?: number;
 					cost_heating_per_m2?: number;
 					cost_water_month?: number;

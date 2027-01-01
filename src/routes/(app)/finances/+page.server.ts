@@ -9,19 +9,29 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals }) => {
 	// Row-level security limits every query to this household. No await parent():
 	// it would wait for the layout's queries before these could start.
-	const [members, finances, checks] = await Promise.all([
+	const [members, finances, checks, links] = await Promise.all([
 		locals.supabase.from('profile').select('id, email, display_name').order('created_at'),
 		locals.supabase.from('finance_profile').select('*'),
-		locals.supabase.from('application_check').select('*')
+		locals.supabase.from('application_check').select('*'),
+		// The links in use, for who sees the guarantor.
+		locals.supabase
+			.from('share_link')
+			.select('fields')
+			.is('revoked_at', null)
+			.gt('expires_at', new Date().toISOString())
 	]);
 	if (members.error || finances.error) error(500, 'Finances could not be loaded');
 	// The checklist is a help: without it the card shows every item as missing.
 	if (checks.error) console.error('Loading the checklist failed', checks.error.message);
 
+	if (links.error) console.error('Loading the links failed', links.error.message);
+	const showing = links.data?.filter(({ fields }) => fields.includes('guarantor')).length ?? 0;
+
 	return {
 		members: members.data,
 		finances: finances.data,
-		checks: checks.data ?? []
+		checks: checks.data ?? [],
+		guarantorLinks: { showing, without: (links.data?.length ?? 0) - showing }
 	};
 };
 
@@ -32,6 +42,15 @@ function typedValues(form: FormData): Record<string, string> {
 		if (typeof value === 'string') values[key] = value;
 	}
 	return values;
+}
+
+async function householdId(locals: App.Locals): Promise<string | null> {
+	const { data } = await locals.supabase
+		.from('profile')
+		.select('household_id')
+		.eq('id', locals.user!.id)
+		.single();
+	return data?.household_id ?? null;
 }
 
 export const actions: Actions = {
@@ -90,11 +109,25 @@ export const actions: Actions = {
 		return { member, saved: true };
 	},
 
+	/** Whether someone guarantees the rent, a yes or no: never who it is (spec 7.5, 10). */
+	guarantor: async ({ request, locals }) => {
+		const has_guarantor = (await request.formData()).get('has_guarantor') === 'on';
+		const { error: saveError } = await locals.supabase
+			.from('household')
+			.update({ has_guarantor })
+			.eq('id', (await householdId(locals)) ?? '');
+		if (saveError) {
+			console.error('Saving the guarantor failed', saveError.code, saveError.message);
+			return fail(500, { guarantorFailed: true });
+		}
+		return { guarantorSaved: true };
+	},
+
 	/** Adults and children who will live in the home, for the landlord summary (spec 7.5). */
 	size: async ({ request, locals }) => {
 		const form = await request.formData();
-		const [{ data: profile }, { count }] = await Promise.all([
-			locals.supabase.from('profile').select('household_id').eq('id', locals.user!.id).single(),
+		const [household, { count }] = await Promise.all([
+			householdId(locals),
 			locals.supabase.from('profile').select('id', { count: 'exact', head: true })
 		]);
 		if (!count) return fail(500, { sizeError: m.error_generic() });
@@ -106,7 +139,7 @@ export const actions: Actions = {
 		const { error: saveError } = await locals.supabase
 			.from('household')
 			.update(parsed.value)
-			.eq('id', profile?.household_id ?? '');
+			.eq('id', household ?? '');
 		if (saveError) {
 			console.error('Saving the household size failed', saveError.code, saveError.message);
 			return fail(500, { sizeError: m.error_generic() });
