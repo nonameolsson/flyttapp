@@ -19,6 +19,13 @@ Det du bockar av, skriver eller fotar sparas i telefonen om du har blivit utlogg
 Förut kunde det se sparat ut men försvinna. Det gäller flyttlådorna, listorna, besiktningen och visningen.
 
 Spec: 7.15, 7.19.
+## 2027-01-01 — Fixed — Qasa och Boio är pausade
+
+Appen hämtar inga nya bostäder från Qasa och Boio just nu, och säger det där ni väljer källor.
+
+Bostäder ni redan har därifrån ligger kvar, men de uppdateras inte. Kolla annonsen innan ni hör av er. Hyresvärdarnas egna sidor läses som förut, och bostäder ni hittar själva kan ni lägga till.
+
+Spec: 5, 7.1, 7.10, 7.22. Page: /search/areas.
 
 ## 2027-01-01 — Added — Färdiga meddelanden till vännerna som hjälper till
 
