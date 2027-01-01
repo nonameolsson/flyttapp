@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick as afterUpdate } from 'svelte';
 	import { onMount } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
@@ -352,6 +353,7 @@
 		after: (type) => {
 			if (type !== 'success') return;
 			const saved = editing;
+			if (saved) delete typed[saved];
 			editing = null;
 			savedId = saved;
 			announced = m.move_saved();
@@ -379,7 +381,9 @@
 	const addTask = kept({
 		after: (type) => {
 			// Ready for the next one.
-			if (type === 'success') document.getElementById('title-new')?.focus({ preventScroll: true });
+			if (type !== 'success') return;
+			delete typed.new;
+			document.getElementById('title-new')?.focus({ preventScroll: true });
 		}
 	});
 	/** The task form that came back: "new" or a task's id. */
@@ -390,17 +394,49 @@
 	const added = $derived(form?.added as { id: string; title: string | null } | undefined);
 	const rescheduled = $derived(form?.rescheduled as { moved: number; kept: number } | undefined);
 
-	/** The task opened among the next few; the first one always is. */
-	let opened = $state('');
+	/** The tasks opened among the next few; the first one always is. */
+	const opened = new SvelteSet<string>();
+	// A form that came back shows what is wrong.
+	$effect(() => {
+		if (backId && backId !== 'new') opened.add(backId);
+	});
+
+	/**
+	 * What is typed in the plan's forms and not saved, by "new" or a task's id:
+	 * they are made again when the plan folds or unfolds.
+	 */
+	const typed = $state<Record<string, Record<string, string>>>({});
+	function keepTyped() {
+		for (const form of document.querySelectorAll<HTMLFormElement>('form.task-form')) {
+			const changed = [...form.elements].some((field) =>
+				field instanceof HTMLSelectElement
+					? [...field.options].some((option) => option.selected !== option.defaultSelected)
+					: (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) &&
+						field.value !== field.defaultValue
+			);
+			if (!changed) continue;
+			const fields = Object.fromEntries(
+				[...new FormData(form)].filter((field): field is [string, string] => {
+					return typeof field[1] === 'string';
+				})
+			);
+			typed[fields.id ?? 'new'] = fields;
+		}
+	}
 
 	async function unfold() {
+		keepTyped();
 		open = true;
 		await afterUpdate();
 		document.getElementById('move-title')?.focus({ preventScroll: true });
 	}
 	async function foldUp() {
-		open = adding = changingDate = false;
-		editing = null;
+		keepTyped();
+		open = changingDate = false;
+		// What is half written stays open.
+		adding &&= 'new' in typed;
+		if (editing && editing in typed) opened.add(editing);
+		else editing = null;
 		await afterUpdate();
 		const title = document.getElementById('move-title');
 		title?.scrollIntoView({ block: 'center' });
@@ -453,7 +489,7 @@
 		<TaskForm
 			listingId={data.listing.id}
 			{members}
-			values={backId === 'new' ? backValues : null}
+			values={typed.new ?? (backId === 'new' ? backValues : null)}
 			errors={backId === 'new' ? backErrors : null}
 			submit={addTask}
 		/>
@@ -500,7 +536,7 @@
 						type="button"
 						class="name"
 						aria-expanded={full}
-						onclick={() => (opened = full ? '' : task.id)}
+						onclick={() => (full ? opened.delete(task.id) : opened.add(task.id))}
 					>
 						{title}
 						<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m4 2 4 4-4 4" /></svg>
@@ -515,7 +551,8 @@
 				</span>
 				{#if members.length > 1}<span>· {who(task)}</span>{/if}
 			</p>
-			{#if full}
+			<!-- Only hidden when folded, so that what is typed in it stays. -->
+			<div hidden={!full}>
 				{#if savedId === task.id}<p class="success">{m.move_saved()}</p>{/if}
 				{#if !task.done_at}
 					{#if task.kind === 'notice' && task.notice_months}
@@ -580,7 +617,7 @@
 							{task}
 							appTitle={taskTitle({ ...task, title: null }, language, reader)}
 							{members}
-							values={backId === task.id ? backValues : null}
+							values={typed[task.id] ?? (backId === task.id ? backValues : null)}
 							errors={backId === task.id ? backErrors : null}
 							submit={saveTask}
 							warn={(due: string) =>
@@ -600,7 +637,7 @@
 						</form>
 					</details>
 				</div>
-			{/if}
+			</div>
 		</div>
 	</li>
 {/snippet}
@@ -615,7 +652,7 @@
 			<ul>
 				{#each upNext as task, i (task.id)}{@render row(
 						task,
-						i === 0 || opened === task.id || backId === task.id,
+						i === 0 || opened.has(task.id),
 						i > 0
 					)}{/each}
 			</ul>
@@ -871,6 +908,15 @@
 		margin-top: 0;
 	}
 
+	/* The count goes under the title when large text leaves no room beside it. */
+	.next h2,
+	.opened h2 {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0 0.6rem;
+	}
+
 	.next h2:focus,
 	.opened h2:focus {
 		outline: none;
@@ -925,12 +971,10 @@
 
 	/* As on the home's page: words, not part of the heading's capitals. */
 	.so-far {
-		margin-left: 0.35rem;
 		font-family: var(--font-carbon);
 		font-size: 1rem;
 		letter-spacing: 0;
 		text-transform: none;
-		white-space: nowrap;
 		color: var(--color-carbon);
 	}
 
@@ -1044,6 +1088,9 @@
 	.body {
 		padding-top: 0.55rem;
 		overflow-wrap: anywhere;
+		/* Only long words, and with a hyphen: large text leaves little room. */
+		hyphens: auto;
+		hyphenate-limit-chars: 6 3 3;
 	}
 
 	.body p {
@@ -1069,13 +1116,22 @@
 		position: relative;
 	}
 
-	.closed .name::after {
+	.name::after {
 		content: '';
 		position: absolute;
+		inset: -0.65rem 0;
+	}
+
+	.closed .name::after {
 		inset: -0.5rem 0 -1rem;
 	}
 
+	.closed .name {
+		position: static;
+	}
+
 	.name {
+		position: relative;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;

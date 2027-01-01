@@ -86,12 +86,20 @@
 	let answering = $state('');
 	const answered: SubmitFunction = (input) => {
 		answering = String(input.submitter?.getAttribute('value'));
+		const pressed = input.submitter;
 		return kept({
-			settled: () => (answering = ''),
+			settled: () => {
+				answering = '';
+				// It was off meanwhile, which took the focus from it.
+				void refocus(() => pressed);
+			},
 			// To what stands there now: the answer, or the question again.
 			after: () =>
 				void refocus(
-					() => document.getElementById('search-answer') ?? document.getElementById('search-title')
+					() =>
+						document.getElementById('search-answer') ??
+						document.getElementById('search-title') ??
+						document.getElementById('search-error')
 				)
 		})(input);
 	};
@@ -268,7 +276,14 @@
 	</span>
 {/snippet}
 
+{#snippet searchError()}
+	{#if form && 'searchError' in form}
+		<p class="error" role="alert" id="search-error" tabindex="-1">{m.error_generic()}</p>
+	{/if}
+{/snippet}
+
 {#snippet search()}
+	{#if !askSearch}{@render searchError()}{/if}
 	{#if form && 'searchOver' in form && !askSearch}
 		<div class="answer" role="status" id="search-answer" tabindex="-1">
 			<p class="success">{form.searchOver ? m.move_search_off() : m.move_search_on()}</p>
@@ -286,6 +301,7 @@
 		<section class="card next" aria-labelledby="search-title">
 			{#if !data.plan}<p class="box-label">{m.move_offer_title()}</p>{/if}
 			<h2 id="search-title" tabindex="-1">{m.move_search_title()}</h2>
+			{@render searchError()}
 			<p>{m.move_search_body()}</p>
 			<!-- Alike: only the member knows which is theirs. -->
 			<form method="POST" action="?/search" use:enhance={answered} class="ways">
