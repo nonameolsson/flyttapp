@@ -13,6 +13,7 @@ Har ni hittat en skriver ni adressen och inflyttningsdagen, och kommer direkt ti
 Den som bjuds in slipper frågorna om önskemål när ni redan har bostäder på gång, och kommer direkt dit ni är.
 
 Spec: 7.1, 7.13.
+
 ## 2027-01-01 — Added — Bjud in vänner till flytten
 
 Ni kan skicka en länk där vännerna svarar vad de kan hjälpa till med.
