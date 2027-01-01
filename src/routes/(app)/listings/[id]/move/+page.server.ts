@@ -16,8 +16,15 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const current = await loadCurrentMove(locals.supabase, locals.user!.id);
 	// Notices and old links lead here; a tapped offer goes on to the form.
-	if (current?.move?.id === params.id)
-		redirect(303, `${resolve('/(app)/move')}${url.searchParams.has('new') ? '?new' : ''}`);
+	if (current?.move?.id === params.id) {
+		const task = url.searchParams.get('task');
+		const query = task
+			? `?task=${encodeURIComponent(task)}`
+			: url.searchParams.has('new')
+				? '?new'
+				: '';
+		redirect(303, `${resolve('/(app)/move')}${query}`);
+	}
 
 	const [listing, plan, members, inspection, boxes] = await Promise.all([
 		locals.supabase

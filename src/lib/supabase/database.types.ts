@@ -2384,6 +2384,12 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			move_task_notice: {
+				Row: MoveTaskNoticeRow;
+				Insert: MoveTaskNoticeRow;
+				Update: never;
+				Relationships: [];
+			};
 			rating_notice: {
 				Row: RatingNoticeRow;
 				Insert: RatingNoticeRow;
@@ -2892,6 +2898,11 @@ export type Database = {
 			pending_rating_notices: {
 				Args: { p_listing?: string | null };
 				Returns: PendingRatingRecipient[];
+			};
+			/** Server only (secret key): who to tell that they were given a moving task (spec 7.4). */
+			pending_move_task_notices: {
+				Args: { p_plan?: string | null };
+				Returns: PendingTaskRecipient[];
 			};
 			ask_opinion: { Args: { p_listing: string; p_stage: OpinionStage }; Returns: undefined };
 			take_back_question: {
@@ -3535,6 +3546,8 @@ export type NotificationKind =
 	| 'opinion'
 	/** Friends have answered the invite to help with the move (spec 7.19). */
 	| 'helper_answer'
+	/** The other member has given the member a task of the moving plan (spec 7.19). */
+	| 'task_given'
 	/** The other member has rated a home after a viewing. */
 	| 'rating';
 
@@ -3790,6 +3803,8 @@ export type MoveTaskRow = Required<MoveTaskFields> & {
 	/** The notice period of the rented home the task is about, if any. */
 	notice_months: number | null;
 	done_at: string | null;
+	/** Who ticked it, set by the database; null for old ticks. */
+	done_by: string | null;
 	contact_id: string | null;
 	/** What came of the latest call, while the task is open. */
 	call_result: 'waiting' | 'no_answer' | null;
@@ -3856,6 +3871,26 @@ export type ListingRatingRow = Required<ListingRatingFields> & {
 	updated_at: string;
 	/** The member was not at the viewing, so there are no values. */
 	not_there: boolean;
+};
+
+export type MoveTaskNoticeRow = {
+	task_id: string;
+	user_id: string;
+	given_by: string;
+	created_at: string;
+};
+
+/** One entry of public.pending_move_task_notices(): a member, and the tasks the other one gave them. */
+export type PendingTaskRecipient = Omit<PendingStatusRecipient, 'changes'> & {
+	items: {
+		created_at: string;
+		given_by: string;
+		other_name: string | null;
+		listing_id: string;
+		task: Pick<MoveTaskRow, 'id' | 'kind' | 'title' | 'due_on' | 'home_of'> & {
+			home_name: string | null;
+		};
+	}[];
 };
 
 export type RatingNoticeRow = { listing_id: string; user_id: string; created_at: string };

@@ -15,6 +15,8 @@ import {
 	parsePlanForm,
 	parseTaskForm,
 	nearDate,
+	changedFields,
+	openShares,
 	planState,
 	rescheduledDates,
 	suggestedDate,
@@ -611,5 +613,49 @@ describe('firstFollowUp', () => {
 		expect(firstFollowUp(task, '2027-03-01', '2027-01-19')).toBe('2027-01-20');
 		expect(firstFollowUp(task, '2027-03-01', '2027-01-25')).toBe('2027-01-28');
 		expect(firstFollowUp({ ...task, due_on: null }, '2027-03-01', '2027-01-04')).toBe('2027-01-07');
+	});
+});
+
+describe('changedFields', () => {
+	const value = {
+		title: 'Ring Telia',
+		due_on: '2027-01-08',
+		due_changed: true,
+		assignee_id: null,
+		note: null
+	};
+	it('leaves out what stands as it did when the form was opened', () => {
+		const form = new FormData();
+		const fields = { title: 'Ring Telia', due_on: '2027-01-08', assignee_id: '', note: '' };
+		for (const [name, now] of Object.entries(fields)) {
+			form.set(name, now);
+			form.set(`was_${name}`, name === 'title' ? 'Ring' : now);
+		}
+		expect(changedFields(form, value)).toEqual({ title: 'Ring Telia' });
+		form.set('was_due_on', '');
+		expect(changedFields(form, value)).toEqual({
+			title: 'Ring Telia',
+			due_on: '2027-01-08',
+			due_changed: true
+		});
+	});
+	it('keeps everything from a form that does not say', () => {
+		expect(changedFields(new FormData(), value)).toEqual(value);
+	});
+});
+
+describe('openShares', () => {
+	const task = (assignee_id: string | null, done_at: string | null = null) => ({
+		assignee_id,
+		done_at
+	});
+	it('counts what is left, by who does it', () => {
+		expect(
+			openShares([task('me'), task('sam'), task('sam'), task(null), task('me', 'done')], 'me')
+		).toEqual({ mine: 1, theirs: 2, both: 1 });
+	});
+	it('says nothing while nobody has one of their own', () => {
+		expect(openShares([task(null), task('me', 'done')], 'me')).toBeNull();
+		expect(openShares([], 'me')).toBeNull();
 	});
 });

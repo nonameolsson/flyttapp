@@ -511,6 +511,21 @@ const theirs: Partial<Record<MoveTaskKind, typeof m.move_task_notice_theirs>> = 
 };
 
 /** Who reads a title, and the members' names by id: an old home is "yours" or named. */
+/**
+ * How many open tasks each member has and how many are both's, or null while
+ * nobody has one of their own. Counts, never a judgement on who does more.
+ */
+export function openShares(
+	tasks: readonly Pick<MoveTaskRow, 'assignee_id' | 'done_at'>[],
+	me: string
+): { mine: number; theirs: number; both: number } | null {
+	const open = tasks.filter((task) => !task.done_at);
+	const both = open.filter((task) => !task.assignee_id).length;
+	const mine = open.filter((task) => task.assignee_id === me).length;
+	if (both === open.length) return null;
+	return { mine, theirs: open.length - both - mine, both };
+}
+
 export type Reader = { me: string; names: Readonly<Record<string, string>> };
 
 /** "Sams", "Alex" and "Sam's", "Alex's". Without a name, what stands before the @. */
@@ -673,6 +688,21 @@ export function parseTaskForm(
 // ---------------------------------------------------------------------------
 
 /** More tasks than this at once become one notification. */
+/**
+ * What the member changed in a task's form, as it stood when they opened it
+ * (`was_…`): the other member may have changed the rest meanwhile.
+ */
+export function changedFields(form: FormData, value: Required<MoveTaskFields>): MoveTaskFields {
+	const changes: MoveTaskFields = { ...value };
+	for (const field of ['title', 'due_on', 'assignee_id', 'note'] as const) {
+		if (!form.has(`was_${field}`) || formText(form, `was_${field}`) !== formText(form, field))
+			continue;
+		delete changes[field];
+		if (field === 'due_on') delete changes.due_changed;
+	}
+	return changes;
+}
+
 export const MAX_SINGLE_MOVE_REMINDERS = 3;
 
 export function movePlanPath(listingId: string): string {

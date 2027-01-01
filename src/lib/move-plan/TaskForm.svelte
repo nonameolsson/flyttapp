@@ -6,10 +6,9 @@
 	import { MAX_MOVE_NOTE, MAX_MOVE_TITLE, type TaskErrors } from '#lib/move-plan.ts';
 	import type { MoveTaskRow } from '#lib/supabase/database.types.ts';
 
-	/** Adds a task to the moving plan, or edits one (spec 7.19). */
+	/** Changes a task of the moving plan (spec 7.19); a new one is added with QuickAdd. */
 	let {
-		task = null,
-		listingId = '',
+		task,
 		appTitle = '',
 		members,
 		values = null,
@@ -17,9 +16,7 @@
 		submit = kept(),
 		warn
 	}: {
-		task?: Pick<MoveTaskRow, 'id' | 'title' | 'due_on' | 'assignee_id' | 'note'> | null;
-		/** The home whose plan a new task is added to. */
-		listingId?: string;
+		task: Pick<MoveTaskRow, 'id' | 'title' | 'due_on' | 'assignee_id' | 'note'>;
 		/** The app's own title for this task, in the reader's language. */
 		appTitle?: string;
 		members: { id: string; label: string }[];
@@ -34,31 +31,32 @@
 
 	/** The date picked but not saved yet. */
 	let picked = $state<string | null>(null);
-	const warning = $derived(picked && picked !== task?.due_on ? warn?.(picked) : null);
+	const warning = $derived(picked && picked !== task.due_on ? warn?.(picked) : null);
 
-	const key = $derived(task?.id ?? 'new');
+	const key = $derived(task.id);
 	const start = $derived(
 		values ?? {
-			title: task ? task.title || appTitle : '',
-			due_on: task?.due_on ?? '',
-			assignee_id: task?.assignee_id ?? '',
-			note: task?.note ?? ''
+			title: task.title || appTitle,
+			due_on: task.due_on ?? '',
+			assignee_id: task.assignee_id ?? '',
+			note: task.note ?? ''
 		}
 	);
+	/** As the form began: what the member leaves alone is not saved over the other one's change. */
+	const was = $derived({
+		title: values?.was_title ?? (task.title || appTitle),
+		due_on: values?.was_due_on ?? task.due_on ?? '',
+		assignee_id: values?.was_assignee_id ?? task.assignee_id ?? '',
+		note: values?.was_note ?? task.note ?? ''
+	});
 </script>
 
-<form
-	method="POST"
-	action={task ? '?/save' : '?/add'}
-	use:enhance={submit}
-	class="task-form"
-	data-keep={key}
->
-	{#if task}
-		<input type="hidden" name="id" value={task.id} />
-		<input type="hidden" name="app_title" value={appTitle} />
-	{/if}
-	{#if !task}<input type="hidden" name="listing" value={listingId} />{/if}
+<form method="POST" action="?/save" use:enhance={submit} class="task-form" data-keep={key}>
+	<input type="hidden" name="id" value={task.id} />
+	<input type="hidden" name="app_title" value={appTitle} />
+	{#each Object.entries(was) as [name, value] (name)}
+		<input type="hidden" name="was_{name}" {value} />
+	{/each}
 	{#if errors && Object.keys(errors).length === 0}
 		<p class="error" role="alert">{m.error_generic()}</p>
 	{/if}
@@ -140,9 +138,7 @@
 		<p class="hint" id="note-hint-{key}">{m.move_field_note_hint()}</p>
 	{/if}
 
-	<button type="submit" class={task ? undefined : 'secondary'}>
-		{task ? m.move_save() : m.move_add()}
-	</button>
+	<button type="submit">{m.move_save()}</button>
 </form>
 
 <style>
