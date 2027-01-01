@@ -4,6 +4,18 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Det här kan appen
+
+En sida under Vi visar vad appen kan, från första sökningen till inflyttningen.
+
+Tryck på en rad för att öppna den. Det som gäller en bostad öppnas på den av era bostäder som har kommit längst. Har ni skrivit på för ett hem står flytten först.
+
+Sidan ersätter Visa introduktionen igen, som låg under Konto.
+
+Page: /us/features
+
+Spec: 7.13.
+
 ## 2027-01-01 — Added — Välj vad vännerna ser i inbjudan
 
 Ni väljer själva när tider och gatuadresser visas för vännerna som hjälper er att flytta.
@@ -19,18 +31,6 @@ Ni kan säga vilka möbler som följer med i flytten, och vilka ni säljer, ger 
 Välj vid varje möbel under Vi > Era möbler, och tryck på Resten följer med när ni är klara. Det ni ska bli av med hamnar på listan Bli av med, och visas inte längre på ritningarna. Ångrar ni er står möbeln kvar på sin plats. Ni kan också lägga till en möbel ni inte har än och prova den på ritningen. Den hamnar på listan Köpa.
 
 Spec: 7.19, 7.21, 8. Page: /us/furniture.
-
-## 2027-01-01 — Added — Det här kan appen
-
-En sida under Vi visar vad appen kan, från första sökningen till inflyttningen.
-
-Tryck på en rad för att öppna den. Det som gäller en bostad öppnas på den av era bostäder som har kommit längst. Har ni skrivit på för ett hem står flytten först.
-
-Sidan ersätter Visa introduktionen igen, som låg under Konto.
-
-Page: /us/features
-
-Spec: 7.13.
 
 ## 2027-01-01 — Improved — Introduktionen passar den som redan hittat bostad
 
