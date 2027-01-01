@@ -11,6 +11,15 @@ På en bostads sida ligger inget längre gömt tre steg ner.
 Skriv med AI, Öppna i e-post och vad bokstäverna på planlösningen betyder syns direkt när du öppnar raden de hör till. Justera är en knapp under kostnaderna. Vem som måste säga ja till en andrahandsuthyrning står nu först under Regler för andrahand.
 
 Spec: 7.2, 7.3.
+## 2027-01-01 — Added — Se den verkliga utsikten i 3D
+
+Inne i ett rum i 3D kan ni nu se husen, gatorna, träden och vattnet som finns utanför fönstren på riktigt.
+
+Öppna Utsikten under 3D-vyn och välj hur många trappor upp bostaden ligger. Saknas något annat, som var norr är på ritningen, säger appen det. Tills allt är känt visas den påhittade utsikten som förut.
+
+Utsikten är ungefärlig: grå hus har gissad höjd och träd kan saknas. Titta själva på plats innan ni bestämmer er.
+
+Spec: 7.21.
 
 ## 2027-01-01 — Improved — Hela fönster i 3D
 
