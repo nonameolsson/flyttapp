@@ -27,7 +27,7 @@
 	const failedStages = $derived(stages.filter((row) => row.errors));
 	const lastFetch = $derived(data.scrapeRuns[0]?.started_at ?? null);
 	const households = $derived(data.overview.households);
-	const withoutAreas = $derived((households ?? []).filter((h) => h.areas.length === 0));
+	const withoutAreas = $derived(data.overview.withoutAreas);
 	const lastAlertRun = $derived(data.overview.lastAlertRun);
 	const usage = $derived(data.overview.usage);
 	const sum = (values: (number | null)[]) => values.reduce<number>((a, b) => a + (b ?? 0), 0);

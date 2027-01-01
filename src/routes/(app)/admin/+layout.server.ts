@@ -19,6 +19,7 @@ import { checkEnv, checkMigrations, healthProblems } from '#lib/admin.ts';
 import { failingStages } from '#lib/job-runs.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { loadSourceStatus } from '#lib/server/source-status.ts';
+import { createAdminClient } from '#lib/server/supabase.ts';
 import { apiQuotas } from '#lib/usage.ts';
 import type { LayoutServerLoad } from './$types';
 
@@ -73,6 +74,22 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 	})) {
 		if (result.error) console.error(`Admin: loading ${name} failed`, result.error.message);
 	}
+
+	// A household that came with a home already found has no town to search in, and needs none.
+	const arealess = (households.data ?? []).filter((h) => h.areas.length === 0);
+	const signed = arealess.length
+		? await createAdminClient()
+				.from('listing_status')
+				.select('household_id')
+				.eq('status', 'signed')
+				.in(
+					'household_id',
+					arealess.map((h) => h.id)
+				)
+		: null;
+	if (signed?.error) console.error('Admin: loading signed homes failed', signed.error.message);
+	const withHome = new Set(signed?.data?.map((row) => row.household_id));
+	const withoutAreas = arealess.filter((h) => !withHome.has(h.id));
 
 	const database = health.data ?? null;
 	const migrations = checkMigrations(MIGRATION_FILES, database?.migrations ?? null);
@@ -137,7 +154,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 				alertsFailed: !!lastAlertRun?.errors,
 				quotas,
 				pendingSuggestions,
-				householdsWithoutAreas: households.data?.filter((h) => h.areas.length === 0).length ?? null
+				householdsWithoutAreas: households.data ? withoutAreas.length : null
 			},
 			now
 		),
@@ -145,6 +162,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		// Only the overview shows these; nested so a section's own keys can't clash.
 		overview: {
 			households: households.data ?? null,
+			withoutAreas,
 			lastAlertRun,
 			usage: usage.data ?? null,
 			quotas

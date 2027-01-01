@@ -11,16 +11,21 @@ import {
 	previousStep,
 	townAreaForm,
 	wizardSteps,
+	hasFound,
+	parseNewHome,
+	startPage,
 	type WizardState
 } from './onboarding.ts';
 import { parseAreaForm } from './area.ts';
 import { parseSearchForm } from './preferences.ts';
 import type { Landlord } from './landlords.ts';
 
-const newcomer: WizardState = { hasHousehold: false, founder: true, areas: 0, displayName: null };
-const founded: WizardState = { hasHousehold: true, founder: true, areas: 0, displayName: 'Alex' };
+const open = { displayName: null, signed: false, underWay: 0, place: null } as const;
+const newcomer: WizardState = { ...open, hasHousehold: false, founder: true, areas: 0 };
+const founded: WizardState = { ...newcomer, hasHousehold: true, displayName: 'Alex' };
 const withTown: WizardState = { ...founded, areas: 1 };
-const invited: WizardState = { hasHousehold: true, founder: false, areas: 2, displayName: null };
+const invited: WizardState = { ...open, hasHousehold: true, founder: false, areas: 2 };
+const found: WizardState = { ...founded, place: 'found' };
 
 describe('isFounder', () => {
 	it('gives the founder steps to the creator, and to whoever stays after they leave', () => {
@@ -35,6 +40,32 @@ describe('wizard steps', () => {
 	it('gives the founder five steps and an invited member three', () => {
 		expect(wizardSteps(newcomer)).toEqual(['household', 'town', 'home', 'invite', 'device']);
 		expect(wizardSteps(invited)).toEqual(['name', 'home', 'device']);
+	});
+
+	it('asks for the address in place of the town and wishes once a home is found', () => {
+		expect(wizardSteps(found)).toEqual(['household', 'new_home', 'invite', 'device']);
+		expect(firstStep(found)).toBe('new_home');
+		expect(currentStep(found, 'device')).toBe('new_home');
+		expect(canSkip('new_home', found)).toBe(false);
+		expect(firstStep({ ...found, signed: true })).toBe('invite');
+	});
+
+	it('remembers a found home by what is saved once the answer is gone', () => {
+		expect(hasFound({ ...founded, signed: true })).toBe(true);
+		// A household that searched first and signed later keeps the searching steps.
+		expect(hasFound({ ...withTown, signed: true })).toBe(false);
+		expect(hasFound({ ...founded, signed: true, place: 'looking' })).toBe(false);
+	});
+
+	it('asks an invited member for wishes only while no home is under way', () => {
+		expect(wizardSteps({ ...invited, underWay: 1 })).toEqual(['name', 'device']);
+		expect(wizardSteps({ ...invited, signed: true })).toEqual(['name', 'device']);
+	});
+
+	it('leads to what the household is in the middle of', () => {
+		expect(startPage(withTown)).toBe('feed');
+		expect(startPage({ ...withTown, underWay: 2 })).toBe('ongoing');
+		expect(startPage({ ...withTown, underWay: 2, signed: true })).toBe('move');
 	});
 
 	it('starts at the first unanswered step', () => {
@@ -209,6 +240,37 @@ describe('homeSearchForm', () => {
 			homeSearchForm(saved, { rent_max: 'mycket', rooms_min: '2', target_move_in: '' })
 		);
 		expect(parsed.ok).toBe(false);
+	});
+});
+
+describe('parseNewHome', () => {
+	const form = (address: string, day: string) => {
+		const sent = new FormData();
+		sent.set('address', address);
+		sent.set('move_in_on', day);
+		return sent;
+	};
+
+	it('takes an address, with or without the day', () => {
+		expect(parseNewHome(form(' Provvägen 3 ', '2027-04-01'))).toEqual({
+			ok: true,
+			value: { address: 'Provvägen 3', available_from: '2027-04-01' }
+		});
+		expect(parseNewHome(form('Provvägen 3', ''))).toMatchObject({
+			ok: true,
+			value: { available_from: null }
+		});
+	});
+
+	it('says what is wrong', () => {
+		expect(parseNewHome(form('', 'snart'))).toEqual({
+			ok: false,
+			errors: { address: 'required', move_in_on: 'date' }
+		});
+		expect(parseNewHome(form('a'.repeat(301), ''))).toEqual({
+			ok: false,
+			errors: { address: 'too_long' }
+		});
 	});
 });
 
