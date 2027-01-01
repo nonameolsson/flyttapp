@@ -291,6 +291,7 @@
 	let replyFold = $state<FoldHandle>();
 	let costFold = $state<FoldHandle>();
 	let landlordFold = $state<FoldHandle>();
+	let beforeFold = $state<Pick<FoldHandle, 'show'>>();
 	let travelFold = $state<FoldHandle>();
 	let compareFold = $state<FoldHandle>();
 	let warningsFold = $state<FoldHandle>();
@@ -323,7 +324,7 @@
 		step?.focus({ preventScroll: true });
 	}
 	/** A link on the tag goes to its answer further down, unfolded. */
-	function toFold(fold: FoldHandle | undefined) {
+	function toFold(fold: Pick<FoldHandle, 'show'> | undefined) {
 		return (event: MouseEvent) => {
 			if (!fold) return;
 			event.preventDefault();
@@ -1011,6 +1012,13 @@
 	);
 	/** What to get before applying, while that can still be done (spec 7.2). */
 	let papersShown = $derived(applying && !registerClosed ? data.papers : null);
+	let papersText = $derived(
+		!papersShown?.length
+			? null
+			: papersShown.length === 1
+				? m.row_application_papers_one()
+				: m.row_application_papers({ count: papersShown.length })
+	);
 	/** The tag's main step: the letter (for a queue home, registering while it can be done),
 	    then the landlord's reply (or, without AI to read it, that there is one), then nothing. */
 	let mainStep = $derived(
@@ -1845,11 +1853,7 @@
 						? m.row_application_not_registered()
 						: m.row_application_new()
 					: m.row_application_letter(),
-			papersShown &&
-				papersShown.length > 0 &&
-				(papersShown.length === 1
-					? m.row_application_papers_one()
-					: m.row_application_papers({ count: papersShown.length })),
+			papersText,
 			spokenNote && `${memberName(spokenNote.author_id)}: ${openingText(spokenNote.body)}`
 		]
 			.filter(Boolean)
@@ -2104,6 +2108,13 @@
 			<p class="small">
 				{m.autofill_listing()}
 				<a href={resolve('/(app)/finances/autofill')}>{m.finances_forms_link()}</a>
+			</p>
+		{/if}
+		{#if papersText && !byQueue}
+			<!-- The main button goes straight here, past the list above (spec 7.2). -->
+			<p class="small papers-left">
+				{m.before_title()}:
+				<a class="tap" href="#application" onclick={toFold(beforeFold)}>{papersText}</a>
 			</p>
 		{/if}
 		{#key listing.id}
@@ -2945,6 +2956,7 @@
 				note={data.landlordNote}
 				onlandlord={toFold(landlordFold)}
 				bind:open={folds.before}
+				bind:this={beforeFold}
 			/>
 		{/if}
 		{@render letter()}

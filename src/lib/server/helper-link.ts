@@ -38,6 +38,16 @@ export function rememberHelperLink(cookies: Cookies, token: string): void {
 	});
 }
 
+/** The home and the box that a label's code names; null for any other address. */
+function labelOf(url: URL): { listing: string; box: string } | null {
+	const listing = BOX_PATH.exec(url.pathname)?.[1];
+	const box = url.searchParams.get('box') ?? '';
+	return listing && /^\d{1,3}$/.test(box) ? { listing, box } : null;
+}
+
+/** Sign-in, which after a label also says what a helper can do. */
+export const signInPath = (url: URL) => (labelOf(url) ? '/login?label' : '/login');
+
 /**
  * Where a scanned label leads someone who is not signed in: to the helpers' page,
  * when their link still works and is about the same home. Null for the sign-in page.
@@ -47,15 +57,14 @@ export async function helperPathFor({
 	locals,
 	url
 }: Pick<RequestEvent, 'cookies' | 'locals' | 'url'>): Promise<string | null> {
-	const listing = BOX_PATH.exec(url.pathname)?.[1];
-	const box = url.searchParams.get('box') ?? '';
+	const label = labelOf(url);
 	const token = cookies.get(COOKIE);
-	if (!listing || !/^\d{1,3}$/.test(box) || !token) return null;
+	if (!label || !token) return null;
 	const { data, error } = await locals.supabase.rpc('shared_helper_page', {
 		p_token: token,
 		p_log: false,
-		p_listing_id: listing
+		p_listing_id: label.listing
 	});
 	if (error) console.error('Checking a helper link failed', error.code, error.message);
-	return data ? `/helpers/${token}?box=${box}&label` : null;
+	return data ? `/helpers/${token}?box=${label.box}&label` : null;
 }

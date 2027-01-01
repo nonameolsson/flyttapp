@@ -481,6 +481,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   or what is in a box. `src/lib/server/helper-link.ts` keeps an opened link in a cookie, so
   that `hooks.server.ts` can answer a label's code with the room in place of the login page.
   `helpers/[token]/now` answers a page that is open already, without counting a view.
+  `src/lib/helpers/copy.ts` keeps the page on the helper's phone and `static/helpers-worker.js` shows it
+  without reception, for two days at most: change both together. The front door in the sketch is
+  only the one a member has chosen (`plan_door.is_front`), put in a wall by `frontOf()`.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
@@ -846,7 +849,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   instead (`src/app.html`: a script for iPhone, `text-scale` for Android).
 - `src/service-worker/`: PWA service worker; `static/manifest.webmanifest`.
   Keeps the app's own files (this version's and the one before), never pages
-  or data.
+  or data. `src/lib/install/worker.ts` registers it, never on a page that a link opens
+  (`LINK_PATHS` in `src/lib/auth.ts`).
 - `messages/sv.json`, `messages/en.json`: UI text (Paraglide). Swedish is the
   base locale. Add every new string to both files.
 - `.claude/`: Impeccable design skills (`/impeccable`, see impeccable.style),

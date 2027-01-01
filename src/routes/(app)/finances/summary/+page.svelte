@@ -156,11 +156,17 @@
 
 	/** The introduction, folded beside the choices; a link to either opens it. */
 	let introOpen = $state(false);
-	function toLinked() {
+	async function toLinked() {
 		if (location.hash === '#intro') introOpen = true;
-		if (location.hash === '#choices') choosing = true;
+		if (location.hash !== '#choose-guarantor') return;
+		choosing = true;
+		await tick();
+		// Its own field, among many that look the same.
+		const field = document.getElementById('choose-guarantor');
+		field?.scrollIntoView({ block: 'center' });
+		field?.focus({ preventScroll: true });
 	}
-	afterNavigate(toLinked);
+	afterNavigate(() => void toLinked());
 
 	const gapText: Record<SummaryGap, (inputs: { name: string }) => string> = {
 		employment: m.summary_missing_employment,
@@ -262,7 +268,7 @@
 
 <h2 class="section-title">{m.summary_preview()}</h2>
 
-<details class="card choices options" id="choices" bind:open={choosing}>
+<details class="card choices options" bind:open={choosing}>
 	<summary>{m.summary_change()}</summary>
 	<!-- A plain GET form: the choices live in the address, so the preview, the PDF and a reload agree. -->
 	<form
@@ -281,7 +287,13 @@
 				<div class="choice-grid">
 					{#each withGuarantor(SUMMARY_FIELD_PARTS[part], data.household.has_guarantor) as field (field)}
 						<label class="checkbox">
-							<input type="checkbox" name="f" value={field} checked={chosen.has(field)} />
+							<input
+								id={field === 'guarantor' ? 'choose-guarantor' : undefined}
+								type="checkbox"
+								name="f"
+								value={field}
+								checked={chosen.has(field)}
+							/>
 							{summaryFieldLabel(field)}
 						</label>
 					{/each}

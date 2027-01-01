@@ -26,6 +26,10 @@
 	const locale = getLocale();
 	const list = new Intl.ListFormat(locale === 'sv' ? 'sv-SE' : 'en-GB', { type: 'conjunction' });
 
+	let fold = $state<{ show: () => Promise<void> }>();
+	/** Opens the list and goes there, from elsewhere on the page. */
+	export const show = () => fold?.show() ?? Promise.resolve();
+
 	let named = $derived(Object.keys(members).length > 1);
 
 	const nameOf = ({ userId }: PaperToFix) => members[userId] ?? m.member_unknown();
@@ -74,14 +78,20 @@
 	}
 </script>
 
-<Fold class="whole" title={byQueue ? m.before_title_queue() : m.before_title()} {answer} bind:open>
+<Fold
+	class="whole"
+	title={byQueue ? m.before_title_queue() : m.before_title()}
+	{answer}
+	bind:open
+	bind:this={fold}
+>
 	<div class="before">
 		{#if papers.length > 0}
-			<p>{m.before_lede()}</p>
+			<p>{byQueue ? m.before_lede_queue() : m.before_lede()}</p>
 			<ul>
 				{#each papers as paper (`${paper.item}-${paper.userId}`)}
 					<li>
-						<a class="tap" href="{resolve('/(app)/finances')}#{placeOf(paper)}">
+						<a href="{resolve('/(app)/finances')}#{placeOf(paper)}">
 							{applicationItemLabel(paper.item, locale)}{#if named}, {nameOf(paper)}{/if}
 						</a>
 						<span class="muted small">{stateText(paper)}</span>
@@ -127,10 +137,10 @@
 		gap: 0 0.6rem;
 	}
 
-	/* Tall enough for a thumb, one under the other. */
+	/* Tall enough for a thumb, and never over the next one, as .tap's would be. */
 	li a {
 		display: inline-block;
-		padding-block: 0.6rem;
+		padding-block: 0.7rem;
 		overflow-wrap: anywhere;
 	}
 

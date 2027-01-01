@@ -400,7 +400,12 @@
 				</fieldset>
 
 				<fieldset class="part plain">
-					<legend>{m.finances_reference_title()}</legend>
+					<!-- Named as the folds under it are: a link from a home's page comes straight here. -->
+					<legend>
+						{isYou
+							? m.finances_reference_title()
+							: m.finances_reference_title_named({ name: nameOf(member) })}
+					</legend>
 					{@render text(member.id, 'reference_info', m.finances_reference_label(), stored, {
 						max: FINANCE_LIMITS.reference_info,
 						rows: 3,
@@ -562,28 +567,31 @@
 				{@attach guarantorSave.form}
 			>
 				<h3>{m.guarantor_title()}</h3>
-				<label class="checkbox">
-					<input
-						type="checkbox"
-						name="has_guarantor"
-						defaultChecked={data.household.has_guarantor}
-						aria-describedby="guarantor-hint"
-					/>
-					{m.guarantor_have()}
-				</label>
+				<div class="guarantor-row">
+					<label class="checkbox">
+						<input
+							type="checkbox"
+							name="has_guarantor"
+							defaultChecked={data.household.has_guarantor}
+							aria-describedby="guarantor-hint"
+						/>
+						{m.guarantor_have()}
+					</label>
+					<SaveState save={guarantorSave} idle="" />
+				</div>
 				<p class="muted small" id="guarantor-hint">{m.guarantor_hint()}</p>
 				{#if data.household.has_guarantor}
-					<p class="small">
-						{m.guarantor_shown()}
-						<a href="{resolve('/(app)/finances/summary')}#choices">{m.guarantor_choose()}</a>
+					{@const included = data.household.summary_fields?.includes('guarantor')}
+					<p class="small guarantor-shown">
+						{included ? m.guarantor_shown() : m.guarantor_hidden()}
+						<a class="tap" href="{resolve('/(app)/finances/summary')}#choose-guarantor">
+							{included ? m.guarantor_choose() : m.guarantor_include()}
+						</a>
 					</p>
 				{/if}
-				<div class="save-row">
-					<SaveState save={guarantorSave} idle="" />
-					<noscript>
-						<button type="submit" class="secondary">{m.finances_save()}</button>
-					</noscript>
-				</div>
+				<noscript>
+					<button type="submit" class="secondary">{m.finances_save()}</button>
+				</noscript>
 			</form>
 		</div>
 	</section>
@@ -603,5 +611,29 @@
 		font-weight: 700;
 		color: var(--color-carbon);
 		white-space: nowrap;
+	}
+
+	.guarantor-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+	}
+
+	/* As large as the checklist's own boxes. */
+	.guarantor-row label {
+		min-height: 2.75rem;
+		align-items: center;
+	}
+
+	.guarantor-row input {
+		flex: none;
+		width: 1.25rem;
+		height: 1.25rem;
+		margin: 0;
+	}
+
+	.guarantor-shown {
+		margin-bottom: 0;
 	}
 </style>

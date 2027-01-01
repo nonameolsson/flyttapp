@@ -97,6 +97,9 @@
 	{#if data.accountDeleted && !sent}
 		<p role="status" class="success">{m.login_account_deleted()}</p>
 	{/if}
+	{#if data.label && !sent}
+		<p class="helper">{m.login_helper()}</p>
+	{/if}
 	{#if !sent}
 		<h2>{m.login_title()}</h2>
 		{#if linkFirst}
@@ -161,3 +164,11 @@
 		<p><a href={resolve('/login')} data-sveltekit-reload>{m.login_use_other_email()}</a></p>
 	{/if}
 </main>
+
+<style>
+	.helper {
+		padding: 0.75rem;
+		border: 1px solid var(--color-keyline);
+		border-radius: var(--radius);
+	}
+</style>
