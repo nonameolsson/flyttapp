@@ -11,6 +11,7 @@ Under brevet till hyresvärden står nu knapparna som kopierar och skickar det f
 Raden Er ansökan visar hur många anteckningar ni har, i stället för början av den senaste. Historik säger vad som hände senast, utan att du öppnar den.
 
 Spec: 7.2, 7.6.
+
 ## 2027-01-01 — Added — Fråga varandra om en bostad
 
 Du kan fråga den andra i hushållet vad den tycker om en bostad, och svaret ges med ett tryck.
