@@ -111,7 +111,7 @@ grant execute on function public.claim_plan_photos(uuid, text, text) to service_
 -- Download my data
 -- ---------------------------------------------------------------------------
 
--- Same as before (20270101143817_give_tasks.sql), plus "plan_photo_no" under each listing.
+-- Same as before (20270101170112_move_jobs.sql), plus "plan_photo_no" under each listing.
 create or replace function public.export_my_data()
 returns jsonb
 language plpgsql
@@ -527,6 +527,15 @@ begin
 						from public.move_part pt
 						where pt.plan_id = mp.id and pt.household_id = v_household_id
 					),
+					'move_job', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(j), v_user_id, array['household_id', 'plan_id']
+								) order by j.created_at, j.id
+							), '[]')
+						from public.move_job j
+						where j.plan_id = mp.id and j.household_id = v_household_id
+					),
 					-- What they told friends is heavy.
 					'move_heavy', (
 						select coalesce(jsonb_agg(
@@ -557,6 +566,11 @@ begin
 										select coalesce(jsonb_agg(hp.part_id order by hp.part_id), '[]')
 										from public.move_helper_part hp
 										where hp.helper_id = mh.id and hp.household_id = v_household_id
+									),
+									'jobs', (
+										select coalesce(jsonb_agg(hj.job_id order by hj.created_at, hj.job_id), '[]')
+										from public.move_helper_job hj
+										where hj.helper_id = mh.id and hj.household_id = v_household_id
 									),
 									-- When they can, for those they come to only part of the time.
 									'stays', (
