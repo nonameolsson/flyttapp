@@ -11,6 +11,15 @@ Under Vi > Köer ser ni nu vilka hyresvärdar i era områden som har en kö som 
 Kötiden börjar först när ni går med, så en kö ni inte känner till kostar er tid. Varje förslag har en länk till sidan där man går med. Tryck på Jag har gått med för att notera kön med dagens datum, eller på Inte intresserad för att slippa se den. Appen föreslår bara köer där vi har läst hyresvärdens egna regler.
 
 Spec: 7.14. Page: /search/queues.
+## 2027-01-01 — Added — Påminnelse om att följa upp en ansökan
+
+En vecka efter att ni har sökt en bostad frågar appen om hyresvärden har svarat.
+
+På bostadens sida kan ni skriva igen med ett kort färdigt brev, säga vad ni fick för svar eller vänta lite till. Har inget hänt får ni frågan en gång till. På gång frågar från samma dag, och slutar fråga när ni har skrivit igen.
+
+Du väljer själv antalet dagar, eller stänger av påminnelsen, under Vi > Notiser. Bostäder som går efter kötid frågar appen inte om.
+
+Spec: 7.7, 7.6, 7.3. Page: /settings.
 
 ## 2027-01-01 — Improved — Mindre text och fler ikoner
 

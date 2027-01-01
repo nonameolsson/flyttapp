@@ -580,6 +580,8 @@ export type Database = {
 					rooms_max: number;
 					reminder_hours_before: number[];
 					reminder_saved_days: number;
+					/** Days after an application before asking about an answer (spec 7.7); 0: never. */
+					reminder_follow_up_days: number;
 					/** The commute factor (spec 6): mode, target and maximum minutes, and places (empty: all own places). */
 					commute_mode: TravelMode;
 					commute_target_min: number;
@@ -659,6 +661,8 @@ export type Database = {
 					closes_at_confirmed_at: string | null;
 					/** The way the balcony or windows face, picked by a member (spec 7.18). */
 					facing: Facing | null;
+					/** When a member last said that they keep waiting for an answer (spec 7.7). */
+					kept_waiting_at: string | null;
 					/** Worked out by a trigger from the position or the area's name (spec 7.2). */
 					municipality: string | null;
 					/** The position is looked up from the address, not stated by a source (spec 7.8). */
@@ -2358,6 +2362,11 @@ export type Database = {
 				Args: { p_listing: string; p_day: string };
 				Returns: undefined;
 			};
+			/** The household keeps waiting for the landlord's answer (spec 7.7); an undo sends the time before, or null. */
+			keep_waiting: {
+				Args: { p_listing: string; p_at?: string | null };
+				Returns: undefined;
+			};
 			/** Sets or clears the way a home's balcony or windows face (spec 7.18). */
 			set_listing_facing: {
 				Args: { p_listing: string; p_facing: Facing | null };
@@ -2974,7 +2983,7 @@ export type LandlordRow = Database['public']['Tables']['landlord']['Row'];
 export type LandlordSuggestion = Database['public']['Tables']['landlord_suggestion']['Row'];
 
 /** What a reminder is about (spec 7.7). */
-export type ReminderKind = 'deadline' | 'viewing' | 'saved' | 'removed' | 'answer';
+export type ReminderKind = 'deadline' | 'viewing' | 'saved' | 'removed' | 'answer' | 'follow_up';
 
 /** What an in-app notification is about: an alert, a reminder, or a summary of several. */
 export type NotificationKind =
@@ -3028,12 +3037,24 @@ export type PendingReminderRecipient = {
 		| 'time_zone'
 		| 'reminder_hours_before'
 		| 'reminder_saved_days'
+		| 'reminder_follow_up_days'
 	>;
 	subscriptions: Pick<PushSubscriptionRow, 'id' | 'endpoint' | 'p256dh' | 'auth'>[];
 	listings: (Pick<
 		Listing,
-		'id' | 'title' | 'address' | 'area' | 'rent_sek' | 'rooms' | 'closes_at' | 'removed_at'
+		| 'id'
+		| 'title'
+		| 'address'
+		| 'area'
+		| 'rent_sek'
+		| 'rooms'
+		| 'closes_at'
+		| 'removed_at'
+		| 'kept_waiting_at'
 	> & {
+		sources: string[];
+		/** The latest letter saved as sent, for a home applied for. */
+		letter_at: string | null;
 		/** The current status and when it was set. */
 		status: ListingStatusName;
 		status_at: string;

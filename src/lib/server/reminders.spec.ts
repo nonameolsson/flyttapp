@@ -19,7 +19,8 @@ function recipient(): PendingReminderRecipient {
 			quiet_hours_end: '07:00:00',
 			time_zone: 'Europe/Stockholm',
 			reminder_hours_before: [24, 2],
-			reminder_saved_days: 3
+			reminder_saved_days: 3,
+			reminder_follow_up_days: 7
 		},
 		subscriptions: [
 			{ id: 'sub-1', endpoint: 'https://push.example.com/1', p256dh: 'k', auth: 'a' }
@@ -38,6 +39,9 @@ function recipient(): PendingReminderRecipient {
 				status_at: '2027-01-10T10:00:00Z',
 				viewing_at: null,
 				answer_by: null,
+				letter_at: null,
+				kept_waiting_at: null,
+				sources: ['qasa'],
 				sent: []
 			}
 		]
