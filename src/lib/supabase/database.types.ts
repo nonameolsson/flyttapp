@@ -47,6 +47,9 @@ export type DigestMode = 'off' | 'only' | 'with_alerts';
 export type StatusChangesMode = 'all' | 'important' | 'off';
 export type LandlordSuggestionStatus = 'pending' | 'added' | 'declined';
 
+/** An admin's answer to whether a landlord has a queue of its own (spec 7.14). */
+export type LandlordQueue = 'yes' | 'no' | 'unknown';
+
 /** One pending entry of public.admin_landlord_suggestions(). */
 export type AdminLandlordSuggestion = {
 	id: string;
@@ -606,6 +609,8 @@ export type Database = {
 					notify_status_changes: StatusChangesMode;
 					/** Told when the other member writes a note (spec 7.4). */
 					notify_notes: boolean;
+					/** Landlords whose queue the member does not want suggested (spec 7.14). */
+					hidden_queue_suggestions: string[];
 					/** The member's last message template and language (spec 7.6); null: the defaults. */
 					message_template_id: string | null;
 					message_language: Language | null;
@@ -828,7 +833,15 @@ export type Database = {
 					/** Server only (secret key). */
 					places_fetched_at?: string | null;
 				};
-				Relationships: [];
+				Relationships: [
+					{
+						foreignKeyName: 'search_area_town_id_fkey';
+						columns: ['town_id'];
+						isOneToOne: false;
+						referencedRelation: 'town';
+						referencedColumns: ['id'];
+					}
+				];
 			};
 			place: {
 				Row: {
@@ -2324,6 +2337,12 @@ export type Database = {
 					municipalities: string[];
 					/** The landlord's page on Boio, when its homes come through Boio. */
 					boio_slug: string | null;
+					/** Whether it has a queue of its own (spec 7.14); null when nobody has checked. */
+					has_queue: boolean | null;
+					/** The page where a member joins the queue. */
+					queue_url: string | null;
+					queue_renew_months: number | null;
+					queue_costs: boolean;
 					created_at: string;
 				};
 				Insert: never;
@@ -2920,7 +2939,17 @@ export type Database = {
 					p_website: string | null;
 					p_new: boolean;
 					p_vacancy_url?: string | null;
+					/** Left out, the queue stays as it is. */
+					p_queue?: LandlordQueue;
+					p_queue_url?: string | null;
+					p_queue_renew_months?: number | null;
+					p_queue_costs?: boolean;
 				};
+				Returns: undefined;
+			};
+			/** What the signed-in member does not want suggested (spec 7.14). */
+			set_queue_suggestion_hidden: {
+				Args: { p_landlord: string; p_hidden: boolean };
 				Returns: undefined;
 			};
 			admin_remove_landlord: {
@@ -3169,6 +3198,8 @@ export type HousingQueueFields = {
 	url?: string | null;
 	/** Null when the queue never needs renewing. */
 	renew_every_months?: number | null;
+	/** Known to need no renewal; false without an interval means nobody knows. */
+	never_renew?: boolean;
 	/** Null means joined_on. */
 	last_renewed_on?: string | null;
 	note?: string | null;

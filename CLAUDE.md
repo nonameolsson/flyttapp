@@ -419,7 +419,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   next renewal date and its state, the form and the reminder text. The
   database decides which reminders are due (`pending_queue_reminders()`);
   `src/lib/server/queue-reminders.ts` sends them after the listing
-  reminders, logged in `queue_reminder`. The app never computes queue points.
+  reminders, logged in `queue_reminder`. The app never computes queue points. No interval means not known
+  unless `never_renew` is set. `src/lib/queue-visits.ts` keeps which pages were opened today (cleared at sign-out).
+  `src/lib/queue-suggestions.ts` suggests queues to join from `landlord.has_queue` and `queue_url`, set
+  by an admin who has read the landlord's own page (null: not known, never suggested).
 - `src/lib/move-plan.ts`: the moving plan of a signed home (spec 7.19): the
   starting tasks and their dates (`suggestedDate()`, `noticeAdvice()`), what
   moves with the move-in date, the forms and the reminder text. It stands on Flytten,
