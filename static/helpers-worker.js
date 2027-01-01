@@ -43,8 +43,8 @@ self.addEventListener('fetch', (event) => {
 		event.respondWith(networkFirst(request, pathname));
 	} else if (request.mode === 'navigate' && /^\/helpers\/[^/]+$/.test(pathname)) {
 		event.respondWith(networkFirst(request, pathname));
-	} else if (pathname.startsWith('/_app/immutable/')) {
-		// A built file never changes, so the kept one is as good as the server's.
+	} else if (/^\/(?:_app\/immutable|fonts)\//.test(pathname)) {
+		// A built file never changes, nor does a font, so the kept one is as good as the server's.
 		event.respondWith(
 			caches.match(request.url, { ignoreVary: true }).then((kept) => kept ?? fetch(request))
 		);

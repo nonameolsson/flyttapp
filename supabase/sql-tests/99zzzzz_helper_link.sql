@@ -98,6 +98,10 @@ insert into public.furniture_place (listing_id, plan_url, furniture_id, x, y, tu
 	select '00000000-0000-0000-0000-0000e3560b01', 'https://img.example/hemlig-ritning.png', id, 0.25, 0.25, 90
 	from public.furniture where name in ('Matbord', 'Hemlig soffa');
 
+insert into public.plan_door (listing_id, plan_url, x, y, width_cm, is_front) values
+	('00000000-0000-0000-0000-0000e3560b01', 'https://img.example/hemlig-ritning.png', 0.3, 0.1, 99, true),
+	('00000000-0000-0000-0000-0000e3560b01', 'https://img.example/hemlig-ritning.png', 0.5, 0.3, 80, false);
+
 select test.assert_raises($$select pg_temp.link('b03')$$, 'not_found', 'not another household''s move');
 select test.assert_raises($$select pg_temp.link('b02')$$, 'not_found', 'no link without a moving plan');
 select test.assert_raises($$select pg_temp.link(p_days => 31)$$, 'invalid_helper_link', 'at most 30 days');
@@ -169,6 +173,7 @@ select test.assert(
 		"rooms": [{"name": "Kök", "letter": "K", "tape": "red"}],
 		"plans": [{
 			"ratio": null,
+			"front": {"x": 0.3, "y": 0.1},
 			"rooms": [{"name": "Kök", "x1": 0.1, "y1": 0.1, "x2": 0.5, "y2": 0.5}],
 			"furniture": [{"name": "Matbord", "x": 0.25, "y": 0.25}]
 		}]

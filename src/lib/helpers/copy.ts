@@ -17,7 +17,7 @@ export function filesOf(html: string, loaded: readonly string[], origin: string)
 	const named = html.match(/\/_app\/[\w./-]+\.(?:js|css|woff2)/g) ?? [];
 	const paths = loaded
 		.map((address) => new URL(address, origin))
-		.filter((url) => url.origin === origin && url.pathname.startsWith('/_app/'))
+		.filter((url) => url.origin === origin && /^\/(?:_app|fonts)\//.test(url.pathname))
 		.map(({ pathname }) => pathname);
 	return [...new Set([...named, ...paths])];
 }
@@ -32,6 +32,8 @@ const answer = (body: unknown, at: Date) =>
 export async function keepCopy(path: string, link: unknown, at: Date): Promise<void> {
 	if (!usable()) return;
 	await navigator.serviceWorker.register('/helpers-worker.js', { scope: '/helpers/' });
+	// The page's fonts are among its files once they have come.
+	await document.fonts.ready;
 	// Without the box of a scanned label, which the address says when the page opens.
 	const page = await fetch(path, { headers: { [COPY_HEADER]: '1' } });
 	if (!page.ok) return;

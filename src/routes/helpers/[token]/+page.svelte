@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { dropCopy, keepCopy, KEPT_AT, renewCopy } from '#lib/helpers/copy.ts';
+	import { hasBoxes } from '#lib/helper-link.ts';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { SharedHelperPage } from '#lib/server/helper-link.ts';
@@ -74,6 +76,20 @@
 
 	/** The box of a scanned label. */
 	let number = $derived(page.url.searchParams.get('box') ?? '');
+	// What is typed is there again when the phone has put the page away. Not at every key:
+	// Safari refuses more than a hundred new addresses in half a minute.
+	$effect(() => {
+		const typed = number;
+		const timer = setTimeout(() => {
+			const url = new URL(location.href);
+			if ((url.searchParams.get('box') ?? '') === typed) return;
+			if (typed) url.searchParams.set('box', typed);
+			else url.searchParams.delete('box');
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- this page's own address
+			void replaceState(url, page.state);
+		}, 500);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 <svelte:document onvisibilitychange={ask} />
@@ -98,7 +114,7 @@
 {#if link}
 	<main class="narrow" lang={link.locale}>
 		<h1>{title}</h1>
-		<p>{m.helpers_page_lead({}, options)}</p>
+		{#if hasBoxes(link.shown)}<p>{m.helpers_page_lead({}, options)}</p>{/if}
 		<WhereTo shown={link.shown} locale={link.locale} {old} bind:number />
 		<div class="foot muted small">
 			{#if page.url.searchParams.has('label')}
@@ -126,6 +142,13 @@
 	/* The longest word stays whole on a small phone with large text. */
 	h1 {
 		font-size: min(2rem, 12vw);
+	}
+
+	/* Small on phones, so that the whole answer is above the keyboard. */
+	@media (max-width: 25rem) {
+		h1 {
+			font-size: min(1.5rem, 12vw);
+		}
 	}
 
 	.foot {

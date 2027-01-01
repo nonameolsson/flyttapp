@@ -4,6 +4,7 @@ import { formText } from '#lib/form.ts';
 import {
 	endsTooEarly,
 	HELPER_LINK_DAYS,
+	longerUntil,
 	parseHelperLinkForm,
 	suggestedUntil
 } from '#lib/helper-link.ts';
@@ -70,12 +71,17 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			last: addDays(from, HELPER_LINK_DAYS.max),
 			suggested: suggestedUntil(moveOn, from)
 		},
-		links: links.data.map(({ token, ...link }, i) => ({
-			...link,
-			early: endsTooEarly(todayIn('Europe/Stockholm', new Date(link.expires_at)), moveOn, from),
-			url: new URL(`/helpers/${token}`, url.origin).href,
-			views: { count: views[i].count ?? 0, last: views[i].data?.[0]?.viewed_at ?? null }
-		})),
+		links: links.data.map(({ token, ...link }, i) => {
+			const lastDay = todayIn('Europe/Stockholm', new Date(link.expires_at));
+			return {
+				...link,
+				lastDay,
+				early: endsTooEarly(lastDay, moveOn, from),
+				longer: longerUntil(lastDay, moveOn, from),
+				url: new URL(`/helpers/${token}`, url.origin).href,
+				views: { count: views[i].count ?? 0, last: views[i].data?.[0]?.viewed_at ?? null }
+			};
+		}),
 		created: url.searchParams.get('new'),
 		language: getLocale()
 	};

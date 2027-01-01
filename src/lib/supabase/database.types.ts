@@ -319,6 +319,8 @@ export type HelperPayload = {
 	plans: {
 		/** The drawing's width over its height; null when it is not known. */
 		ratio: number | null;
+		/** The middle of the front door, when the household has said which one it is. */
+		front: { x: number; y: number } | null;
 		rooms: Json;
 		furniture: { name: string; x: number; y: number }[];
 	}[];

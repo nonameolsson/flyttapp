@@ -8,7 +8,8 @@ describe('filesOf', () => {
 			'<link href="/_app/immutable/assets/a.css"><script>import("/_app/immutable/entry/start.B-1_x.js")</script>';
 		const loaded = [
 			'https://app.test/_app/immutable/assets/a.css',
-			'https://app.test/_app/immutable/assets/font.woff2',
+			'https://app.test/_app/immutable/assets/b.js',
+			'https://app.test/fonts/barlow.woff2',
 			'https://app.test/_app/env.js',
 			'https://app.test/helpers/token/now',
 			'https://other.test/_app/x.js'
@@ -16,7 +17,8 @@ describe('filesOf', () => {
 		expect(filesOf(html, loaded, 'https://app.test')).toEqual([
 			'/_app/immutable/assets/a.css',
 			'/_app/immutable/entry/start.B-1_x.js',
-			'/_app/immutable/assets/font.woff2',
+			'/_app/immutable/assets/b.js',
+			'/fonts/barlow.woff2',
 			'/_app/env.js'
 		]);
 	});
