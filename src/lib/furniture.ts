@@ -133,7 +133,7 @@ export function parseDoorPlace(form: FormData): Point | null {
 		const text = formText(form, name);
 		return text === '' ? NaN : Number(text);
 	});
-	return isShare(x) && isShare(y) ? { x, y } : null;
+	return isByDrawing(x) && isByDrawing(y) ? { x, y } : null;
 }
 
 /** How many alike to add; 1 when the field is left empty, null when it is not a number of them. */
@@ -155,6 +155,16 @@ export function alikeNames(name: string, count: number): string[] {
 
 const isShare = (value: unknown): value is number =>
 	typeof value === 'number' && value >= 0 && value <= 1;
+
+/**
+ * How far outside the drawing something of the home may be, as a share of it: a landlord's
+ * picture often ends right at the walls, and a balcony is outside them. The database allows
+ * the same (`private.valid_plan_rooms()` and the like): change both together.
+ */
+export const OUTSIDE = 0.5;
+/** A place on the drawing or on the empty paper around it. */
+export const isByDrawing = (value: unknown): value is number =>
+	typeof value === 'number' && value >= -OUTSIDE && value <= 1 + OUTSIDE;
 
 export type ScaleProblem = 'length' | 'line';
 
@@ -190,19 +200,23 @@ export function drawingWidthCm(scale: PlanScale, ratio: number): number | null {
 	return share < MIN_LINE ? null : scale.length_cm / share;
 }
 
-const clamp = (value: number) => Math.min(1, Math.max(0, value));
-
 /** Keeps a point on the drawing, with no more decimals than the eye can tell. */
-export function onDrawing({ x, y }: Point): Point {
-	const rounded = (value: number) => Math.round(clamp(value) * 1e4) / 1e4;
+export const onDrawing = (at: Point): Point => keptWithin(at, 0);
+
+/** Keeps a point on the drawing or on the paper around it. */
+export const byDrawing = (at: Point): Point => keptWithin(at, OUTSIDE);
+
+function keptWithin({ x, y }: Point, out: number): Point {
+	const rounded = (value: number) =>
+		Math.round(Math.min(1 + out, Math.max(0 - out, value)) * 1e4) / 1e4;
 	return { x: rounded(x), y: rounded(y) };
 }
 
 /** A room with its corners in order, or null when it is too small to be one. */
 export function tidyRoom({ name, ...room }: Room): Room | null {
 	const [a, b] = [
-		onDrawing({ x: Math.min(room.x1, room.x2), y: Math.min(room.y1, room.y2) }),
-		onDrawing({ x: Math.max(room.x1, room.x2), y: Math.max(room.y1, room.y2) })
+		byDrawing({ x: Math.min(room.x1, room.x2), y: Math.min(room.y1, room.y2) }),
+		byDrawing({ x: Math.max(room.x1, room.x2), y: Math.max(room.y1, room.y2) })
 	];
 	if (b.x - a.x < MIN_ROOM || b.y - a.y < MIN_ROOM) return null;
 	return { name, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
@@ -216,25 +230,25 @@ export function parseRooms(value: unknown): Room[] | null {
 		if (typeof item !== 'object' || item === null) return null;
 		const { name, x1, y1, x2, y2 } = item as Record<string, unknown>;
 		if (typeof name !== 'string' || name.trim().length > MAX_ROOM_NAME || !name.trim()) return null;
-		if (!isShare(x1) || !isShare(y1) || !isShare(x2) || !isShare(y2)) return null;
-		const room = tidyRoom({ name: name.trim(), x1, y1, x2, y2 });
+		if (![x1, y1, x2, y2].every(isByDrawing)) return null;
+		const room = tidyRoom({ name: name.trim(), x1, y1, x2, y2 } as Room);
 		if (!room) return null;
 		rooms.push(room);
 	}
 	return rooms;
 }
 
-/** The whole room somewhere else, as large as before and still on the drawing. */
-export function movedRoom(room: Room, to: Point): Room {
+/** The whole room somewhere else, as large as before and no more than `out` outside the drawing. */
+export function movedRoom(room: Room, to: Point, out = 0): Room {
 	const [w, h] = [room.x2 - room.x1, room.y2 - room.y1];
-	const a = onDrawing({ x: Math.min(to.x, 1 - w), y: Math.min(to.y, 1 - h) });
-	const b = onDrawing({ x: a.x + w, y: a.y + h });
+	const a = keptWithin({ x: Math.min(to.x, 1 + out - w), y: Math.min(to.y, 1 + out - h) }, out);
+	const b = keptWithin({ x: a.x + w, y: a.y + h }, out);
 	return { name: room.name, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 }
 
 /** The room with its top left (0) or bottom right (1) corner somewhere else, never turned inside out. */
-export function resizedRoom(room: Room, corner: 0 | 1, to: Point): Room {
-	const { x, y } = onDrawing(to);
+export function resizedRoom(room: Room, corner: 0 | 1, to: Point, out = 0): Room {
+	const { x, y } = keptWithin(to, out);
 	const least = MIN_ROOM * 2;
 	return corner === 0
 		? { ...room, x1: Math.min(x, room.x2 - least), y1: Math.min(y, room.y2 - least) }
@@ -355,7 +369,7 @@ export function firstPlace(
 	});
 	for (const area of [...rooms.toSorted((a, b) => areaOf(b) - areaOf(a)), WHOLE]) {
 		const free = freeSpot(area, half, taken);
-		if (free) return { ...onDrawing(free), turn: 0 };
+		if (free) return { ...byDrawing(free), turn: 0 };
 	}
 	const step = (pieces.length % 6) * 0.04;
 	return { ...onDrawing({ x: 0.4 + step, y: 0.4 + step }), turn: 0 };
@@ -411,7 +425,7 @@ export function parsePlaceChange(body: unknown): PlaceChange | null {
 	if (place === null) return { plan, furniture, place: null, mirrored };
 	if (typeof place !== 'object') return null;
 	const { x, y, turn } = place as Record<string, unknown>;
-	if (!isShare(x) || !isShare(y)) return null;
+	if (!isByDrawing(x) || !isByDrawing(y)) return null;
 	if (typeof turn !== 'number' || !Number.isInteger(turn) || turn < 0 || turn > 359) return null;
 	return { plan, furniture, place: { x, y, turn }, mirrored };
 }

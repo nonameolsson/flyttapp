@@ -3,6 +3,7 @@ import {
 	lengthInCm,
 	MAX_ROOMS,
 	movedRoom,
+	OUTSIDE,
 	newRoom,
 	parseDoorWidth,
 	resizedRoom,
@@ -53,6 +54,8 @@ type Step = { draft: Draft; before: Before | null; chosen: string | null };
 const ROW_MS = 1_000;
 /** A room this near a wall is a balcony on that wall. */
 const BESIDE_M = 1;
+/** Only a balcony may be outside the drawing: the home itself is on it. */
+const outOf = ({ name }: Room) => (isBalcony(name) ? OUTSIDE : 0);
 
 type Kind = 'room' | 'window' | 'door' | 'balcony';
 /** A room, or something on a wall, as the drawing shows it and the tools name it. */
@@ -379,7 +382,7 @@ export class Openings {
 				id,
 				(room) => {
 					const [w, h] = [room.x2 - room.x1, room.y2 - room.y1];
-					return movedRoom(room, { x: to.x - w / 2, y: to.y - h / 2 });
+					return movedRoom(room, { x: to.x - w / 2, y: to.y - h / 2 }, outOf(room));
 				},
 				`move ${id}`,
 				done
@@ -412,7 +415,12 @@ export class Openings {
 	}
 	/** A corner of a room or a balcony to another spot. */
 	stretch(id: string, corner: 0 | 1, to: Point, done = true) {
-		this.#changeRoom(id, (room) => resizedRoom(room, corner, to), `corner ${corner} ${id}`, done);
+		this.#changeRoom(
+			id,
+			(room) => resizedRoom(room, corner, to, outOf(room)),
+			`corner ${corner} ${id}`,
+			done
+		);
 	}
 	rename(id: string, name: string) {
 		this.#changeRoom(id, (room) => ({ ...room, name }), `name ${id}`);

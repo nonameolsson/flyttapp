@@ -101,6 +101,11 @@ describe('scaledPlan', () => {
 		expect(beside.part.x2).toBe(1);
 	});
 
+	it('shows a balcony that is outside the picture, and no more paper than it needs', () => {
+		const balcony = room('Balkong', -0.2, 0.1, 0, 0.5);
+		expect(scaled({ rooms: [...plan().rooms, balcony] }).part.x1).toBe(-0.2);
+	});
+
 	it('is null until the shape and the scale are known', () => {
 		expect(scaledPlan(plan(), null, [])).toBeNull();
 		expect(scaledPlan(plan({ scale: null }), 1, [])).toBeNull();

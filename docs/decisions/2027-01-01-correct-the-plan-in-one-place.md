@@ -15,6 +15,11 @@ Date: 2027-01-01. Status: 🟡 Default. Affects: §7.21.
   has not moved.
 - A balcony that AI had missed is marked as corrected once it is saved, like
   every other correction.
-- Nothing can be saved outside the drawing, as before. Measuring such a
-  balcony is not suggested as a way around it: with no other measured room, its
-  length would set the scale of the whole home.
+- A balcony may be outside the landlord's picture, which often ends right at
+  the walls. This replaces the limit in
+  [the earlier decision](2027-01-01-correct-windows-doors-and-balcony.md), under
+  which such a balcony became too shallow or could not be put there at all. The
+  page then shows empty paper around the picture, and so do print, 3D and the
+  comparison of two homes. The home's other rooms stay on the picture.
+- The limit is half the picture's width or height outside it. Places are still
+  shares of the picture, so nothing that is saved has to be changed.

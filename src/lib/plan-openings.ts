@@ -1,4 +1,13 @@
-import { DOOR_CM, MAX_ROOMS, onDrawing, tidyRoom, type Point, type Room } from '#lib/furniture.ts';
+import {
+	byDrawing,
+	DOOR_CM,
+	isByDrawing,
+	MAX_ROOMS,
+	OUTSIDE,
+	tidyRoom,
+	type Point,
+	type Room
+} from '#lib/furniture.ts';
 import {
 	DOOR_M,
 	isBalcony,
@@ -25,9 +34,6 @@ export const NEW_WINDOW_CM = 120;
 /** What the household has saved over AI's reading; null for what it has not changed. */
 export type OwnOpenings = { windows: Line[] | null; doors: Point[] | null };
 
-const isShare = (value: unknown): value is number =>
-	typeof value === 'number' && value >= 0 && value <= 1;
-
 const listOf = <T>(value: unknown, read: (item: Record<string, unknown>) => T | null) => {
 	if (!Array.isArray(value) || value.length > MAX_OPENINGS) return null;
 	const items = (value as unknown[]).map((item) =>
@@ -39,14 +45,14 @@ const listOf = <T>(value: unknown, read: (item: Record<string, unknown>) => T | 
 /** Windows as they are sent and kept; null when they are not. */
 export const parseWindows = (value: unknown): Line[] | null =>
 	listOf(value, ({ x1, y1, x2, y2 }) => {
-		if (!isShare(x1) || !isShare(y1) || !isShare(x2) || !isShare(y2)) return null;
-		const [a, b] = [onDrawing({ x: x1, y: y1 }), onDrawing({ x: x2, y: y2 })];
+		if (!isByDrawing(x1) || !isByDrawing(y1) || !isByDrawing(x2) || !isByDrawing(y2)) return null;
+		const [a, b] = [byDrawing({ x: x1, y: y1 }), byDrawing({ x: x2, y: y2 })];
 		return a.x === b.x && a.y === b.y ? null : { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 	});
 
 /** Doors as they are kept; null when they are not. */
 export const parseDoors = (value: unknown): Point[] | null =>
-	listOf(value, ({ x, y }) => (isShare(x) && isShare(y) ? onDrawing({ x, y }) : null));
+	listOf(value, ({ x, y }) => (isByDrawing(x) && isByDrawing(y) ? byDrawing({ x, y }) : null));
 
 /** A corrected door, where it was before, and its width when that was changed too. */
 export type DoorChange = Point & { was: Point | null; width_cm?: number | null };
@@ -178,7 +184,7 @@ const LEAST_DEEP_M = 0.4;
 
 /**
  * The outer walls that a balcony can be moved to: nothing else is as near outside them as it is
- * deep, and the drawing goes on there, as nothing can be kept outside it.
+ * deep, and it is not farther out than things are kept (`OUTSIDE`).
  */
 export function balconyWalls(home: HomeModel, balcony: number, drawing: Drawing): Wall[] {
 	const { open, closets } = areasOf(home);
@@ -191,7 +197,7 @@ export function balconyWalls(home: HomeModel, balcony: number, drawing: Drawing)
 	).filter(({ side, at }) => {
 		const wide = drawing.drawingCm / 100;
 		const end = side[0] === 'x' ? wide : wide / drawing.ratio;
-		return (outOf(side) > 0 ? end - at : at) >= GAP_M.min + LEAST_DEEP_M;
+		return (outOf(side) > 0 ? end - at : at) + OUTSIDE * end >= GAP_M.min + LEAST_DEEP_M;
 	});
 }
 
@@ -251,14 +257,14 @@ export function withRoomSides(
 		windows: windows.map((line) => {
 			const by = shiftOf(middleOf(line), line);
 			const [a, b] = [
-				onDrawing({ x: line.x1 + by.x, y: line.y1 + by.y }),
-				onDrawing({ x: line.x2 + by.x, y: line.y2 + by.y })
+				byDrawing({ x: line.x1 + by.x, y: line.y1 + by.y }),
+				byDrawing({ x: line.x2 + by.x, y: line.y2 + by.y })
 			];
 			return by.x === 0 && by.y === 0 ? line : { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
 		}),
 		doors: doors.map((at) => {
 			const by = shiftOf(at);
-			return by.x === 0 && by.y === 0 ? at : onDrawing({ x: at.x + by.x, y: at.y + by.y });
+			return by.x === 0 && by.y === 0 ? at : byDrawing({ x: at.x + by.x, y: at.y + by.y });
 		})
 	};
 }
@@ -342,7 +348,7 @@ export const nearestWall = (walls: Wall[], spot: Spot): Wall | null =>
 
 const metresAt = (at: Point, { drawingCm, ratio }: Drawing) => standsAt(at, drawingCm, ratio);
 const sharesAt = ({ x, z }: Spot, { drawingCm, ratio }: Drawing): Point =>
-	onDrawing({ x: (x * 100) / drawingCm, y: (z * 100 * ratio) / drawingCm });
+	byDrawing({ x: (x * 100) / drawingCm, y: (z * 100 * ratio) / drawingCm });
 
 /** A place on a wall, in shares of the drawing. */
 const spotOn = (wall: Wall, along: number, drawing: Drawing): Point =>
@@ -387,7 +393,7 @@ export const runsAlong = (wall: Wall, way: Way) => (alongOf(wall.side) === 'x') 
 /** A point this far from another one. */
 export function stepped(at: Point, way: Way, cm: number, { drawingCm, ratio }: Drawing): Point {
 	const by = cm / drawingCm;
-	return onDrawing({ x: at.x + way[0] * by, y: at.y + way[1] * by * ratio });
+	return byDrawing({ x: at.x + way[0] * by, y: at.y + way[1] * by * ratio });
 }
 
 /**

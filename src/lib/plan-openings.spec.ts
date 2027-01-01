@@ -124,9 +124,12 @@ describe('a new balcony', () => {
 		expect(added([point(7, 7.05)], 0)[2].name).toBe('Balkong');
 	});
 
-	it('is as deep as the drawing has space for', () => {
+	it('is as deep outside the edge of the drawing as anywhere', () => {
 		const atEdge = [room('Vardagsrum', 1, 3, 6, 7)];
-		expect(added([point(0.95, 5)], null, atEdge)[1]).toEqual(room('Balkong', 0, 3.5, 0.9, 6.5));
+		expect(added([point(0.95, 5)], null, atEdge)[1]).toEqual(room('Balkong', -0.6, 3.5, 0.9, 6.5));
+		// The picture ends right at the wall.
+		const cut = [room('Vardagsrum', 0.1, 3, 6, 7)];
+		expect(added([point(0.05, 5)], null, cut)[1]).toEqual(room('Balkong', -1.5, 3.5, 0, 6.5));
 	});
 });
 
@@ -161,12 +164,12 @@ describe('moving the balcony', () => {
 		return { rooms, ...moved, home: model(rooms, moved.doors, moved.windows) };
 	};
 
-	it('offers the outer walls that have space outside them', () => {
+	it('offers the outer walls, also where the picture ends', () => {
 		expect(sides(balconyWalls(before, 2, drawing))).toEqual(
 			['0 x1', '0 z1', '0 z2', '1 x2', '1 z1', '1 z2'].sort()
 		);
 		const atEdge = [room('Kök', 0.2, 3, 5, 7), room('Balkong', 5.1, 4, 6, 6)];
-		expect(sides(balconyWalls(model(atEdge), 1, drawing))).not.toContain('0 x1');
+		expect(sides(balconyWalls(model(atEdge), 1, drawing))).toContain('0 x1');
 	});
 
 	it.each(['1 x2', '0 z1', '0 z2', '1 z1', '1 z2', '0 x1'])(
