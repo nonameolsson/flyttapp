@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { copyText } from '#lib/copy.ts';
 	import {
+		broughtItem,
 		HOWS,
 		MAX_LINK,
 		MAX_NAME,
@@ -79,6 +80,10 @@
 					item.price !== null &&
 						(buying ? m.lists_at_most({ amount: kronor(item.price) }) : kronor(item.price)),
 					item.room,
+					item.from_friends &&
+						(broughtItem(item)
+							? m.lists_friends_by({ name: item.bringer!.name })
+							: m.lists_friends_ask()),
 					item.assignee_id && nameOf(item.assignee_id)
 				]
 	);
@@ -131,6 +136,16 @@
 		event.preventDefault();
 		event.currentTarget.dispatchEvent(new Event('change', { bubbles: true }));
 	};
+
+	function askFriends(event: Event & { currentTarget: HTMLInputElement }) {
+		const on = event.currentTarget.checked;
+		// The one who was to bring it is not told by the app.
+		if (!on && item.bringer && !confirm(m.lists_friends_stop({ name: item.bringer.name }))) {
+			event.currentTarget.checked = true;
+			return;
+		}
+		onchange({ from_friends: on });
+	}
 
 	let soldRaw = $state('');
 	function answerSold(event: SubmitEvent) {
@@ -313,6 +328,20 @@
 						item.assignee_id,
 						(value) => onchange({ assignee_id: value })
 					)}
+				{/if}
+				{#if buying && !item.done_at}
+					<div class="friends">
+						<label>
+							<input
+								type="checkbox"
+								checked={item.from_friends}
+								aria-describedby="friends-hint-{item.id}"
+								onchange={askFriends}
+							/>
+							{m.lists_friends_ask()}
+						</label>
+						<p class="muted small" id="friends-hint-{item.id}">{m.lists_friends_hint()}</p>
+					</div>
 				{/if}
 				{#if buying}
 					<div class="pair">
@@ -538,6 +567,21 @@
 	.label,
 	.sold label {
 		font-weight: 700;
+	}
+
+	.friends label {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		font-weight: 700;
+	}
+
+	.friends input {
+		flex: none;
+		width: 1.35rem;
+		height: 1.35rem;
+		margin: 0;
 	}
 
 	.number input {

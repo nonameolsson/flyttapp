@@ -1,4 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
+import { parseBringForm } from '#lib/bring.ts';
 import { formText } from '#lib/form.ts';
 import { parseAnswerForm } from '#lib/invite.ts';
 import { COPY_HEADER } from '#lib/helpers/copy.ts';
@@ -70,6 +71,12 @@ const JOB_REFUSED = {
 	invite_closed: 'closed',
 	invite_busy: 'busy'
 } as const;
+const BRING_REFUSED = {
+	item_taken: 'taken',
+	not_coming: 'gone',
+	invite_closed: 'closed',
+	invite_busy: 'busy'
+} as const;
 
 export const actions: Actions = {
 	/** A friend answers, or changes their answer from the same browser. */
@@ -113,6 +120,30 @@ export const actions: Actions = {
 			const known = JOB_REFUSED[refused.message as keyof typeof JOB_REFUSED];
 			if (!known) console.error('Taking a job failed', refused.code);
 			return fail(known ? 400 : 500, { jobProblem: known ?? ('failed' as const) });
+		}
+		return { answered: true };
+	},
+
+	/** What a friend who comes brings and wants to eat. */
+	bring: async ({ cookies, locals, params, request }) => {
+		const { values, error: wrong } = parseBringForm(await request.formData());
+		if (wrong) return fail(400, { bringProblem: wrong });
+		const guest = guestOf(cookies);
+		if (!guest) return fail(400, { bringProblem: 'gone' as const });
+		const { error: refused } = await locals.supabase.rpc('save_move_brings', {
+			p_token: params.token,
+			p_guest: guest,
+			p_things: values.things,
+			p_own: values.own || null,
+			// Left empty is an answer too: no food.
+			p_food: values.food,
+			p_take: values.take,
+			p_leave: values.leave
+		});
+		if (refused) {
+			const known = BRING_REFUSED[refused.message as keyof typeof BRING_REFUSED];
+			if (!known) console.error('Saving what a friend brings failed', refused.code);
+			return fail(known ? 400 : 500, { bringProblem: known ?? ('failed' as const) });
 		}
 		return { answered: true };
 	},

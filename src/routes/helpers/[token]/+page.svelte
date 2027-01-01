@@ -3,6 +3,7 @@
 	import { replaceState } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { iBring } from '#lib/bring.ts';
 	import { dropCopy, keepCopy, KEPT_AT, renewCopy } from '#lib/helpers/copy.ts';
 	import { hasBoxes } from '#lib/helper-link.ts';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
@@ -86,6 +87,9 @@
 	);
 	/** What this friend comes to, which they see also once the invite is closed. */
 	const yes = $derived(link?.mine?.parts ?? []);
+	const brings = $derived(
+		link?.mine?.bring && yes.length > 0 ? iBring(link.mine.bring, link.locale) : []
+	);
 	/** The invite has an answer, a question or only its end to show. */
 	const asks = $derived(invite !== null || yes.length > 0 || link?.closed === true);
 	/** On the day, or from a scanned label, where things go comes first: if anything is to go. */
@@ -234,6 +238,9 @@
 						{/if}
 						<PartAddresses addresses={part.addresses} locale={link.locale} />
 					{/each}
+					{#if brings.length > 0}
+						<p>{m.bring_page_mine({ things: brings.join(', ') }, options)}</p>
+					{/if}
 				</div>
 			{/if}
 			{@render whereTo(link)}

@@ -2,6 +2,7 @@
 	// Someone who helps with the move, written down by a member (spec 7.19).
 	import { tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { BRING_LIMITS, itemName, thingName, THINGS, type AskedItem } from '#lib/bring.ts';
 	import { focusStay } from '#lib/helpers/focus-stay.ts';
 	import StayFields from '#lib/helpers/StayFields.svelte';
 	import {
@@ -19,11 +20,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { InviteForm } from '#lib/server/invite-actions.ts';
-	import type { MovePartFields, MoveStay } from '#lib/supabase/database.types.ts';
+	import type { MovePartFields, MoveStay, MoveThing } from '#lib/supabase/database.types.ts';
 
 	let {
 		person,
 		parts,
+		items,
+		asks,
+		foodQuestion,
 		today,
 		form,
 		dirty = $bindable(false),
@@ -31,8 +35,15 @@
 		oncancel
 	}: {
 		/** Someone to change; none for someone new. */
-		person?: InvitePerson;
+		person?: InvitePerson & {
+			brings: MoveThing[];
+			brings_own: string | null;
+			food: string | null;
+		};
 		parts: readonly (MovePartFields & { id: string })[];
+		items: readonly AskedItem[];
+		asks: readonly MoveThing[];
+		foodQuestion: string | null;
 		today: string;
 		form: InviteForm | null;
 		/** Something is typed that is not saved. */
@@ -54,8 +65,21 @@
 	);
 	let ticked = $state<string[]>([...(first?.parts ?? [])]);
 	let stays = $state<Record<string, MoveStay>>({ ...first?.stays });
+	const had = untrack(() => ({
+		things: [...(first?.brings ?? [])],
+		own: first?.brings_own ?? '',
+		food: first?.food ?? '',
+		items: items.filter(({ brought_by }) => first && brought_by === first.id).map(({ id }) => id)
+	}));
+	let brings = $state({ ...had });
+	const things = $derived(THINGS.filter((one) => asks.includes(one) || had.things.includes(one)));
+	/** Not what someone else brings. */
+	const free = $derived(
+		items.filter(({ id, brought_by }) => brought_by === null || had.items.includes(id))
+	);
 	const typed = $derived(
 		JSON.stringify([
+			brings,
 			name,
 			note,
 			answer,
@@ -105,7 +129,7 @@
 				void tick().then(() =>
 					document
 						.getElementById(
-							`person-${key}-${problem === 'note' || problem === 'parts' ? problem : 'name'}`
+							`person-${key}-${!problem || ['stay', 'many', 'failed'].includes(problem) ? 'name' : problem}`
 						)
 						?.focus()
 				);
@@ -189,6 +213,38 @@
 				<p class="small">{m.invite_person_moved_hint()}</p>
 			{/if}
 		</fieldset>
+		<fieldset>
+			<legend>{m.bring_person_things()}</legend>
+			<input type="hidden" name="brings" value="yes" />
+			{#each had.things as thing (thing)}<input
+					type="hidden"
+					name="had-thing"
+					value={thing}
+				/>{/each}
+			{#each had.items as id (id)}<input type="hidden" name="had-item" value={id} />{/each}
+			<input type="hidden" name="had-own" value={had.own} />
+			<input type="hidden" name="had-food" value={had.food} />
+			<div class="choices things">
+				{#each things as thing (thing)}
+					<label>
+						<input type="checkbox" name="thing" value={thing} bind:group={brings.things} />
+						{thingName(thing, getLocale())}
+					</label>
+				{/each}
+				{#each free as item (item.id)}
+					<label>
+						<input type="checkbox" name="item" value={item.id} bind:group={brings.items} />
+						{itemName(item)}
+					</label>
+				{/each}
+			</div>
+			{@render line('own', m.bring_page_own(), m.bring_error_own())}
+			{#if foodQuestion !== null || had.food}
+				{@render line('food', m.bring_person_food(), m.bring_error_food())}
+			{:else}
+				<input type="hidden" name="food" value={had.food} />
+			{/if}
+		</fieldset>
 	{/if}
 	{#if person?.message}
 		<p>{m.invite_person_wrote({ name: person.name, message: person.message })}</p>
@@ -225,6 +281,24 @@
 	</div>
 </form>
 
+{#snippet line(field: 'own' | 'food', label: string, wrong: string)}
+	<div class="field">
+		<label for="person-{key}-{field}">{label}</label>
+		<input
+			id="person-{key}-{field}"
+			name={field}
+			autocomplete="off"
+			maxlength={BRING_LIMITS[field]}
+			bind:value={brings[field]}
+			aria-invalid={problem === field ? true : undefined}
+			aria-describedby={problem === field ? `person-${key}-${field}-error` : undefined}
+		/>
+		{#if problem === field}
+			<p class="field-error" id="person-{key}-{field}-error">{wrong}</p>
+		{/if}
+	</div>
+{/snippet}
+
 <style>
 	.person-form {
 		display: grid;
@@ -259,6 +333,7 @@
 	}
 
 	.choices label {
+		hyphens: auto;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
@@ -269,6 +344,12 @@
 	.parts {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.choices.things {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr));
+		width: 100%;
 	}
 
 	.parts label > span {

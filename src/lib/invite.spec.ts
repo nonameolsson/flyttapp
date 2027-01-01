@@ -70,6 +70,7 @@ function person(values: Partial<InvitePerson> & { id: string }): InvitePerson {
 		...values
 	};
 }
+import type { MoveThing } from './supabase/database.types.ts';
 
 describe('a part of the move', () => {
 	it('is named and placed in the language of the page', () => {
@@ -462,8 +463,16 @@ describe('the notice', () => {
 	const notice = (answers: Parameters<typeof answersNotice>[0]['answers']) =>
 		answersNotice({ language: 'sv', listing_id: 'home-1', answers });
 	const hours = { starts_at: '09:00', ends_at: '15:00', stay: null };
+	const nothing = {
+		jobs_new: false,
+		bring_new: false,
+		things: [] as MoveThing[],
+		own: null as string | null,
+		items: [] as string[]
+	};
 	const can = (name: string) => ({
 		name,
+		...nothing,
 		declined: false,
 		jobs: [] as string[],
 		jobs_only: false,
@@ -474,6 +483,7 @@ describe('the notice', () => {
 	});
 	const cannot = (name: string) => ({
 		name,
+		...nothing,
 		declined: true,
 		jobs: [],
 		jobs_only: false,
@@ -518,6 +528,24 @@ describe('the notice', () => {
 			]).title
 		).toBe('2 har ändrat sina uppgifter');
 		expect(notice([{ ...kim, jobs_only: true }, can('Bo')]).title).toBe('2 har svarat om flytten');
+	});
+
+	it('says what they bring, and when that is new', () => {
+		const kim = { ...can('Kim'), things: ['van' as const], own: 'Pirra', items: ['Stege'] };
+		expect(notice([kim]).body).toBe('Flytta ut och Måla. Tar med: skåpbil, Pirra och Stege');
+		expect(notice([{ ...kim, jobs_only: true, bring_new: true }])).toMatchObject({
+			title: 'Kim har svarat på era frågor',
+			body: 'Tar med: skåpbil, Pirra och Stege'
+		});
+		expect(notice([{ ...can('Kim'), jobs_only: true, bring_new: true }]).body).toBe(
+			'Se vem som tar med vad.'
+		);
+		expect(
+			notice([
+				{ ...kim, jobs_only: true, bring_new: true },
+				{ ...can('Bo'), jobs_only: true, jobs_new: true }
+			]).title
+		).toBe('2 har ändrat vad de gör eller tar med');
 	});
 
 	it('counts several, and names a few', () => {

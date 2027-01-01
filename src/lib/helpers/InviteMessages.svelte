@@ -37,6 +37,7 @@
 		changed,
 		cancelled,
 		jobs,
+		missing,
 		settings,
 		today,
 		links,
@@ -52,6 +53,8 @@
 		cancelled: readonly Part[];
 		/** Those that still take somebody. */
 		jobs: readonly OpenJob[];
+		/** What nobody brings yet, in the message's language. */
+		missing: (locale: Language) => string[];
 		settings: InviteSettings;
 		today: string;
 		/** Those that work, the newest first. */
@@ -69,12 +72,12 @@
 		cancelled: m.invite_message_kind_cancelled,
 		invite: m.invite_message_kind_invite,
 		change: m.invite_message_kind_change,
-		jobs: m.invite_jobs_title,
+		jobs: () => (missing('sv').length > 0 ? m.bring_message_kind() : m.invite_jobs_title()),
 		addresses: m.invite_message_kind_addresses,
 		reminder: m.invite_message_kind_reminder
 	};
 
-	const about = $derived({ parts, changed, cancelled, jobs, settings, today });
+	const about = $derived({ parts, changed, cancelled, jobs, missing, settings, today });
 	const offered = $derived(offeredMessages(about));
 	let picked = $state<MessageKind | null>(null);
 	const kind = $derived(
@@ -84,6 +87,13 @@
 	let language = $state<Language>(
 		untrack(() => (links.some((link) => link.language === first) ? first : links[0].language))
 	);
+	/** Opens one of them, for a button elsewhere on the page. */
+	export function open(what: MessageKind) {
+		picked = what;
+		const title = document.getElementById('messages-title');
+		title?.focus({ preventScroll: true });
+		title?.scrollIntoView({ block: 'start' });
+	}
 	const other = $derived<Language>(language === 'sv' ? 'en' : 'sv');
 	const link = $derived(links.find((one) => one.language === language) ?? links[0]);
 	const made = $derived(makeMessage(kind, { ...about, url: link.url }, language));

@@ -11,6 +11,11 @@ AI kan jämföra planritningen med foton av bostaden och föreslå fönster, dö
 Öppna Rätta ritningen och tryck på Jämför med foton. Välj annonsens foton eller era egna från visningen. Ni får ett förslag i taget, med fotot bredvid, och svarar ja eller nej eller justerar själva. Inget ändras innan ni säger ja. Era egna foton skickas bara när ni väljer dem, och appen sparar inget om dem.
 
 Spec: 7.21, 8, 9, 10.
+## 2027-01-01 — Added — Vännerna säger vad de kan ta med
+
+Under Medhjälpare kan ni fråga vännerna om bil, verktyg och mat, och se vem som tar med vad.
+
+Den som har tackat ja svarar på allt i samma formulär på er länk. Ni kan också välja saker från listan Att köpa som en vän kan ta med i stället, och då står det vem som gör det. Frågar ni om mat får ni en färdig beställning att kopiera. Det som ingen tar med finns i ett färdigt meddelande att skicka.
 
 ## 2027-01-01 — Added — Uppgifter som vännerna kan ta på sig
 

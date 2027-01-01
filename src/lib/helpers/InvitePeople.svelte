@@ -3,6 +3,7 @@
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
+	import { personBrings, type AskedItem } from '#lib/bring.ts';
 	import PersonForm from '#lib/helpers/PersonForm.svelte';
 	import {
 		byTime,
@@ -21,14 +22,22 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { InviteForm } from '#lib/server/invite-actions.ts';
-	import type { MovePartFields } from '#lib/supabase/database.types.ts';
+	import type { MovePartFields, MoveThing } from '#lib/supabase/database.types.ts';
 
-	type Person = InvitePerson & { answered_at: string | null };
+	type Person = InvitePerson & {
+		answered_at: string | null;
+		brings: MoveThing[];
+		brings_own: string | null;
+		food: string | null;
+	};
 
 	let {
 		people,
 		parts,
 		jobs,
+		items,
+		asks,
+		foodQuestion,
 		today,
 		form,
 		onsaid
@@ -36,6 +45,10 @@
 		people: readonly Person[];
 		parts: readonly (MovePartFields & { id: string })[];
 		jobs: readonly InviteJob[];
+		/** On the list "To buy", which friends can bring. */
+		items: readonly AskedItem[];
+		asks: readonly MoveThing[];
+		foodQuestion: string | null;
 		today: string;
 		form: InviteForm | null;
 		/** What was done, said aloud by the page. */
@@ -165,6 +178,9 @@
 						<PersonForm
 							{person}
 							{parts}
+							{items}
+							{asks}
+							{foodQuestion}
 							{today}
 							bind:dirty
 							{form}
@@ -226,6 +242,25 @@
 						{#if doing(person).length > 0}
 							<p>{m.invite_jobs_of({ jobs: list.format(doing(person)) })}</p>
 						{/if}
+						{#if personBrings(person, items, locale).length > 0}
+							<p>
+								{m.bring_person_brings({
+									things: list.format(personBrings(person, items, locale))
+								})}
+							</p>
+						{/if}
+						{#if person.food}
+							<p>{m.bring_person_eats({ food: person.food })}</p>
+						{:else if person.food === '' && foodQuestion !== null}
+							<p>{m.bring_person_eats_nothing()}</p>
+						{/if}
+						{#if form?.savedPerson === person.id && (form.lost || form.bringsFailed)}
+							<p class="error" role="alert">
+								{form.lost
+									? m.bring_person_lost({ things: list.format(form.lost) })
+									: m.bring_person_failed()}
+							</p>
+						{/if}
 						{#if person.message}<p>”{person.message}”</p>{/if}
 						{#if person.note}<p>{m.invite_person_noted({ note: person.note })}</p>{/if}
 						{#if person.answered_at}
@@ -244,6 +279,9 @@
 		<h3>{m.invite_person_add()}</h3>
 		<PersonForm
 			{parts}
+			{items}
+			{asks}
+			{foodQuestion}
 			{today}
 			bind:dirty
 			{form}

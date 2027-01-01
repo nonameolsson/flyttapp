@@ -42,11 +42,22 @@ const thing = (n: number, fields: Partial<MoveItem> = {}): MoveItem => ({
 	done_by: null,
 	furniture_id: null,
 	furniture: null,
+	from_friends: false,
+	brought_by: null,
+	bringer: null,
 	...fields
 });
 const at = '2027-01-02T10:00:00.000Z';
 
 describe('parseItemChange', () => {
+	it('takes whether friends are asked for it', () => {
+		expect(parseItemChange({ id: id(1), from_friends: true })).toEqual({
+			ok: true,
+			change: { id: id(1), from_friends: true }
+		});
+		expect(parseItemChange({ id: id(1), from_friends: 'yes' }).ok).toBe(false);
+	});
+
 	it('takes a new thing, and only what was changed of an old one', () => {
 		expect(parseItemChange({ id: id(1), list: 'buy', name: ' Tejp ' })).toEqual({
 			ok: true,
@@ -200,6 +211,13 @@ describe('what the lists say', () => {
 		expect(soldFor(items)).toEqual({ total: 350, missing: 1 });
 		expect(listCounts(items)).toEqual({ buy: 2, part: 1, tell: 0, total: 7 });
 		expect(leftToBuy([])).toBeNull();
+		// A friend brings it, until it is taken off the link.
+		const brought = { from_friends: true, brought_by: id(9), bringer: { name: 'Kim' } };
+		expect(leftToBuy([thing(1, { price: 200, ...brought })])).toBeNull();
+		expect(leftToBuy([thing(1, { price: 200, ...brought, from_friends: false })])).toEqual({
+			total: 200,
+			missing: 0
+		});
 		expect(soldFor([])).toBeNull();
 	});
 });

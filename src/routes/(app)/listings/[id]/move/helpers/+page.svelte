@@ -6,13 +6,15 @@
 	import { resolve } from '$app/paths';
 	import { linkState } from '#lib/finance/finance.ts';
 	import { hasBoxes, helperPage, LABEL_MAX } from '#lib/helper-link.ts';
+	import { lacking } from '#lib/bring.ts';
+	import BringCard from '#lib/helpers/BringCard.svelte';
 	import HeavyThings from '#lib/helpers/HeavyThings.svelte';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
 	import InviteMessages from '#lib/helpers/InviteMessages.svelte';
 	import InviteParts from '#lib/helpers/InviteParts.svelte';
 	import InvitePeople from '#lib/helpers/InvitePeople.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
-	import { openJobs } from '#lib/invite-messages.ts';
+	import { openJobs, type MessageKind } from '#lib/invite-messages.ts';
 	import { addressRule, boxesFirst, settingsSay } from '#lib/invite.ts';
 	import { formatShortDate, formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
@@ -41,6 +43,7 @@
 			data.today,
 			data.language
 		);
+	let messages = $state<{ open: (what: MessageKind) => void }>();
 	let changingInvite = $state(false);
 	/** Parts taken away while the page is open, which friends had said yes to. */
 	let cancelled = $state<(typeof data.parts)[number][]>([]);
@@ -254,11 +257,29 @@
 			/>
 		{/if}
 	</InviteParts>
-	{@render invite()}
+	<div class="side">
+		{@render invite()}
+		{#if data.parts.length > 0}
+			<BringCard
+				asks={data.asks}
+				question={data.foodQuestion}
+				items={data.items}
+				toBuy={data.toBuy}
+				people={data.people}
+				open={data.open}
+				form={answers}
+				onsaid={(text: string) => (said = text)}
+				onwrite={data.open && working && ahead ? () => messages?.open('jobs') : undefined}
+			/>
+		{/if}
+	</div>
 	<InvitePeople
 		people={data.people}
 		parts={data.parts}
 		jobs={data.jobs}
+		items={data.items}
+		asks={data.asks}
+		foodQuestion={data.foodQuestion}
 		today={data.today}
 		form={answers}
 		onsaid={(text: string) => (said = text)}
@@ -299,10 +320,13 @@
 		{/if}
 		{#if data.open && working && (ahead || cancelled.length > 0)}
 			<InviteMessages
+				bind:this={messages}
 				parts={data.parts}
 				changed={data.changed}
 				{cancelled}
 				jobs={openJobs(data.jobs, data.people, data.parts)}
+				missing={(language: Language) =>
+					lacking(data.people, data.items, data.asks, language).needed}
 				onlanguage={(language: Language) => {
 					draft.language = language;
 					void newLinkIn();
@@ -676,7 +700,7 @@
 			gap: 0 1.5rem;
 		}
 
-		.invite {
+		.side {
 			grid-row: span 2;
 		}
 	}

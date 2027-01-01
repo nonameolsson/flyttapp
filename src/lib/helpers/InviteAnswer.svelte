@@ -25,6 +25,8 @@
 		type AnswerValues,
 		type InvitePart
 	} from '#lib/invite.ts';
+	import { BRING_DRAFT, iBring } from '#lib/bring.ts';
+	import FriendBrings from '#lib/helpers/FriendBrings.svelte';
 	import FriendJobs from '#lib/helpers/FriendJobs.svelte';
 	import AddToCalendar from '#lib/helpers/AddToCalendar.svelte';
 	import { forCalendar } from '#lib/invite-calendar.ts';
@@ -93,6 +95,7 @@
 	/** Theirs to answer again, first on the page; once the invite is closed nobody can. */
 	const again = $derived(closed ? [] : going.filter(newDay));
 	const settled = $derived(going.filter((part) => !again.includes(part)));
+	const brings = $derived(mine?.bring ? iBring(mine.bring, locale) : []);
 	const calendar = $derived(own ? [] : forCalendar(going, today));
 
 	const asking = $derived(!closed && (!mine || changing));
@@ -169,9 +172,9 @@
 			// Only a help.
 		}
 	});
-	function forget() {
+	function forget(key = KEY) {
 		try {
-			sessionStorage.removeItem(KEY + location.pathname);
+			sessionStorage.removeItem(key + location.pathname);
 		} catch {
 			// Only a help.
 		}
@@ -234,7 +237,8 @@
 	}
 
 	const send: SubmitFunction = ({ formData }) => {
-		sending = formData.get('answer') === 'no' ? 'no' : 'yes';
+		const no = formData.get('answer') === 'no';
+		sending = no ? 'no' : 'yes';
 		lost = false;
 		return async ({ result, update }) => {
 			// The error page would take what was typed.
@@ -248,6 +252,7 @@
 					onsent?.();
 					changing = false;
 					forget();
+					if (no) forget(BRING_DRAFT);
 				} else {
 					changing = true;
 					if (problem === 'changed' || problem === 'closed') await onrefused?.();
@@ -359,6 +364,9 @@
 							: m.invite_page_still({}, options)}
 				</strong>
 			</p>
+			{#if settled.length === 0 && brings.length > 0}
+				<p>{m.bring_page_held({ things: list.format(brings) }, options)}</p>
+			{/if}
 			<input type="hidden" name="name" value={mine.name} />
 			<input type="hidden" name="note" value={mine.note ?? ''} />
 			{#each going as { id, stay } (id)}
@@ -400,13 +408,16 @@
 				<p>{m.invite_page_coming_to({}, options)}</p>
 				{@render comingTo(settled)}
 			{/if}
+			{#each comesLater(going, locale) as line (line)}<p>{line}</p>{/each}
+			{#if noAddress(going)}<p>{m.invite_page_address({}, options)}</p>{/if}
 			<FriendJobs parts={own ? [] : settled} {locale} fixed={closed} {onsent} {onrefused} />
+			{#if mine.bring && settled.length > 0 && !own}
+				<FriendBrings bring={mine.bring} {locale} fixed={closed} {onsent} {onrefused} />
+			{/if}
 			{#if heavy.length > 0 && going.some(({ kind }) => kind === 'out' || kind === 'in')}
 				<p>{m.invite_first_heavy({ things: heavy.join(' · ') }, options)}</p>
 			{/if}
 			{#if again.length === 0}{@render ask()}{/if}
-			{#each comesLater(going, locale) as line (line)}<p>{line}</p>{/each}
-			{#if noAddress(going)}<p>{m.invite_page_address({}, options)}</p>{/if}
 			{#if calendar.length > 0}<AddToCalendar parts={calendar} waiting={again} {locale} />{/if}
 		{:else if ahead.length > 0}
 			<p>
@@ -577,6 +588,9 @@
 					{#if looksLikeCode(note)}{m.invite_code_warning({}, options)}{/if}
 				</p>
 			</div>
+			{#if brings.length > 0}
+				<p>{m.bring_page_held({ things: list.format(brings) }, options)}</p>
+			{/if}
 			{#if lost || (stopped && !(stopped === 'changed' && gone.length > 0))}
 				<p class="error" id="answer-error" role="alert" tabindex="-1">
 					{lost ? m.invite_error_lost({}, options) : stopped && messages[stopped]({}, options)}
