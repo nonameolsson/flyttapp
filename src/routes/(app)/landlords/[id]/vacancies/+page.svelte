@@ -2,6 +2,7 @@
 	// A followed landlord's vacancy page changed (issue #51): what changed, in
 	// the AI's sentence when there is one (issue #160), and the way on to the
 	// landlord's own page.
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { formatDay } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -37,7 +38,7 @@
 					</time>
 					{#if change.sentence}
 						<p>
-							<span class="box-label">{m.vacancy_page_change_ai()}</span>
+							<span class="box-label"><AiMark />{m.vacancy_page_change_ai()}</span>
 							{change.sentence}
 						</p>
 					{:else}

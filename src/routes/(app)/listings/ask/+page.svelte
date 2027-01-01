@@ -1,4 +1,6 @@
 <script lang="ts">
+	import AiWorking from '#lib/ai-work/AiWorking.svelte';
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { tick, untrack } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -221,7 +223,7 @@
 						/>
 					{:else if wordsOf(segment.text)}
 						<div class="turn answer card">
-							<span class="who">{m.ask_answer()}</span>
+							<span class="who"><AiMark />{m.ask_answer()}</span>
 							{#each parseAnswer(wordsOf(segment.text)) as block, i (i)}
 								{#if block.kind === 'list'}
 									<ul>
@@ -256,7 +258,7 @@
 		{/each}
 
 		{#if looking}
-			<p class="looking muted" role="status">{m.ask_looking()}</p>
+			<div class="looking muted" role="status"><AiWorking text={m.ask_looking()} /></div>
 		{/if}
 
 		{#if chat.error}

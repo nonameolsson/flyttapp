@@ -11,6 +11,13 @@ Korten i Hitta och raderna på en bostads sida är kortare, och raderna under Vi
 På korten står nu bara de datum som avgör: när bostaden är ledig och sista dagen att söka. Inkomsten jämfört med hyran, vad ni bör fråga om, när annonsen publicerades och var den finns står på bostadens sida.
 
 Spec: 7.2, 9. Page: /us.
+## 2027-01-01 — Improved — Du ser när AI arbetar
+
+När AI läser en planritning går ett ljus fram och tillbaka över ritningen, så att du ser att något händer.
+
+Överallt där AI hjälper till finns nu samma tecken, två små stjärnor. De blinkar medan AI arbetar och står stilla vid det som AI har gjort. Tar det längre tid än vanligt säger appen det. Du kan fortsätta med annat under tiden.
+
+Spec: 9.
 
 ## 2027-01-01 — Improved — På gång säger mer om varje bostad
 

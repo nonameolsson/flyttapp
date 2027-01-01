@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the checks still running for the one
+# before it. A run on main has a group of its own, so it always finishes: a
+# migration or a deploy to staging is never stopped halfway.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # The slowest check by far, so it has a job of its own beside the others.
   # ESLint runs on two threads: each needs about 5 GB, and with four a runner
@@ -68,9 +75,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    concurrency:
-      group: preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { PUBLIC_IOS_SHORTCUT_URL } from '$app/env/public';
 	import { resolve } from '$app/paths';
@@ -793,7 +794,7 @@
 			aria-disabled={busy !== null || undefined}
 			onclick={pasteAndRead}
 		>
-			{!found && (boxText.trim() === '' || busy !== null)
+			{#if data.ai}<AiMark />{/if}{!found && (boxText.trim() === '' || busy !== null)
 				? m.new_listing_paste_clipboard()
 				: m.new_listing_paste_another()}
 		</button>
@@ -919,7 +920,7 @@
 						aria-disabled={busy !== null || undefined}
 						onclick={() => busy === null && cameraInput?.click()}
 					>
-						{m.new_listing_photo_button()}
+						<AiMark />{m.new_listing_photo_button()}
 					</button>
 					<!-- One button for both, so its place and the keyboard's stay the same. -->
 					<button
@@ -932,7 +933,8 @@
 							else if (busy === null) libraryInput?.click();
 						}}
 					>
-						{busy === 'photo' ? m.new_listing_photo_cancel() : m.new_listing_photo_choose()}
+						{#if busy === 'photo'}{m.new_listing_photo_cancel()}{:else}<AiMark
+							/>{m.new_listing_photo_choose()}{/if}
 					</button>
 				</div>
 				<!-- The status takes the note's place, so nothing below moves. -->
@@ -943,7 +945,7 @@
 						</p>
 					{/if}
 					<p role="status" class="photo-status">
-						{#if busy === 'photo'}{slow
+						{#if busy === 'photo'}<AiMark working />{slow
 								? m.new_listing_photo_slow()
 								: m.new_listing_photo_busy()}{/if}
 					</p>
@@ -1043,7 +1045,9 @@
 						class:secondary={found}
 						aria-disabled={busy !== null || undefined}
 					>
-						{found ? m.new_listing_paste_again() : m.new_listing_paste_button()}
+						{#if data.ai}<AiMark />{/if}{found
+							? m.new_listing_paste_again()
+							: m.new_listing_paste_button()}
 					</button>
 				{/if}
 				{#if undoable && busy === null}
@@ -1069,6 +1073,9 @@
 					!readingUndone &&
 					readStatus !== ''}
 			>
+				{#if data.ai && readStatus && (busy === 'parse' || (!readingUndone && read?.by === 'ai'))}
+					<AiMark working={busy === 'parse'} />
+				{/if}
 				{readStatus}
 			</p>
 			{@render troubleAt('read')}
