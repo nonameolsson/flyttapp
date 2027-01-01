@@ -29,7 +29,6 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { Dictation } from '#lib/speech/dictation.svelte.ts';
 	import MicButton from '#lib/speech/MicButton.svelte';
-	import SpeechHandling from '#lib/speech/SpeechHandling.svelte';
 
 	type Props = {
 		listingId: string;
@@ -286,13 +285,19 @@
 					helpId="impression-help"
 					disabled={reading}
 					{field}
-					privacyId={aiAvailable ? 'impression-privacy' : undefined}
+					privacyId="impression-privacy"
 				/>
 				<p class="visually-hidden" role="status">{reading ? m.impression_reading() : ''}</p>
-				{#if aiAvailable}
+				{#if aiAvailable || dictation.available}
 					<p class="muted small" id="impression-privacy">
-						{dictation.available ? m.impression_privacy_sound() : m.impression_privacy_text()}
+						{!aiAvailable
+							? m.speech_privacy_short()
+							: dictation.available
+								? m.impression_privacy_sound()
+								: m.impression_privacy_text()}
 					</p>
+				{/if}
+				{#if aiAvailable}
 					<button
 						type="submit"
 						class="secondary"
@@ -320,11 +325,8 @@
 				</form>
 			{/if}
 
-			{#if aiAvailable}
-				<SpeechHandling sound={dictation.available}>
-					<p class="muted small">{m.impression_privacy()}</p>
-				</SpeechHandling>
-			{/if}
+			{#if dictation.available}<p class="muted small">{m.speech_privacy()}</p>{/if}
+			{#if aiAvailable}<p class="muted small">{m.impression_privacy()}</p>{/if}
 		{/if}
 
 		{#if note !== null || ((noRatings || filledIn > 0) && !saved && leftOut === null)}

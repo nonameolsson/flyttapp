@@ -126,8 +126,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   household's own alike homes from `similar_listings()`, which repeats the
   rule: change both together. `listing.municipality` is filled by a trigger
   from the town table. The listing page's two rows are `RentComparison.svelte`
-  and `RentRules.svelte` (which rent rule applies to a second-hand home; read
-  the laws before changing it).
+  and `RentRules.svelte` (who has to agree to a second-hand letting and which rent rule
+  applies; read the laws before changing it).
   With too few alike homes the row shows SCB's median rent per m² in the
   municipality (`src/lib/rent-scb.ts`, built by `scripts/rents/build-scb.mjs`
   and renewed each October), with no verdict.
@@ -787,7 +787,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   The listing page is built by stage (spec 7.2): the tag, the "Now" card with the one next step
   (`now()` on the page; an answer there goes through `answerWith()`, which asks, saves and says a failure on the card), and at most six rows, ordered by `pageRows()` (`page-rows.ts`). A row is a
   `Fold.svelte` with `row`, an answer and, when something needs a look, an `alert` in red; its subjects
-  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block.
+  are folds inside it. Add a feature as a subject in a row, never as a seventh row or an open block,
+  and never put a fold in a subject: two levels are the most, in the whole app.
   `Questions.svelte` lists what to ask the landlord; its button puts them in the
   letter (`addQuestions()` in `src/lib/messages.ts`, `ask()` on the composer). What the ad
   leaves out is asked by `ownQuestions()` (`src/lib/listings/questions.ts`).

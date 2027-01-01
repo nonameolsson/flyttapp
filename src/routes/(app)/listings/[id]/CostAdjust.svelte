@@ -1,9 +1,10 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+
 	import { enhance } from '$app/forms';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import type { CostField } from '#lib/costs.ts';
-	import { keptOpen } from '#lib/kept-open.ts';
 	import { formatNumber } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -25,13 +26,20 @@
 	} = $props();
 
 	const save = new Autosave();
-	const stayOpen = keptOpen();
 
 	let answer = $derived<object | null | undefined>(save.answer === undefined ? form : save.answer);
 	let errors = $derived<Partial<Record<CostField, true>>>(
 		(answer && 'errors' in answer && (answer.errors as Partial<Record<CostField, true>>)) || {}
 	);
 	let wrong = $derived(fields.some((field) => errors[field.name]));
+
+	// A button and not a fold: this stands in a fold that is in a row already.
+	const uid = $props.id();
+	let adjusting = $state(untrack(() => wrong));
+	// A field that was not saved is never out of sight.
+	$effect.pre(() => {
+		if (wrong) adjusting = true;
+	});
 
 	/** What a post without JavaScript sent back, otherwise the stored value. */
 	function value(name: CostField, stored: number): string {
@@ -43,9 +51,25 @@
 	}
 </script>
 
-<details class="cost-adjust" open={stayOpen('costs', wrong)}>
-	<summary>{m.cost_adjust()}</summary>
-	<form method="POST" action="?/costs" novalidate use:enhance={save.submit} {@attach save.form}>
+<div class="cost-adjust">
+	<button
+		type="button"
+		class="secondary"
+		aria-expanded={adjusting}
+		aria-controls={uid}
+		onclick={() => (adjusting = !adjusting)}
+	>
+		{adjusting ? m.message_ai_fields_done() : m.cost_adjust()}
+	</button>
+	<form
+		method="POST"
+		action="?/costs"
+		novalidate
+		id={uid}
+		hidden={!adjusting}
+		use:enhance={save.submit}
+		{@attach save.form}
+	>
 		<p class="muted small">{m.cost_adjust_note()}{note ? ` ${note}` : ''}</p>
 		<div class="fields">
 			{#each fields as field (field.name)}
@@ -82,22 +106,39 @@
 			<noscript><button type="submit" class="secondary">{m.costs_save()}</button></noscript>
 		</div>
 	</form>
-</details>
+</div>
 
 <style>
-	summary {
-		display: flex;
-		align-items: center;
+	.cost-adjust {
+		margin-top: 0.75rem;
+	}
+
+	button {
 		min-height: 2.75rem;
-		width: fit-content;
-		cursor: pointer;
-		color: var(--color-accent);
-		font-weight: 700;
+	}
+
+	button + form {
+		margin-top: 0.75rem;
 	}
 
 	form {
 		display: grid;
 		gap: 0.75rem;
+	}
+
+	form[hidden] {
+		display: none;
+	}
+
+	/* Without JavaScript the button does nothing, so the fields are there from the start. */
+	@media (scripting: none) {
+		button[aria-expanded] {
+			display: none;
+		}
+
+		form[hidden] {
+			display: grid;
+		}
 	}
 
 	form p {

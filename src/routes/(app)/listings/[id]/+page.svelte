@@ -2233,7 +2233,6 @@
 						{looked}
 						dismissed={signsDismissed}
 						onsigns={fromCheck('warnings', warningsFold)}
-						type={listing.type}
 						viewingUsed={data.viewingUsed}
 						description={listing.description}
 						{listingLang}
@@ -2502,8 +2501,8 @@
 				</a>
 			</p>
 			<p class="muted small">{m.floor_plan_note()}</p>
-			<details class="plan-letters">
-				<summary>{m.floor_plan_letters_title()}</summary>
+			<div class="plan-letters">
+				<h4>{m.floor_plan_letters_title()}</h4>
 				<dl>
 					{#each PLAN_LETTERS as { letters, meaning } (letters)}
 						<div>
@@ -2513,7 +2512,7 @@
 					{/each}
 				</dl>
 				<p class="muted small">{m.floor_plan_letters_note()}</p>
-			</details>
+			</div>
 		</Fold>
 	{/if}
 	<Fold
@@ -2921,7 +2920,7 @@
 			bind:this={rulesFold}
 		>
 			{@render wayBack('rules')}
-			<RentRules {unknown} compared={compared?.state === 'compared'} />
+			<RentRules {unknown} compared={compared?.state === 'compared'} type={listing.type} />
 		</Fold>
 	{/if}
 
@@ -4856,9 +4855,14 @@
 
 	.plan-letters dl {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
 		gap: 0.25rem 1rem;
-		margin: 0.5rem 0;
+		margin: 0.25rem 0 0.5rem;
+	}
+
+	.plan-letters h4 {
+		margin: 1rem 0 0;
+		font-size: 1rem;
 	}
 
 	.plan-letters dl div {
@@ -4867,14 +4871,18 @@
 	}
 
 	.plan-letters dt {
-		min-width: 2.75rem;
+		flex: none;
+		width: 2rem;
 		font-family: var(--font-label);
 		font-weight: 600;
 		letter-spacing: 0.06em;
 	}
 
 	.plan-letters dd {
+		min-width: 0;
 		margin: 0;
+		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	.plan-box {

@@ -8,7 +8,7 @@
 	import { parseSigningForm, type CheckStep, type SigningTick } from '#lib/listings/signing.ts';
 	import type { Question } from '#lib/messages.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { ContractType, ListingType, SigningStep } from '#lib/supabase/database.types.ts';
+	import type { ContractType, SigningStep } from '#lib/supabase/database.types.ts';
 	import SubletProof from './SubletProof.svelte';
 
 	type Props = {
@@ -33,7 +33,6 @@
 		dismissed: boolean;
 		/** Goes to where the signs are said, and where a home is flagged. */
 		onsigns: (event: MouseEvent) => void;
-		type: ListingType;
 		/** The viewing checklist has been used. */
 		viewingUsed: boolean;
 		/** The listing's own text and its language, for what it says about consent. */
@@ -66,7 +65,6 @@
 		looked,
 		dismissed,
 		onsigns,
-		type,
 		viewingUsed,
 		description,
 		listingLang,
@@ -190,7 +188,7 @@
 					{/if}
 					{#if step === 'sublet'}
 						<div class="under">
-							<SubletProof {description} {listingLang} {type} {onask} {inLetter} />
+							<SubletProof {description} {listingLang} {onask} {inLetter} {onrules} />
 						</div>
 					{/if}
 				{/if}
