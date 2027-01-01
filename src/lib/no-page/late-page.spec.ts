@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LATE_KEPT_MS, LatePage, mayBeSlow, SLOW_AFTER_MS } from './late-page.ts';
+import { LATE_KEPT_MS, LatePage, mayBeSlow, SLOW_AFTER_MS, START_AFTER_MS } from './late-page.ts';
 
 const never = () => new Promise<string>(() => {});
 const after = (ms: number, answer: string) =>
@@ -105,5 +105,42 @@ describe('LatePage', () => {
 		await first;
 		await vi.advanceTimersByTimeAsync(1_000);
 		expect(await pages.within('/', () => Promise.resolve('new'))).toBe('new');
+	});
+
+	describe('while the app starts', () => {
+		const start = async (pages: LatePage<string>, ask: () => Promise<string>) => {
+			const first = pages.within('/', ask, true);
+			await vi.advanceTimersByTimeAsync(START_AFTER_MS);
+			return first;
+		};
+
+		it('skips the start page when the first page is quick', async () => {
+			expect(await start(new LatePage<string>(), () => after(50, 'feed'))).toBe('feed');
+		});
+
+		it('hands the page over once it has come, asked for only once', async () => {
+			const pages = new LatePage<string>();
+			expect(await start(pages, () => after(2_000, 'feed'))).toBeNull();
+			const told = vi.fn();
+			void pages.settled('/').then(told);
+			await vi.advanceTimersByTimeAsync(2_000);
+			expect(told).toHaveBeenCalled();
+			const ask = vi.fn(never);
+			expect(await pages.within('/', ask)).toBe('feed');
+			expect(ask).not.toHaveBeenCalled();
+		});
+
+		it('gives up ten seconds after the tap, not ten more, and then asks anew', async () => {
+			const pages = new LatePage<string>();
+			await start(pages, never);
+			await vi.advanceTimersByTimeAsync(SLOW_AFTER_MS);
+			const ask = vi.fn(never);
+			const second = pages.within('/', ask);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(await second).toBeNull();
+			expect(ask).not.toHaveBeenCalled();
+
+			expect(await pages.within('/', () => Promise.resolve('new'))).toBe('new');
+		});
 	});
 });

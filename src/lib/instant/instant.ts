@@ -2,15 +2,20 @@ import { browser } from '$app/env';
 import { page } from '$app/state';
 import { fresh } from '#lib/optimistic/fresh.ts';
 import { Ahead } from './ahead.ts';
+import { Awaited } from './awaited.svelte.ts';
 import { KeptPages, pageKey } from './kept-pages.ts';
 
 /** How long after a change the pages around are fetched again; a slider saves many times. */
 const AFTER_CHANGE_MS = 500;
 
+/** The tapped home that is on its way, while the list shows what it knows of it. */
+export const awaited = new Awaited();
+
 const pages = browser
 	? new KeptPages({
 			fetch: window.fetch.bind(window),
 			origin: location.origin,
+			awaited,
 			onchanged: () => ahead?.soon(AFTER_CHANGE_MS)
 		})
 	: null;

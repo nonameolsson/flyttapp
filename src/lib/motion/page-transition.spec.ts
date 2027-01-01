@@ -34,6 +34,15 @@ const history = (steps: number): MoveBy => ({ type: 'history', steps });
 const onPhone = (at: MovePage): MovePage => ({ ...at, menu: null });
 
 describe('pageMove', () => {
+	it('brings a task up from below, and down again whichever way it is left', () => {
+		const task = { ...page('/(app)/listings/new', '/listings/new', '/'), task: true };
+		expect(pageMove(feed, task, link)).toBe('up');
+		expect(pageMove(task, feed, arrow)).toBe('down');
+		expect(pageMove(task, feed, history(-1))).toBe('down');
+		// Done: on to the home that was added.
+		expect(pageMove(task, home, link)).toBe('forward');
+	});
+
 	it('slides forward when a page is opened from another one', () => {
 		expect(pageMove(feed, home, link)).toBe('forward');
 		expect(pageMove(ongoing, home, link)).toBe('forward');

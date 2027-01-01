@@ -11,6 +11,21 @@ Saknas ett fönster eller sitter balkongen på fel sida kan ni nu rätta planlö
 Under Rätta ritningen lägger ni till, flyttar och tar bort fönster och dörrar. När ni flyttar balkongen följer dörren och fönstren mot den med. Är hela ritningen spegelvänd mot hemmet vänder ni den med ett tryck, och möblerna och måtten vänds också. Appen säger också till om ett fönster på ritningen inte kunde placeras i 3D.
 
 Spec: 7.21.
+## 2027-01-01 — Improved — Appen är lättare att gå runt i på telefonen
+
+Sveper du tillbaka på en iPhone kommer du nu dit pilen leder, aldrig till en annan flik.
+
+Trycker du på den öppna fliken kommer du tillbaka till listan, på samma ställe som förut. En bostad som tar tid att hämta visar genast adress, hyra och rum, och går den inte att hämta kan du försöka igen utan att tappa din plats i listan. Har din iPhone stängt appen i bakgrunden öppnas den där du var, om det är samma dag och högst tre timmar sedan.
+
+Lägg till annons kommer nu upp nerifrån och stängs med Avbryt, och appen säger att utkastet är sparat. Kartan är större och slutar ovanför flikarna, så att alla knappar syns.
+
+Spec: 7.8, 9.
+
+## 2027-01-01 — Fixed — Husnyckeln syns medan appen startar på iPhone
+
+Öppnar du appen från hemskärmen på en iPhone ser du husnyckeln tills första sidan har kommit, i stället för en tom färg.
+
+Du behöver inte ta bort appen och lägga till den igen. Efter den här uppdateringen syns nyckeln från och med andra gången du öppnar appen. Kommer sidan genast hoppar appen över nyckeln.
 
 ## 2027-01-01 — Improved — Du ser när AI arbetar
 

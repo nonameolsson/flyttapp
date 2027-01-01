@@ -9,8 +9,10 @@
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { dropKeptMessages } from '#lib/messages.ts';
 	import { forgetNearMe } from '#lib/map/near-me.svelte.ts';
+	import { forgetLastPlace } from '#lib/nav/last-place.ts';
 	import { forgetOpened } from '#lib/nav/opened-from.ts';
 	import { forgetTabPlaces } from '#lib/nav/tab-places.ts';
+	import { forgetBase } from '#lib/nav/tab-stack.ts';
 	import { showAppBadge } from '#lib/notifications/app-badge.ts';
 	import { dropKeptInspections } from '#lib/inspection.ts';
 	import { dropKeptBoxes } from '#lib/moving-boxes.ts';
@@ -39,6 +41,8 @@
 	onMount(() => {
 		forgetOpened();
 		forgetTabPlaces();
+		forgetBase();
+		forgetLastPlace();
 		forgetNearMe();
 		// So does the number on the app's icon.
 		void showAppBadge(0);
