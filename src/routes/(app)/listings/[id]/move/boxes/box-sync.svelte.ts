@@ -161,10 +161,10 @@ export class BoxSync {
 		while (this.sending) await new Promise((done) => setTimeout(done, 50));
 	}
 
-	/** A new box with this number, or the next free one; its id. */
-	add(number = nextNumber(shownBoxes(this.boxes, this.pending))): string {
+	/** A new box with this number, or the next free one, for the room being packed; its id. */
+	add(number = nextNumber(shownBoxes(this.boxes, this.pending)), room?: string): string {
 		const id = crypto.randomUUID();
-		this.#change(id, { number });
+		this.#change(id, room ? { number, room } : { number });
 		this.send();
 		return id;
 	}

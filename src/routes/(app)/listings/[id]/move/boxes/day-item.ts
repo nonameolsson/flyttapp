@@ -13,6 +13,8 @@ export type DayItem = {
 	/** The room's tape, in words. */
 	tape: string | null;
 	marks: string[];
+	/** Marked to be opened first: it goes last into the van. */
+	first: boolean;
 	ticks: Ticks;
 };
 
@@ -20,7 +22,17 @@ export type DayItem = {
 export type UnpackItem = DayItem & {
 	number: number;
 	contents: string;
-	/** Marked to be opened first. */
-	first: boolean;
+	/** What broke on the way. */
+	damage: string;
+	photos: number;
 	done: Done | null;
+};
+
+/** Which box unpacking shows, and the room it is in. */
+export type UnpackAt = {
+	/** As `groupKey()` names it; null until there is one. */
+	group: string | null;
+	box: string | null;
+	/** The room that was just emptied, before this one. */
+	finished: string | null;
 };

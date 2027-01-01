@@ -10,7 +10,9 @@
 	import { hasKeptInspection } from '#lib/inspection.ts';
 	import { freshOnReturn } from '#lib/instant/back-on-screen.ts';
 	import { listingName, unbroken } from '#lib/listings/labels.ts';
-	import { hasKeptBoxes } from '#lib/moving-boxes.ts';
+	import { boxesEndKey, hasKeptBoxes } from '#lib/moving-boxes.ts';
+	import { isEnd, type End } from '#lib/moving-day.ts';
+	import { endToTick, moveStage } from '#lib/moving-stage.ts';
 	import { planSlip, type SlipTask } from '#lib/move-next.ts';
 	import { groupOf, nearDate, taskTitle } from '#lib/move-plan.ts';
 	import { tabSeen } from '#lib/move-plan/tab-seen.svelte.ts';
@@ -18,6 +20,7 @@
 	import { kept, Optimistic, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import ProgressBar from '#lib/ProgressBar.svelte';
 	import { daysBetween } from '#lib/queues.ts';
 	import type { PageProps } from './$types';
 
@@ -65,10 +68,14 @@
 	/** What was written without a connection waits until its page is opened again. */
 	let unsentBoxes = $state(false);
 	let unsentInspection = $state(false);
+	/** The home this phone last ticked boxes for. */
+	let lastEnd = $state<End | null>(null);
 	onMount(() => {
 		tabSeen.opened(data.userId, id);
 		try {
 			unsentBoxes = hasKeptBoxes(localStorage, data.userId, id);
+			const end = localStorage.getItem(boxesEndKey(data.userId, id));
+			if (isEnd(end)) lastEnd = end;
 			unsentInspection = hasKeptInspection(localStorage, data.userId, id);
 		} catch {
 			// Storage off: nothing was kept.
@@ -170,9 +177,22 @@
 			.join(' · ');
 	});
 
+	/** From the evening before the move the boxes come first, and the plan's next thing under them. */
+	let stage = $derived(data.plan ? moveStage(data.moveInOn, data.today, data.boxes) : null);
+	let stageUrl = $derived(
+		stage === 'day' && data.boxes
+			? `${boxesUrl}?day=${endToTick(data.boxes, lastEnd)}`
+			: stage === 'unpack'
+				? `${boxesUrl}?unpack`
+				: boxesUrl
+	);
+
+	/** The boxes have the card's own button then, so the line leads to the task in the plan. */
+	let alsoUrl = $derived(next?.kind === 'photos' ? inspectionUrl : `${planUrl}#task-${next?.id}`);
+
 	let boxes = $derived.by((): AnswerRow | null => {
 		if (!data.plan) return null;
-		const row = { href: boxesUrl, label: m.boxes_title() };
+		const row = { href: stageUrl, label: m.boxes_title() };
 		if (unsentBoxes) return { ...row, answer: m.move_tab_unsent(), late: true };
 		if (!data.boxes) return { ...row, answer: '' };
 		const { count, out, in: inside, done } = data.boxes;
@@ -191,17 +211,17 @@
 			return {
 				...row,
 				figures: true,
-				href: `${boxesUrl}${inside === count ? '?unpack' : '?day=in'}`,
+				href: stage ? stageUrl : `${boxesUrl}${inside === count ? '?unpack' : '?day=in'}`,
 				answer: m.move_tab_boxes_in({ done: inside, count })
 			};
 		if (out > 0)
 			return {
 				...row,
 				figures: true,
-				href: `${boxesUrl}?day=${out === count ? 'in' : 'out'}`,
+				href: stage ? stageUrl : `${boxesUrl}?day=${out === count ? 'in' : 'out'}`,
 				answer: m.move_tab_boxes_out({ done: out, count })
 			};
-		const href = movedIn ? `${boxesUrl}?day=out` : boxesUrl;
+		const href = stage ? stageUrl : movedIn ? `${boxesUrl}?day=out` : boxesUrl;
 		return {
 			...row,
 			href,
@@ -329,6 +349,45 @@
 					</button>
 				</form>
 			</section>
+		{:else if stage && data.boxes}
+			{@const { count, out, in: inside, done } = data.boxes}
+			<section class="card next" aria-labelledby="next-title">
+				{#if stage === 'eve'}
+					<p class="box-label">{m.move_tab_tomorrow()}</p>
+					<h2 id="next-title" tabindex="-1">{m.move_tab_day()}</h2>
+					<p>{m.move_tab_eve_text()}</p>
+				{:else if stage === 'day'}
+					<p class="box-label">
+						{data.moveInOn === data.today ? m.move_tab_today() : m.move_tab_next()}
+					</p>
+					<h2 id="next-title" tabindex="-1">{m.move_tab_day()}</h2>
+					<ProgressBar done={inside} total={count} />
+					<p>
+						{out < count
+							? m.move_tab_day_text({ done: inside, count, left: count - out })
+							: m.move_tab_day_text_out({ done: inside, count })}
+					</p>
+				{:else}
+					<p class="box-label">{m.move_tab_next()}</p>
+					<h2 id="next-title" tabindex="-1">{m.boxes_unpack_title()}</h2>
+					<ProgressBar {done} total={count} />
+					<p>{m.boxes_unpack_so_far({ done, count })}</p>
+				{/if}
+				<a class="button" href={stageUrl}>
+					{stage === 'eve'
+						? m.move_tab_open_boxes()
+						: stage === 'day'
+							? m.boxes_day_title()
+							: m.boxes_unpack_title()}
+				</a>
+				{#if next}
+					<p class="also">
+						{m.move_tab_also()}
+						<a class="tap" href={alsoUrl}>{next.title}</a>
+						{#if next.late}<span class="late">{due}</span>{/if}
+					</p>
+				{/if}
+			</section>
 		{:else if next}
 			{@const { id: taskId, title } = next}
 			<section class="card next" aria-labelledby="next-title">
@@ -425,6 +484,14 @@
 
 	.ways form {
 		margin: 0;
+	}
+
+	.next :global(.bar) {
+		margin-bottom: 0.35rem;
+	}
+
+	.next .also {
+		margin: 0.6rem 0 0;
 	}
 
 	.in-plan {
