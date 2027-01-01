@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The household rating after a viewing (spec 7.15): each member rates on
 	// their own, and once both have, the card shows where they agree. The
-	// database hides the other member's values until this member has rated.
+	// database hides the other member's values until this member has rated, or
+	// said that they were not there.
 	import { onMount, tick } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
@@ -16,7 +17,8 @@
 		ratingChanges,
 		removeRating,
 		setRating,
-		unsavedRatings
+		unsavedRatings,
+		wasAway
 	} from '#lib/listings/rating-changes.ts';
 	import { confirmed, refocus, sameTap } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -92,6 +94,7 @@
 
 	let mine = $derived(ratings.mine);
 	let other = $derived(ratings.other);
+	let isAway = $derived(ratings.iWasAway);
 	let both = $derived(Boolean(mine && other?.revealed));
 	/** A rating that could not be saved, back in the form. */
 	let unsaved = $derived(unsavedRatings.get(listingId));
@@ -100,7 +103,7 @@
 	let savedFor = $state<string | null>(null);
 	let problem = $state<{ listingId: string; reason: Problem } | null>(null);
 	let shownProblem = $derived(problem?.listingId === listingId ? problem.reason : error);
-	let showForm = $derived(!mine || editingFor === listingId || unsaved !== undefined);
+	let showForm = $derived((!mine && !isAway) || editingFor === listingId || unsaved !== undefined);
 
 	let initial = $derived(ratingValues(unsaved ?? mine ?? {}));
 	/** What is picked in the form and not saved yet, by hand or from the member's own words. */
@@ -231,6 +234,7 @@
 		both && mine && other ? agreement(ratingValues(mine), ratingValues(other)) : null
 	);
 	let otherLabel = $derived(otherName ?? m.member_unknown());
+	let theirAspects = $derived(RATING_ASPECTS.filter((aspect) => other?.[aspect] != null));
 
 	function list(items: string[]): string {
 		return new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(items);
@@ -290,6 +294,50 @@
 				void focusOn("button[type='submit']");
 			},
 			failed: () => text
+		})(input);
+	};
+
+	/** Not at the viewing: the other's rating comes with the reload, without one of their own. */
+	const notThere: SubmitFunction = (input) => {
+		if (sameTap()) return input.cancel();
+		const failedText = m.save_failed_for({ name });
+		// What was picked can still be brought back.
+		const picked = hasDraft ? draft() : null;
+		return ratingChanges.submit({
+			key: listingId,
+			reload,
+			change: () => wasAway,
+			onstart: () => {
+				problem = null;
+				savedFor = null;
+				editingFor = null;
+				unsavedRatings.delete(listingId);
+				clearPicks();
+				removed = picked && { what: 'changes', draft: picked };
+				void focusOn('.away');
+			},
+			onfailed: () => {
+				if (picked) putBack(picked);
+				removed = null;
+				void focusOn('.not-there button');
+			},
+			failed: () => failedText
+		})(input);
+	};
+
+	/** They were there after all: the scale is back, and the other's rating hidden again. */
+	const wasThere: SubmitFunction = (input) => {
+		if (sameTap()) return input.cancel();
+		const failedText = m.save_failed_for({ name });
+		return ratingChanges.submit({
+			key: listingId,
+			reload,
+			change: () => removeRating,
+			onstart: () => {
+				problem = null;
+				void focusOn('.rating-row input');
+			},
+			failed: () => failedText
 		})(input);
 	};
 
@@ -414,7 +462,9 @@
 	{/if}
 
 	{#if showForm && !mine}
-		<p class="muted small intro">{m.rating_intro()}</p>
+		<p class="muted small intro">
+			{ratings.otherWasAway ? m.rating_intro_other_away({ name: otherLabel }) : m.rating_intro()}
+		</p>
 	{/if}
 
 	{#if showForm}{@render impression()}{/if}
@@ -425,6 +475,16 @@
 				<strong>{m.rating_other_rated({ name: otherName })}</strong>
 				{m.rating_other_rated_hint()}
 			</p>
+		{/if}
+		{#if otherName && !mine && !isAway}
+			<form method="POST" action="?/notThere" class="not-there" use:enhance={notThere}>
+				<button type="submit" class="link" aria-describedby="rating-not-there">
+					{m.rating_not_there()}
+				</button>
+				<p class="muted small" id="rating-not-there">
+					{m.rating_not_there_hint({ name: otherName })}
+				</p>
+			</form>
 		{/if}
 		<form
 			method="POST"
@@ -459,7 +519,9 @@
 			</label>
 			{#if otherName}
 				<p class="muted small comment-seen" id="rating-comment-seen">
-					{m.rating_comment_seen({ name: otherName })}
+					{ratings.otherWasAway
+						? m.rating_comment_seen_saved({ name: otherName })
+						: m.rating_comment_seen({ name: otherName })}
 				</p>
 			{/if}
 			<div class="actions">
@@ -469,7 +531,7 @@
 						{m.rating_suggestions_remove()}
 					</button>
 				{/if}
-				{#if mine}
+				{#if mine || isAway}
 					<button type="button" class="link" onclick={cancelEdit}>
 						{m.rating_cancel()}
 					</button>
@@ -555,7 +617,11 @@
 				<!-- Hidden until this member's rating is saved: only the database has it. -->
 				<p class="muted small" role="status">{m.rating_other_loading({ name: otherLabel })}</p>
 			{:else if otherName}
-				<p class="muted small">{m.rating_other_waiting({ name: otherName })}</p>
+				<p class="muted small">
+					{ratings.otherWasAway
+						? m.rating_other_away({ name: otherName })
+						: m.rating_other_waiting({ name: otherName })}
+				</p>
 			{/if}
 		{/if}
 		<div class="actions">
@@ -568,6 +634,52 @@
 		</div>
 		{#if error}<p class="error" role="alert">{errorText[error]()}</p>{/if}
 		{@render impression()}
+	{:else}
+		<!-- Not at the viewing: the other's rating, as theirs alone. -->
+		<div class="away" tabindex="-1" role="group" aria-label={m.rating_title()}>
+			{#if other?.revealed}
+				<p class="mine">
+					{other.overall !== null
+						? m.rating_theirs({ name: otherLabel, overall: other.overall })
+						: m.rating_other_rated({ name: otherLabel })}
+				</p>
+				{#if theirAspects.length > 0}
+					<table class="agreement">
+						<thead class="visually-hidden">
+							<tr>
+								<th scope="col">{m.rating_aspect()}</th>
+								<th scope="col">{otherLabel}</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each theirAspects as aspect (aspect)}
+								<tr>
+									<th scope="row">{ratingLabel[aspect]()}</th>
+									<td>{value(other[aspect])}</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				{/if}
+				{#if other.comment}<p class="their-words">{other.comment}</p>{/if}
+				<p class="muted small">{m.rating_you_away()}</p>
+			{:else if ratings.otherWasAway}
+				<p>{m.rating_nobody_there()}</p>
+			{:else}
+				<p class="mine">{m.rating_you_away()}</p>
+				<p class="muted small" role="status">
+					{other
+						? m.rating_other_loading({ name: otherLabel })
+						: m.rating_other_to_come({ name: otherLabel })}
+				</p>
+			{/if}
+		</div>
+		<div class="actions">
+			<form method="POST" action="?/deleteRating" use:enhance={wasThere}>
+				<button type="submit" class="link">{m.rating_was_there()}</button>
+			</form>
+		</div>
+		{#if error}<p class="error" role="alert">{errorText[error]()}</p>{/if}
 	{/if}
 </div>
 
@@ -602,6 +714,33 @@
 		border: 1px solid var(--color-keyline);
 		border-radius: var(--radius);
 		background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+	}
+
+	.not-there {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 0.75rem;
+		margin: 0 0 0.75rem;
+	}
+
+	.not-there button {
+		min-height: 2.75rem;
+	}
+
+	.rating-card .not-there p {
+		flex: 1 1 14rem;
+		margin: 0;
+	}
+
+	.away p {
+		margin: 0 0 0.35rem;
+	}
+
+	.rating-card .their-words {
+		margin-block: 0.6rem;
+		white-space: pre-line;
+		overflow-wrap: anywhere;
 	}
 
 	.removed {

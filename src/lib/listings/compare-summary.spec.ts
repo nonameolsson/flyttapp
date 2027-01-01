@@ -7,6 +7,7 @@ import {
 	type CompareInput,
 	type CompareListing
 } from './compare-rows.ts';
+import { NO_RATINGS } from '#lib/ratings.ts';
 import { CONDITION_VALUE } from './condition.ts';
 import {
 	comparePrompt,
@@ -46,7 +47,7 @@ function home(id: string, over: Partial<CompareListing> = {}): CompareListing {
 		deposit: null,
 		status: 'saved',
 		viewingAt: null,
-		ratings: { mine: null, other: null },
+		ratings: NO_RATINGS,
 		warnings: { signs: [], flagged: false, looked: true },
 		...over
 	};
@@ -58,6 +59,7 @@ function rating(own: boolean, revealed: boolean, values: Record<string, number>)
 		user_id: own ? 'me' : 'other',
 		own,
 		revealed,
+		not_there: false,
 		overall: null,
 		light: null,
 		layout: null,
@@ -183,10 +185,24 @@ describe('compareRows', () => {
 		expect(row({ travel }, 'travel_2')?.values).toEqual([null, '1 h 5 min']);
 	});
 
+	it('shows the rating of the only one who was there as theirs', () => {
+		const other = rating(false, true, { overall: 5, light: 4 });
+		const mine = rating(true, true, { overall: 3 });
+		const listings = [
+			home('a', { ratings: { ...NO_RATINGS, other, iWasAway: true } }),
+			home('b', { ratings: { ...NO_RATINGS, mine, otherWasAway: true } })
+		];
+		expect(row({ listings }, 'rating')).toMatchObject({
+			values: ['5 (bara Sam)', '3 (bara du)'],
+			best: [0]
+		});
+	});
+
 	it('shows what the ratings agree and differ on once both are revealed', () => {
 		const rated = (revealed: boolean) => [
 			home('a', {
 				ratings: {
+					...NO_RATINGS,
 					mine: rating(true, true, { overall: 4, light: 5, noise: 4 }),
 					other: rating(false, revealed, revealed ? { overall: 3, light: 2, noise: 4 } : {})
 				}
@@ -203,7 +219,11 @@ describe('compareRows', () => {
 		]);
 		// Rated, but nothing they differ on: not "missing".
 		const agreed = home('b', {
-			ratings: { mine: rating(true, true, { light: 4 }), other: rating(false, true, { light: 4 }) }
+			ratings: {
+				...NO_RATINGS,
+				mine: rating(true, true, { light: 4 }),
+				other: rating(false, true, { light: 4 })
+			}
 		});
 		expect(row({ listings: [rated(true)[0], agreed] }, 'rating_differ')?.values[1]).toBe('Inget');
 		// Blind until both have rated (spec 7.15).
@@ -268,6 +288,7 @@ describe('comparePrompt', () => {
 				home('a', {
 					viewingAt: '2026-12-22T12:00:00Z',
 					ratings: {
+						...NO_RATINGS,
 						mine: rating(true, true, { overall: 4 }),
 						other: rating(false, true, { overall: 3 })
 					}

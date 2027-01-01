@@ -60,7 +60,7 @@
 		type Measure,
 		type MeasureChange
 	} from '#lib/plan-measure.ts';
-	import type { ListingRatings } from '#lib/ratings.ts';
+	import { haveISaid, type ListingRatings } from '#lib/ratings.ts';
 	import type { PageProps } from './$types';
 	import RatingCard from '../RatingCard.svelte';
 	import MeasurePart from './MeasurePart.svelte';
@@ -253,11 +253,13 @@
 						: m.viewing_step_measured({ count: measured }),
 			rate: ratingDrafted
 				? m.viewing_step_unsaved()
-				: !ratings.mine
-					? m.viewing_step_after()
-					: ratings.mine.overall === null
-						? m.viewing_step_rated()
-						: m.viewing_step_mine({ value: ratings.mine.overall })
+				: ratings.iWasAway
+					? m.viewing_step_away()
+					: !ratings.mine
+						? m.viewing_step_after()
+						: ratings.mine.overall === null
+							? m.viewing_step_rated()
+							: m.viewing_step_mine({ value: ratings.mine.overall })
 		};
 	});
 
@@ -714,6 +716,8 @@
 	let other = $derived(
 		Object.entries(data.members).find(([id]) => id !== data.userId)?.[1] ?? null
 	);
+	/** Nothing more is to come from the other member: their rating shows, or they were not there. */
+	let isOtherIn = $derived(!other || ratings.otherWasAway || Boolean(ratings.other?.revealed));
 
 	beforeNavigate((navigation) => {
 		if (navigation.willUnload) return;
@@ -1204,7 +1208,7 @@
 					{/each}
 				</div>
 			{/if}
-			{#if ratings.mine && (ratings.other?.revealed || !other) && !ratingDrafted}
+			{#if haveISaid(ratings) && isOtherIn && !ratingDrafted}
 				<!-- What the viewing was for. The answer is given on the home's page, which also has the
 				     letter and says what a no costs. -->
 				<div class="left">
@@ -1331,7 +1335,7 @@
 		{:else}
 			<a
 				class="button bar-button on"
-				class:secondary={!ratings.mine || ratings.other?.revealed || !other}
+				class:secondary={!haveISaid(ratings) || isOtherIn}
 				href={listingUrl}
 				aria-disabled={leaving}
 				onmousedown={(event) => event.preventDefault()}

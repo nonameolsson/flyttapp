@@ -19,6 +19,7 @@ import { travelModeLabel, travelText } from '#lib/places/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	agreement,
+	onlyRating,
 	ratingLabel,
 	ratingValues,
 	type Agreement,
@@ -254,6 +255,8 @@ export function compareRows(
 			? { a: mine.overall, b: other.overall, mean: (mine.overall + other.overall) / 2 }
 			: null
 	);
+	// Only one of them was there: that member's rating, never as both's.
+	const only = listings.map(({ ratings }) => onlyRating(ratings));
 
 	// A warning stands beside the scores, so homes are never weighed without it.
 	const warnings = listings.map(({ warnings: { signs, flagged, looked } }) => {
@@ -366,7 +369,7 @@ export function compareRows(
 			listings.map((l) => date(l.closes_at))
 		),
 		{
-			// The household's rating after a viewing (spec 7.15): the mean, then both.
+			// The household's rating after a viewing (spec 7.15): the mean, then both; or the one there is.
 			key: 'rating',
 			label: m.rating_compare_row(),
 			values: listings.map(({ ratings: { mine, other } }, i) => {
@@ -379,11 +382,18 @@ export function compareRows(
 						name: otherName
 					});
 				}
+				const one = only[i];
+				if (one?.overall) {
+					const value = String(one.overall);
+					return one.own
+						? m.compare_rating_only_you({ value })
+						: m.compare_rating_only({ value, name: otherName });
+				}
 				return Number(mine !== null) + Number(other !== null) === 1 ? m.rating_mark_one() : null;
 			}),
 			best: [
 				...bestColumns(
-					overall.map((both) => both?.mean),
+					overall.map((both, i) => both?.mean ?? only[i]?.overall),
 					'high'
 				)
 			],

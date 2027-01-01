@@ -36,7 +36,7 @@ import type { Database, Language, TravelMode } from '#lib/supabase/database.type
  * Two or three listings side by side (spec 7.3), and the AI summary of what
  * sets them apart (issue #161). Everything is read as the member (RLS); the
  * other member's scoring preferences come from `compare_preferences()`, and
- * their ratings only once this member has rated too (`listing_ratings()`).
+ * their ratings only once this member has rated too, or was not there (`listing_ratings()`).
  */
 
 type Client = SupabaseClient<Database>;

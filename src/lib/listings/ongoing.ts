@@ -30,7 +30,7 @@ export type OngoingHome = {
 	answerBy: string | null;
 	/** Always false here, for `withChanges()`. */
 	notInterested: boolean;
-	/** The reader has rated the home. */
+	/** The reader has said their part: rated the home, or that they were not there. */
 	rated: boolean;
 	/** They have written to the landlord since the viewing: that is a yes. */
 	saidYes: boolean;
@@ -48,6 +48,8 @@ export type OngoingHome = {
 	score: number | null;
 	/** The mean of both members' overall ratings, once both have rated. */
 	mean: number | null;
+	/** The overall rating of the only one who was there, and whether that is the reader. */
+	only: { overall: number; own: boolean } | null;
 };
 
 /**
@@ -56,7 +58,8 @@ export type OngoingHome = {
  * - `answer`: an offer, by its last day if that is known.
  * - `viewing`: a viewing that is booked and not over.
  * - `when`: a viewing whose time is not written down.
- * - `rate`: they have been there, and the reader has not said what they thought.
+ * - `rate`: they have been there, and the reader has not said what they thought,
+ *   or that they were not along.
  * - `decide`: seen and rated, or seen over a week ago: go on, or say no?
  * - `apply`: saved, with a last application day ahead. Where one registers in the
  *   ad itself (a queue), only while the ad is still there.

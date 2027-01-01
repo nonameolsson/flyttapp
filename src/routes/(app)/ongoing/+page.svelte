@@ -293,11 +293,23 @@
 
 	const ago = (value: string) => unbroken(formatAgo(value, timeZone, now));
 
-	/** When they saw it, and what they thought once both have said. */
+	/** What they thought once both have said, or the only one who was there. */
+	const ratingText = (home: OngoingHome) => {
+		if (home.mean !== null) return m.rating_mark_mean({ mean: formatNumber(home.mean) });
+		if (!home.only) return '';
+		return home.only.own
+			? m.rating_mark_from_you({ value: home.only.overall })
+			: m.rating_mark_from({
+					value: home.only.overall,
+					name: data.other?.name ?? m.status_notice_other_member()
+				});
+	};
+
+	/** When they saw it, and what they thought. */
 	const seenText = (home: OngoingHome) =>
 		[
 			m.ongoing_seen({ date: unbroken(formatPastDay(home.viewingAt!, timeZone, now)) }),
-			home.mean === null ? '' : m.rating_mark_mean({ mean: formatNumber(home.mean) })
+			ratingText(home)
 		]
 			.filter(Boolean)
 			.join(' · ');
@@ -424,7 +436,7 @@
 			home.status === 'viewing_booked' && viewingOver(home, now)
 				? m.ongoing_pick_seen()
 				: statusText(home.status, home.byQueue),
-			home.mean === null ? '' : m.rating_mark_mean({ mean: formatNumber(home.mean) }),
+			ratingText(home),
 			facts(home)
 		]
 			.filter(Boolean)
