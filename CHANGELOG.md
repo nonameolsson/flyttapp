@@ -13,6 +13,7 @@ Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan
 Det fungerar likadant för den som har fått en länk till 3D-vyn.
 
 Spec: 7.21.
+
 ## 2027-01-01 — Improved — Flyttplanen ligger på Flytten, och du kan avsluta sökandet när kontraktet är skrivet
 
 På Flytten ser ni nu de närmaste uppgifterna och bockar av dem där, och Visa alla visar resten på samma sida.
