@@ -28,7 +28,8 @@
 			{
 				route: '/(app)/admin/ai',
 				href: resolve('/(app)/admin/ai'),
-				label: m.admin_nav_ai()
+				label: m.admin_nav_ai(),
+				under: ['/(app)/admin/ai/voice']
 			},
 			{
 				route: '/(app)/admin/listings',

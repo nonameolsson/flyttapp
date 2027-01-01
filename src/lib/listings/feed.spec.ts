@@ -133,10 +133,16 @@ describe('closing', () => {
 });
 
 describe('panelFilterCount', () => {
+	const noLimits = { rentMax: null, roomsMin: null, sizeMin: null };
+
 	it('counts the source, the type and the furniture', () => {
-		expect(panelFilterCount(NO_FILTERS)).toBe(0);
-		expect(panelFilterCount({ source: 'qasa', type: '', furniture: false })).toBe(1);
-		expect(panelFilterCount({ source: 'qasa', type: 'house', furniture: true })).toBe(3);
+		expect(panelFilterCount(NO_FILTERS, noLimits)).toBe(0);
+		expect(panelFilterCount({ source: 'qasa', type: '', furniture: false }, noLimits)).toBe(1);
+		expect(panelFilterCount({ source: 'qasa', type: 'house', furniture: true }, noLimits)).toBe(3);
+	});
+
+	it('counts the rent, the rooms and the size, also when the search set them', () => {
+		expect(panelFilterCount(NO_FILTERS, { rentMax: 9000, roomsMin: 2, sizeMin: null })).toBe(2);
 	});
 });
 
@@ -169,6 +175,7 @@ describe('filters in the URL', () => {
 			showHidden: true,
 			noPosition: false,
 			onlyNew: false,
+			onlyClosing: false,
 			selected: ''
 		});
 		expect(hasFilters(filters)).toBe(true);
@@ -194,6 +201,14 @@ describe('filters in the URL', () => {
 				selected: ''
 			}).toString()
 		).toBe('view=not-interested');
+	});
+
+	it('keeps "Closing soon" in the URL, in the place of "New"', () => {
+		const filters = filtersFromUrl(new URLSearchParams('show=closing'));
+		expect(filters).toMatchObject({ onlyClosing: true, onlyNew: false });
+		expect(hasFilters(filters)).toBe(true);
+		expect(filtersToUrl(new URLSearchParams(), filters).toString()).toBe('show=closing');
+		expect(filtersToUrl(new URLSearchParams(), { ...filters, ...NO_FILTERS }).toString()).toBe('');
 	});
 
 	it('keeps the map layout and its selected listing in the URL', () => {

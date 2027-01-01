@@ -73,6 +73,11 @@ export const variables = defineEnvVars({
 		description:
 			'An Anthropic API key (console.anthropic.com) for the AI features: reading listings, smarter paste and application drafts. Server only. Leave empty to turn AI off; the app then works as before.'
 	},
+	SONIOX_API_KEY: {
+		schema: optional,
+		description:
+			'A Soniox API key (console.soniox.com) from a project in the EU region, for voice mode: it turns speech into text. Server only. Leave empty to turn it off.'
+	},
 	FIRST_ADMIN_EMAIL: {
 		schema: optional,
 		description:

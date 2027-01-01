@@ -131,6 +131,7 @@ is empty. `src/env.ts` declares them.
 | `ORS_API_KEY` | Address lookup for places and travel times (spec 7.8) | Empty: places are added with coordinates and get no travel times. Or a free key of your own from openrouteservice.org (its daily quota is shared by everything using the key). |
 | `RESROBOT_API_KEY` | Bus and train times to own places (spec 7.8) | Empty: those times are not shown. Or a free ResRobot v2.1 key of your own from trafiklab.se (its monthly quota is shared by everything using the key). |
 | `ANTHROPIC_API_KEY` | The AI features (spec 9): reading listings, smarter paste, application drafts | Empty: AI is off and the app works as before. Tests use a mock model and never need a key. Or a key of your own from console.anthropic.com (calls are billed to it). |
+| `SONIOX_API_KEY` | Voice mode's speech to text; so far the test page under Admin > AI | Empty: the test page says so and cannot listen. Or a key of your own from console.soniox.com, from a project in the EU region (listening is billed to it). |
 
 Push notifications need a secure origin. `http://localhost` counts as one in
 desktop browsers, so you can test them on your computer, but not on a phone

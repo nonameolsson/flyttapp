@@ -115,6 +115,12 @@
 	</p>
 </section>
 
+<section class="card" aria-labelledby="admin-ai-voice">
+	<h2 id="admin-ai-voice">{m.voice_test_title()}</h2>
+	<p class="muted small">{m.voice_test_link_hint()}</p>
+	<p><a href={resolve('/(app)/admin/ai/voice')}>{m.voice_test_link()}</a></p>
+</section>
+
 <section class="card" aria-labelledby="admin-ai-summaries">
 	<h2 id="admin-ai-summaries">{m.admin_ai_summaries_title()}</h2>
 	{#if data.overview}

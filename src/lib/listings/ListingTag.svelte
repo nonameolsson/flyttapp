@@ -710,28 +710,10 @@
 							<span class="visually-hidden">{m.listing_distance_from()}</span>
 						{/if}
 					</p>
-					<p class="coupon-meta">{dateLine}</p>
 				{:else}
 					<p class="coupon-meta">{lettingTag(letting, listing.contract_type)}</p>
 				{/if}
-				{#if listing.summary && !compact}
-					<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->
-					<p class="coupon-summary">
-						{listing.summary.text}
-						{#if listing.summary.flags > 0}
-							<span class="muted">· {m.summary_feed_flags({ count: listing.summary.flags })}</span>
-						{/if}
-					</p>
-				{/if}
-				{#if unstated}
-					<p class="coupon-unstated">
-						<span class="badge muted">{m.feed_unstated_badge({ fields: unstated })}</span>
-					</p>
-				{/if}
-				{#if note}
-					<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
-				{/if}
-				{@render stamps()}
+				<!-- What settles most homes first; when it was posted, and where, last (spec 7.2). -->
 				<dl class="fact-boxes">
 					{#each [{ label: m.listing_box_rent(), value: listing.rent_sek }, { label: m.listing_field_rooms(), value: listing.rooms }, { label: m.listing_box_size(), value: listing.size_m2 }] as box (box.label)}
 						<div class:missing={box.value === null}>
@@ -742,9 +724,29 @@
 						</div>
 					{/each}
 				</dl>
-				{@render removed()}
+				{#if item.roomsNote && !readOnly}
+					<p class="coupon-meta"><span class="tight">{item.roomsNote}</span></p>
+				{/if}
 				{@render costs()}
+				{@render stamps()}
+				{@render removed()}
 				{@render furnitureRoom()}
+				{#if unstated}
+					<p class="coupon-unstated">
+						<span class="badge muted">{m.feed_unstated_badge({ fields: unstated })}</span>
+					</p>
+				{/if}
+				{#if note}
+					<p class="coupon-unstated"><span class="badge muted">{note}</span></p>
+				{/if}
+				{#if listing.summary && !compact}
+					<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->
+					<p class="coupon-summary">{listing.summary.text}</p>
+					{#if listing.summary.flags > 0}
+						<!-- Outside the text, which is cut after two lines. -->
+						<p class="coupon-meta">{m.summary_feed_flags({ count: listing.summary.flags })}</p>
+					{/if}
+				{/if}
 				{#if view === 'saved' && listing.rating && !compact}
 					<!-- The household's rating after a viewing (spec 7.15). -->
 					{#if listing.rating.mean !== null}
@@ -754,6 +756,9 @@
 					{:else if listing.rating.rated === 1}
 						<p class="coupon-rating muted">{m.rating_mark_one()}</p>
 					{/if}
+				{/if}
+				{#if !compact}
+					<p class="coupon-meta coupon-dates">{dateLine}</p>
 				{/if}
 				{@render breakdown()}
 				{@render actions()}
