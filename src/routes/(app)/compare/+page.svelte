@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { tick } from 'svelte';
@@ -142,7 +143,7 @@
 		<!-- Above the button, which keeps its place in the page (and the focus) when an answer lands. -->
 		<div aria-live="polite" aria-busy={summarizing} bind:this={answerBox}>
 			{#if answer.claims}
-				<p class="box-label">{m.compare_summary_label()}</p>
+				<p class="box-label"><AiMark />{m.compare_summary_label()}</p>
 				<ul class="claims">
 					{#each answer.claims as claim, i (i)}
 						<li>
@@ -173,9 +174,11 @@
 			<button class="secondary" aria-disabled={summarizing} aria-describedby="differences-privacy">
 				<!-- Both labels hold the width, so the button keeps its size while busy. -->
 				<span class="label-idle" class:off={summarizing}>
-					{answer.claims ? m.compare_summary_again() : m.compare_summary_button()}
+					<AiMark />{answer.claims ? m.compare_summary_again() : m.compare_summary_button()}
 				</span>
-				<span class="label-busy" class:off={!summarizing}>{m.compare_summary_working()}</span>
+				<span class="label-busy" class:off={!summarizing}>
+					<AiMark working={summarizing} />{m.compare_summary_working()}
+				</span>
 			</button>
 			<p class="muted small" role="status">{summarizing ? m.compare_summary_wait() : ''}</p>
 			<p class="muted small" id="differences-privacy">{m.compare_summary_privacy()}</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { cubicOut } from 'svelte/easing';
 	import { prefersReducedMotion, Tween } from 'svelte/motion';
@@ -1095,7 +1096,9 @@
 			bind:clientWidth={roughWide}
 			style:top={isUnder ? `calc(0.75rem + ${upHigh}px)` : null}
 		>
-			{busy ? m.fit_look_coming({}, { locale }) : m.fit_3d_rough({}, { locale })}
+			{#if busy}<AiMark working />{/if}{busy
+				? m.fit_look_coming({}, { locale })
+				: m.fit_3d_rough({}, { locale })}
 		</p>
 		{#if sunlight}
 			<svg

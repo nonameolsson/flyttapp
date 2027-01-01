@@ -45,6 +45,7 @@
 		room = $bindable(null),
 		failed = $bindable(false),
 		settled = false,
+		reading = false,
 		cleared = null,
 		model,
 		still = false,
@@ -87,6 +88,8 @@
 		failed?: boolean;
 		/** What is on the drawing only waits for a yes: no buttons to move it with. */
 		settled?: boolean;
+		/** AI reads the drawing: a light goes over it, under everything that can be used meanwhile. */
+		reading?: boolean;
 		/** Furniture that is drawn on it already and is hidden; `src` is the app's own address for the drawing. */
 		cleared?: { src: string; drawn: Room[] } | null;
 		/** Shown in the drawing's place: the home in 3D. Things are moved on the drawing only. */
@@ -830,6 +833,7 @@
 							onerror={missing}
 						/>
 					{/key}
+					{#if reading && ratio && loaded}<span class="lamp" aria-hidden="true"></span>{/if}
 					{#if ratio && cleared && !measuring && !correcting}
 						<ClearedPlan {...cleared} {rooms} />
 					{/if}
@@ -1405,6 +1409,49 @@
 	/* Its shape is: the drawing covers the words as it comes, also before the page has woken up. */
 	.loading.over ~ img {
 		position: relative;
+	}
+
+	/* As a lamp held over the drawing: back and forth, as nobody knows how far AI has come. */
+	.lamp {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: linear-gradient(
+			transparent,
+			color-mix(in srgb, var(--color-light) 55%, transparent) 48%,
+			color-mix(in srgb, var(--color-light) 75%, black) 49.4% 50.6%,
+			color-mix(in srgb, var(--color-light) 55%, transparent) 52%,
+			transparent
+		);
+		/* The drawing's own lines stay as dark as they are. */
+		mix-blend-mode: multiply;
+		background-size: 100% 40%;
+		background-repeat: no-repeat;
+		animation: over 2600ms ease-in-out infinite alternate;
+	}
+
+	/* From just above the drawing's edge to just under it. */
+	@keyframes over {
+		from {
+			background-position-y: -25%;
+		}
+		to {
+			background-position-y: 125%;
+		}
+	}
+
+	/* Nothing moves: the whole drawing is lit, and dims and brightens. */
+	@media (prefers-reduced-motion: reduce) {
+		.lamp {
+			background: color-mix(in srgb, var(--color-light) 30%, transparent);
+			animation: lit 2400ms ease-in-out infinite;
+		}
+	}
+
+	@keyframes lit {
+		50% {
+			opacity: 0.3;
+		}
 	}
 
 	.board svg {

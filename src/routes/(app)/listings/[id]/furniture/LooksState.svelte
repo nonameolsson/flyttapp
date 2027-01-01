@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiWorking from '#lib/ai-work/AiWorking.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { RoomLooks } from './room-looks.svelte.ts';
@@ -35,7 +36,9 @@
 		</p>
 	{/if}
 	{#if looks.read.status === 'busy'}
-		<p class="muted small">{m.fit_look_busy()}</p>
+		<div class="muted small">
+			<AiWorking text={m.fit_look_busy()} slow={m.ai_slow_leave()} />
+		</div>
 	{:else if looks.read.status === 'none' && looks.ai && looks.hasPhotos}
 		<p class="muted small">{m.fit_look_waits()}</p>
 	{:else if looks.read.status === 'done' && sources.read.length > 0}

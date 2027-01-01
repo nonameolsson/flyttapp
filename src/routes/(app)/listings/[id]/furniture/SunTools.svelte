@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiWorking from '#lib/ai-work/AiWorking.svelte';
 	import { enhance } from '$app/forms';
 	import { formatTime } from '#lib/listings/labels.ts';
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
@@ -119,7 +120,7 @@
 			{/if}
 			<div role="status">
 				{#if windows === 'busy'}
-					<p class="muted">{m.sun_windows_busy()}</p>
+					<div class="muted"><AiWorking text={m.sun_windows_busy()} /></div>
 				{:else if windows === 'unread'}
 					<p class="muted">{m.sun_windows_unread()}</p>
 				{:else if windows === 'none'}

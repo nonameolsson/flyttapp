@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiWorking from '#lib/ai-work/AiWorking.svelte';
 	import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
 	import { enhance, type SubmitFunction } from '$app/forms';
@@ -946,7 +947,7 @@
 			{:else if suggested}
 				<p><strong>{m.fit_ai_scale()}</strong> {m.fit_ai_scale_check()}</p>
 			{:else if read.status === 'busy'}
-				<p class="ai">{m.fit_ai_busy()}</p>
+				<div class="ai"><AiWorking text={m.fit_ai_busy()} slow={m.ai_slow_leave()} /></div>
 			{:else if reading && !reading.scale}
 				<p class="ai">{m.fit_ai_no_scale()}</p>
 			{:else if read.status === 'failed' && data.ai}
@@ -1505,16 +1506,17 @@
 
 {#snippet needsRooms()}
 	<!-- Always here, so that a screen reader hears when AI is done. -->
-	<div role="status">
+	<div class="of-rooms" role="status">
 		{#if rooms.length === 0}
+			{#if read.status === 'busy'}
+				<AiWorking text={m.fit_rooms_busy()} slow={m.ai_slow_leave()} />
+			{/if}
 			<p>
-				{read.status === 'busy'
-					? m.fit_rooms_busy()
-					: read.status === 'failed' && data.ai
-						? m.fit_rooms_failed()
-						: read.status === 'done'
-							? m.fit_rooms_none()
-							: ''}
+				{read.status === 'failed' && data.ai
+					? m.fit_rooms_failed()
+					: read.status === 'done'
+						? m.fit_rooms_none()
+						: ''}
 				{m.fit_later_rooms()}
 			</p>
 		{/if}
@@ -1600,7 +1602,7 @@
 				{/if}
 				<div role="status">
 					{#if looking}
-						<p class="muted small">{m.fit_drawn_busy()}</p>
+						<div class="muted small"><AiWorking text={m.fit_drawn_busy()} /></div>
 					{:else if drawn.length > 0 && !data.cleared}
 						<p class="muted small">{m.fit_drawn_ai()}</p>
 					{/if}
@@ -1748,6 +1750,7 @@
 		bind:line
 		{measuring}
 		{settled}
+		reading={data.ai && (read.status === 'busy' || looking)}
 		drawingCm={measuring ? null : drawingCm}
 		pieces={measuring || draft ? [] : pieces}
 		bind:selected={() => selected, pick}
@@ -1855,6 +1858,11 @@
 	/* Clear of the button that stays in reach while a room is furnished. */
 	.undo-slip.raised {
 		bottom: calc(var(--dock) + 4.25rem);
+	}
+
+	.of-rooms {
+		display: grid;
+		gap: 0.5rem;
 	}
 
 	.building {

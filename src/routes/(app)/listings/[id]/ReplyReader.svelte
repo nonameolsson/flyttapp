@@ -7,6 +7,8 @@
 	// done, the text and what they filled in stay on this device, so a phone
 	// that reloads the page loses nothing. The listing page puts this under its
 	// own heading, in a fold.
+	import AiMark from '#lib/ai-work/AiMark.svelte';
+	import AiSlow from '#lib/ai-work/AiSlow.svelte';
 	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
@@ -520,8 +522,9 @@
 			bind:this={field}></textarea>
 		<p class="small" id="reply-privacy">{m.reply_privacy_short()}</p>
 		<button type="submit" class="secondary" aria-disabled={reading || undefined}>
-			{reading ? m.reply_reading() : m.reply_button()}
+			<AiMark working={reading} />{reading ? m.reply_reading() : m.reply_button()}
 		</button>
+		<AiSlow working={reading} />
 		{#if problem}<p class="error" id="reply-problem" role="alert">{problem}</p>{/if}
 		<details class="handling">
 			<summary>{m.reply_privacy_title()}</summary>
@@ -535,7 +538,7 @@
 			{@const words = statusQuote(reply)}
 			<section class="found" aria-labelledby="reply-result" tabindex="-1" bind:this={result}>
 				<div>
-					<h4 id="reply-result">{m.reply_result()}</h4>
+					<h4 id="reply-result"><AiMark />{m.reply_result()}</h4>
 					<p>{kindText[reply.kind]()}</p>
 					{#if words}<q>{words}</q>{/if}
 				</div>

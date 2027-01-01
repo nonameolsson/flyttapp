@@ -6,6 +6,8 @@
 	// the member changes or leaves them out before saving. Without AI the text
 	// can be saved as it is. The text stays on this device until it is saved, so
 	// a phone that reloads the page loses nothing.
+	import AiMark from '#lib/ai-work/AiMark.svelte';
+	import AiSlow from '#lib/ai-work/AiSlow.svelte';
 	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
@@ -296,8 +298,9 @@
 						disabled={!ready}
 						aria-disabled={reading || undefined}
 					>
-						{reading ? m.impression_reading() : m.impression_tidy()}
+						<AiMark working={reading} />{reading ? m.impression_reading() : m.impression_tidy()}
 					</button>
+					<AiSlow working={reading} />
 				{:else}
 					<button type="submit" class="secondary" disabled={!ready}>
 						{m.impression_save_raw()}
@@ -322,7 +325,7 @@
 		{#if note !== null || ((noRatings || filledIn > 0) && !saved && leftOut === null)}
 			<section class="found" tabindex="-1" aria-labelledby="impression-result" bind:this={result}>
 				<svelte:element this={`h${headingLevel}`} class="result-title" id="impression-result">
-					{m.impression_result()}
+					<AiMark />{m.impression_result()}
 				</svelte:element>
 				{#if note !== null}
 					<form method="POST" action="?/note" use:enhance={save}>

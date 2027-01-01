@@ -306,6 +306,8 @@
 	"fit_note": "The furniture is drawn to the same scale as the drawing. Measure at the viewing before you decide.",
 	"fit_back": "The thick line on a sofa, chair or bed is its back.",
 	"fit_scale_adjust": "Is the line in the wrong place? Drag the rings, or write another length.",
+	"ai_slow": "AI is still working. It can take half a minute.",
+	"ai_slow_leave": "AI is still working. You can do something else in the app and come back here.",
 	"fit_ai_busy": "AI is looking for the drawing's scale. It usually takes less than a minute. You can also drag the line yourselves.",
 	"fit_ai_scale": "AI found the scale.",
 	"fit_ai_scale_check": "Check the line, then save.",

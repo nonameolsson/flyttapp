@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { PUBLIC_IOS_SHORTCUT_URL } from '$app/env/public';
 	import { resolve } from '$app/paths';
@@ -943,7 +944,7 @@
 						</p>
 					{/if}
 					<p role="status" class="photo-status">
-						{#if busy === 'photo'}{slow
+						{#if busy === 'photo'}<AiMark working />{slow
 								? m.new_listing_photo_slow()
 								: m.new_listing_photo_busy()}{/if}
 					</p>
@@ -1069,6 +1070,9 @@
 					!readingUndone &&
 					readStatus !== ''}
 			>
+				{#if data.ai && readStatus && (busy === 'parse' || (!readingUndone && read?.by === 'ai'))}
+					<AiMark working={busy === 'parse'} />
+				{/if}
 				{readStatus}
 			</p>
 			{@render troubleAt('read')}
