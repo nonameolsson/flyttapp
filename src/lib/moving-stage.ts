@@ -19,23 +19,28 @@ export type BoxCounts = { count: number; out: number; in: number; done: number }
 const UNPACK_DAYS = 30;
 
 /**
- * What the boxes ask for: the evening before, on the day, or unpacking. Null
- * before that, without boxes and when all are done: the plan then says what is next.
+ * What the move asks for: the evening before, on the day, or unpacking. Null
+ * before that, after it without boxes and when all are done: the plan then
+ * says what is next. `span` is the days things are carried, when they are more
+ * than the move-in day.
  */
 export function moveStage(
 	moveInOn: string | null,
 	today: string,
-	boxes: BoxCounts | null
+	boxes: BoxCounts | null,
+	span?: { first: string; last: string }
 ): 'eve' | 'day' | 'unpack' | null {
-	if (!moveInOn || !boxes || boxes.count === 0 || boxes.done === boxes.count) return null;
-	const ahead = daysBetween(today, moveInOn);
-	if (ahead > 1 || ahead < -UNPACK_DAYS) return null;
+	if (!moveInOn || (boxes && boxes.count > 0 && boxes.done === boxes.count)) return null;
+	const ahead = daysBetween(today, span?.first ?? moveInOn);
+	const left = daysBetween(today, span?.last ?? moveInOn);
+	if (ahead > 1 || left < -UNPACK_DAYS) return null;
+	if (!boxes || boxes.count === 0) return ahead === 1 ? 'eve' : left >= 0 ? 'day' : null;
 	const begun = boxes.out > 0;
 	if (boxes.in === boxes.count) return 'unpack';
 	if (ahead === 1) return begun ? 'day' : 'eve';
-	if (ahead === 0) return 'day';
+	if (left >= 0) return 'day';
 	// The last load may come the day after.
-	return ahead === -1 && begun && boxes.done === 0 ? 'day' : 'unpack';
+	return left === -1 && begun && boxes.done === 0 ? 'day' : 'unpack';
 }
 
 /** The home to tick for: where this phone last did, while anything is left there. */

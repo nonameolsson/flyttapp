@@ -20,7 +20,8 @@
 		usedFor = [],
 		typed = null,
 		errors = null,
-		save
+		save,
+		oncancel
 	}: {
 		/** The task's. */
 		id: string;
@@ -33,6 +34,8 @@
 		typed?: Record<string, string> | null;
 		errors?: ContactErrors | null;
 		save: SubmitFunction;
+		/** Closes the form without saving, where no fold does. */
+		oncancel?: () => void;
 	} = $props();
 
 	/** Someone else in place of the contact, who stays on the other tasks. */
@@ -167,6 +170,9 @@
 	<p class="hint">{m.move_contact_private()}</p>
 	<div class="ends">
 		<button type="submit" class="secondary">{m.move_save()}</button>
+		{#if oncancel}
+			<button type="button" class="secondary" onclick={oncancel}>{m.nav_cancel()}</button>
+		{/if}
 		{#if contact}
 			{#if !fresh}
 				<button type="button" class="link tap" onclick={startOver}>

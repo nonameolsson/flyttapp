@@ -19,6 +19,7 @@ describe('appCan', () => {
 			m.can_viewing_label(),
 			m.signing_title(),
 			m.can_plan_label(),
+			m.day_title(),
 			m.boxes_title(),
 			m.lists_title(),
 			m.helpers_title(),

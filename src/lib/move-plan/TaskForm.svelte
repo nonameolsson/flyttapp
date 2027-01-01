@@ -14,9 +14,10 @@
 		values = null,
 		errors = null,
 		submit = kept(),
-		warn
+		warn,
+		oncancel
 	}: {
-		task: Pick<MoveTaskRow, 'id' | 'title' | 'due_on' | 'assignee_id' | 'note'>;
+		task: Pick<MoveTaskRow, 'id' | 'title' | 'due_on' | 'at_time' | 'assignee_id' | 'note'>;
 		/** The app's own title for this task, in the reader's language. */
 		appTitle?: string;
 		members: { id: string; label: string }[];
@@ -27,6 +28,8 @@
 		submit?: SubmitFunction;
 		/** What a chosen date leads to, said before it is saved. */
 		warn?: (due: string) => string | null;
+		/** Closes the form without saving, where no fold does. */
+		oncancel?: () => void;
 	} = $props();
 
 	/** The date picked but not saved yet. */
@@ -38,6 +41,7 @@
 		values ?? {
 			title: task.title || appTitle,
 			due_on: task.due_on ?? '',
+			at_time: task.at_time?.slice(0, 5) ?? '',
 			assignee_id: task.assignee_id ?? '',
 			note: task.note ?? ''
 		}
@@ -46,6 +50,7 @@
 	const was = $derived({
 		title: values?.was_title ?? (task.title || appTitle),
 		due_on: values?.was_due_on ?? task.due_on ?? '',
+		at_time: values?.was_at_time ?? task.at_time?.slice(0, 5) ?? '',
 		assignee_id: values?.was_assignee_id ?? task.assignee_id ?? '',
 		note: values?.was_note ?? task.note ?? ''
 	});
@@ -96,6 +101,16 @@
 				aria-describedby={errors?.due_on ? `due-error-${key}` : undefined}
 			/>
 		</label>
+		<label>
+			{m.move_field_time()}
+			<input
+				type="time"
+				name="at_time"
+				defaultValue={start.at_time}
+				aria-invalid={errors?.at_time ? true : undefined}
+				aria-describedby={errors?.at_time ? `time-error-${key}` : undefined}
+			/>
+		</label>
 		{#if members.length > 1}
 			<label>
 				{m.move_field_who()}
@@ -118,6 +133,11 @@
 	{#if errors?.due_on}
 		<p class="error" role="alert" id="due-error-{key}">{m.move_error_day()}</p>
 	{/if}
+	{#if errors?.at_time}
+		<p class="error" role="alert" id="time-error-{key}">
+			{errors.at_time === 'no_day' ? m.move_error_time_day() : m.move_error_time()}
+		</p>
+	{/if}
 	{#if errors?.assignee}<p class="error" role="alert">{m.move_error_who()}</p>{/if}
 
 	<label>
@@ -138,7 +158,12 @@
 		<p class="hint" id="note-hint-{key}">{m.move_field_note_hint()}</p>
 	{/if}
 
-	<button type="submit">{m.move_save()}</button>
+	<div class="ends">
+		<button type="submit">{m.move_save()}</button>
+		{#if oncancel}
+			<button type="button" class="secondary" onclick={oncancel}>{m.nav_cancel()}</button>
+		{/if}
+	</div>
 </form>
 
 <style>
@@ -149,6 +174,12 @@
 		gap: 0.6rem;
 		max-width: 36rem;
 		margin: 0;
+	}
+
+	.ends {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
 	}
 
 	label {

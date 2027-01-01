@@ -17,9 +17,23 @@ describe('moveStage', () => {
 		expect(moveStage(day, day, counts(45))).toBe('day');
 	});
 
-	it('says nothing without boxes, a date or a closed box', () => {
-		expect(moveStage(day, day, null)).toBe(null);
-		expect(moveStage(day, day, counts(0))).toBe(null);
+	it('has the day also without boxes, and no unpacking after it', () => {
+		for (const boxes of [null, counts(0)]) {
+			expect(moveStage(day, '2027-03-09', boxes)).toBe('eve');
+			expect(moveStage(day, day, boxes)).toBe('day');
+			expect(moveStage(day, '2027-03-11', boxes)).toBe(null);
+		}
+	});
+
+	it('follows a move that takes more than a day', () => {
+		const span = { first: '2027-03-09', last: '2027-03-11' };
+		expect(moveStage(day, '2027-03-08', counts(45), span)).toBe('eve');
+		expect(moveStage(day, '2027-03-09', counts(45), span)).toBe('day');
+		expect(moveStage(day, '2027-03-11', counts(45), span)).toBe('day');
+		expect(moveStage(day, '2027-03-12', counts(45), span)).toBe('unpack');
+	});
+
+	it('says nothing without a date or a closed box', () => {
 		expect(moveStage(null, day, counts(45))).toBe(null);
 		expect(moveStage(day, day, counts(2, 2, 2, 2))).toBe(null);
 	});

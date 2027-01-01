@@ -170,7 +170,7 @@ describe('initialTasks', () => {
 			{ kind: 'notice', assignee_id: A, home_of: A, notice_months: 3, due_on: '2027-01-31' },
 			{ kind: 'notice', assignee_id: B, home_of: B, notice_months: 1, due_on: '2027-03-31' }
 		]);
-		expect(tasks).toHaveLength(10 + 3 * 2);
+		expect(tasks).toHaveLength(12 + 3 * 2);
 	});
 
 	it('sorts before anything is packed, six weeks before the move', () => {
@@ -519,6 +519,21 @@ describe('parseTaskForm', () => {
 	});
 });
 
+describe('the time of a task', () => {
+	const save = (values: Record<string, string>) =>
+		parseTaskForm(form({ title: 'Bilen kommer', ...values }), [A], null);
+	it('goes with its day, in hours and minutes', () => {
+		expect(save({ due_on: '2027-02-01', at_time: '09:30' })).toMatchObject({
+			value: { at_time: '09:30' }
+		});
+		expect(save({ due_on: '2027-02-01' })).toMatchObject({ value: { at_time: null } });
+		expect(save({ at_time: '09:30' })).toMatchObject({ errors: { at_time: 'no_day' } });
+		expect(save({ due_on: '2027-02-01', at_time: '25:00' })).toMatchObject({
+			errors: { at_time: 'invalid' }
+		});
+	});
+});
+
 describe('taskTitle', () => {
 	const reader = { me: A, names: { [A]: 'Alex', [B]: 'Sam' } };
 	const of = (home_of: string | null, language: 'sv' | 'en' = 'sv') =>
@@ -621,12 +636,19 @@ describe('changedFields', () => {
 		title: 'Ring Telia',
 		due_on: '2027-01-08',
 		due_changed: true,
+		at_time: '09:00',
 		assignee_id: null,
 		note: null
 	};
 	it('leaves out what stands as it did when the form was opened', () => {
 		const form = new FormData();
-		const fields = { title: 'Ring Telia', due_on: '2027-01-08', assignee_id: '', note: '' };
+		const fields = {
+			title: 'Ring Telia',
+			due_on: '2027-01-08',
+			at_time: '09:00',
+			assignee_id: '',
+			note: ''
+		};
 		for (const [name, now] of Object.entries(fields)) {
 			form.set(name, now);
 			form.set(`was_${name}`, name === 'title' ? 'Ring' : now);
