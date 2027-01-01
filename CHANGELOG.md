@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Gå genom hemmet i 3D
+
+När du byter rum i 3D går du genom dörren i stället för att hoppa dit.
+
+Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan också dra i bilden för att se dig om. På datorn kan du också gå med piltangenterna eller W, A, S och D.
+
+Överst står vilket rum du är i, och namn med en pil visar åt vilket håll nästa rum ligger. Väggar stoppar dig, men möbler gör det inte.
+
+Spec: 7.21.
+
 ## 2027-01-01 — Added — Fråga varandra om en bostad
 
 Du kan fråga den andra i hushållet vad den tycker om en bostad, och svaret ges med ett tryck.

@@ -293,6 +293,7 @@ export class Surroundings {
 		this.#turn.position.set(middle.x, -(floor * STOREY_M + PLINTH_M), middle.z);
 		this.#camera.fov = eye.fov;
 		this.#camera.aspect = eye.aspect;
+		this.#camera.view = eye.view && { ...eye.view };
 		this.#camera.position.copy(eye.position);
 		this.#camera.quaternion.copy(eye.quaternion);
 		this.#camera.updateProjectionMatrix();
