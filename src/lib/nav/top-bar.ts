@@ -115,6 +115,7 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 	'/(app)/move': () => ({ title: m.nav_move() }),
 	'/(app)/us': () => ({ title: m.nav_us() }),
 	'/(app)/us/furniture': () => us(m.furniture_title()),
+	'/(app)/us/features': () => us(m.can_title()),
 	'/(app)/notifications': () => ({ title: m.notifications_title(), back: toFind() }),
 	'/(app)/compare': ({ columns = [] }) => ({
 		title: m.compare_title(),

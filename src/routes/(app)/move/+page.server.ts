@@ -19,7 +19,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const me = locals.user!.id;
 	const loaded = await loadCurrentMove(supabase, me);
 	if (!loaded) error(500, 'The move could not be loaded');
-	const { move, today, searchOver, askedFor } = loaded;
+	const { move, today, timeZone, searchOver, askedFor } = loaded;
 	// The tab is gone: an old link, or the other member took the contract back.
 	if (!move) redirect(303, `${resolve('/(app)/ongoing')}?move-gone`);
 
@@ -88,6 +88,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		listing,
 		today,
+		timeZone,
 		userId: me,
 		moveInOn: plan?.move_in_on ?? null,
 		/** Without a plan, the day the ad says the home is free, while that is ahead. */

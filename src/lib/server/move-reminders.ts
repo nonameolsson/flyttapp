@@ -27,6 +27,9 @@ export type MoveReminderRunResult = {
 	/** Tasks that could not be delivered to any device; retried next run. */
 	failed: number;
 	removedSubscriptions: number;
+	/** Contacts deleted because their move was 90 days ago. */
+	pruned: number;
+	error?: string;
 };
 
 export async function sendMoveReminders(
@@ -40,8 +43,13 @@ export async function sendMoveReminders(
 		recorded: 0,
 		held: 0,
 		failed: 0,
-		removedSubscriptions: 0
+		removedSubscriptions: 0,
+		pruned: 0
 	};
+	// First, as the privacy notice promises it, whatever happens to the reminders.
+	const pruned = await admin.rpc('prune_move_contacts');
+	if (pruned.error) result.error = `Removing contacts failed: ${pruned.error.message}`;
+	else result.pruned = pruned.data;
 
 	const { data: recipients, error } = await admin.rpc('pending_move_reminders');
 	if (error) throw new Error(`Loading pending move reminders failed: ${error.message}`);

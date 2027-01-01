@@ -5,10 +5,11 @@ import type {
 	PendingNoteRecipient,
 	PendingOpinionRecipient,
 	PendingRatingRecipient,
+	PendingTaskRecipient,
 	PendingStatusRecipient
 } from '#lib/supabase/database.types.ts';
 import type { PushOutcome, PushSender } from './push.ts';
-import { sendStatusNotices } from './status-notices.ts';
+import { sendStatusNotices, sendTaskNotices } from './status-notices.ts';
 
 // 13:00 and 23:00 in Stockholm: outside and inside the quiet hours.
 const DAY = new Date('2027-01-05T12:00:00Z');
@@ -58,7 +59,8 @@ function fakeAdmin(
 	taken = ['status-1'],
 	noteRecipients: PendingNoteRecipient[] = [],
 	opinionRecipients: PendingOpinionRecipient[] = [],
-	ratingRecipients: PendingRatingRecipient[] = []
+	ratingRecipients: PendingRatingRecipient[] = [],
+	taskRecipients: PendingTaskRecipient[] = []
 ) {
 	const writes: { table: string; op: string; value?: unknown }[] = [];
 	const rpc = vi.fn((name: string) =>
@@ -70,7 +72,9 @@ function fakeAdmin(
 						? noteRecipients
 						: name === 'pending_rating_notices'
 							? ratingRecipients
-							: recipients,
+							: name === 'pending_move_task_notices'
+								? taskRecipients
+								: recipients,
 			error: null
 		})
 	);
@@ -100,7 +104,12 @@ function fakeAdmin(
 						return {
 							select: () =>
 								Promise.resolve({
-									data: taken.map((id) => ({ status_id: id, note_id: id, listing_id: id })),
+									data: taken.map((id) => ({
+										status_id: id,
+										note_id: id,
+										listing_id: id,
+										task_id: id
+									})),
 									error: null
 								})
 						};
@@ -345,5 +354,54 @@ describe('a home the other member has rated', () => {
 			op: 'insert',
 			value: [{ listing_id: 'listing-1', user_id: 'user-b', created_at: '2027-01-05T11:59:00Z' }]
 		});
+	});
+});
+
+describe('moving tasks the other member has given', () => {
+	const given = (notify: 'all' | 'important' | 'off' = 'important'): PendingTaskRecipient => ({
+		user_id: 'user-b',
+		language: 'sv',
+		preferences: { ...recipient().preferences, notify_status_changes: notify },
+		subscriptions: recipient().subscriptions,
+		items: ['Ring Telia', 'Boka hiss', 'Köp tejp'].map((title, i) => ({
+			created_at: '2027-01-05T11:59:00Z',
+			given_by: 'user-a',
+			other_name: 'Sam',
+			listing_id: 'listing-1',
+			task: { id: `task-${i}`, kind: 'custom', title, due_on: null, home_of: null, home_name: null }
+		}))
+	});
+	const ids = ['task-0', 'task-1', 'task-2'];
+	const admins = (notify?: 'off') => fakeAdmin([], ids, [], [], [], [given(notify)]);
+
+	it('are one notice, however many, and follow the setting', async () => {
+		const { admin, rpc, writes } = admins();
+		const send = sender('sent');
+		const at = { planId: 'plan-1', now: DAY };
+		expect(await sendTaskNotices(admin, send, at)).toMatchObject({ sent: 3 });
+		expect(rpc).toHaveBeenCalledWith('pending_move_task_notices', { p_plan: 'plan-1' });
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(send.mock.calls[0][1]).toMatchObject({ title: 'Sam gav dig 3 uppgifter' });
+		expect(steps(writes)).toEqual(['move_task_notice.delete', 'notification.insert']);
+
+		const off = admins('off');
+		expect(await sendTaskNotices(off.admin, send, at)).toMatchObject({ sent: 0 });
+		expect(steps(off.writes)).toEqual(['move_task_notice.delete']);
+	});
+
+	it('wait for the morning, and go with the hourly run but not with one home', async () => {
+		const night = admins();
+		await sendStatusNotices(night.admin, sender('sent'), { now: NIGHT });
+		expect(night.writes).toEqual([]);
+		const one = admins();
+		await sendStatusNotices(one.admin, sender('sent'), { now: DAY, listingId: 'listing-1' });
+		expect(one.writes).toEqual([]);
+	});
+
+	it('are put back when no device received them', async () => {
+		const { admin, writes } = admins();
+		await sendStatusNotices(admin, sender('failed'), { now: DAY });
+		expect(writes.at(-1)).toMatchObject({ table: 'move_task_notice', op: 'insert' });
+		expect(writes.at(-1)!.value).toHaveLength(3);
 	});
 });

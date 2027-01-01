@@ -420,6 +420,7 @@
 					members: data.members,
 					userId: data.userId,
 					today: data.today,
+					timeZone: data.timeZone,
 					signed: true,
 					inspected: data.inspection !== null,
 					boxCount: data.boxes?.count ?? 0,

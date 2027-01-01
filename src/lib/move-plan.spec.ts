@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
 	doubleRent,
+	firstFollowUp,
 	genitive,
 	groupTasks,
 	initialTasks,
 	isAsap,
 	leaseEnd,
+	groupOf,
 	moveReminderNotices,
 	noticeAdvice,
 	noticeDateProblem,
@@ -13,6 +15,8 @@ import {
 	parsePlanForm,
 	parseTaskForm,
 	nearDate,
+	changedFields,
+	openShares,
 	planState,
 	rescheduledDates,
 	suggestedDate,
@@ -370,6 +374,31 @@ describe('planState', () => {
 		expect(planState([undated], '2027-02-01', TODAY).next).toEqual({ id: 'undated', due_on: null });
 	});
 
+	it('lets a task rest while it waits for an answer, and brings it back first', () => {
+		const waiting = (id: string, due: string, follow_up_on: string) => ({
+			...task(id, due),
+			call_result: 'waiting' as const,
+			follow_up_on
+		});
+		const late = task('late', '2026-12-20');
+		const resting = waiting('resting', '2026-12-20', '2026-12-28');
+		const state = planState([resting, late], '2027-02-01', TODAY);
+		expect(state).toMatchObject({ late: 1, next: { id: 'late' }, restsUntil: null });
+		expect(state.order).toEqual(['late', 'resting']);
+		expect(groupOf(resting, '2027-02-01', TODAY)).toBe('waiting');
+
+		const again = waiting('again', '2027-01-20', TODAY);
+		expect(planState([late, again], '2027-02-01', TODAY).next?.id).toBe('again');
+		expect(groupOf(again, '2027-02-01', TODAY)).toBe('week');
+
+		expect(planState([resting], '2027-02-01', TODAY)).toMatchObject({
+			next: null,
+			restsUntil: '2026-12-28',
+			done: 0,
+			active: true
+		});
+	});
+
 	it('puts a deposit without a date right after what is late', () => {
 		const deposit = task('deposit', null, { kind: 'contract' });
 		const ahead = task('ahead', '2026-12-23');
@@ -529,6 +558,14 @@ describe('moveReminderNotices', () => {
 		expect(notice.body).toContain('Kontrollera');
 	});
 
+	it('says who to get in touch with again', () => {
+		const task = { ...due('t'), follow_up: true, contact: 'Flytt AB', lead_days: [0] };
+		expect(moveReminderNotices([task], 'sv', A)[0].body).toContain('Flytt AB');
+		expect(moveReminderNotices([{ ...task, contact: null }], 'en', A)[0].body).toBe(
+			'Time to get in touch again.'
+		);
+	});
+
 	it('says whose home a task is about', () => {
 		const task = { ...due('t', 'cleaning'), home_of: B, home_name: 'Sam' };
 		expect(moveReminderNotices([task], 'sv', A)[0].title).toContain('Sams gamla bostad');
@@ -565,5 +602,60 @@ describe('the task about the last boxes', () => {
 		expect(many.url).toBe('/listings/home/move/boxes?unpack');
 		const [one] = moveReminderNotices([{ ...boxes, boxes_left: 1 }], 'en', 'me');
 		expect(one.body).toContain('1 box is left');
+	});
+});
+
+describe('firstFollowUp', () => {
+	const task = { kind: 'movers' as const, due_on: '2027-01-20', due_changed: true };
+	it('is a few days ahead, and before the task is due', () => {
+		expect(firstFollowUp(task, '2027-03-01', '2027-01-04')).toBe('2027-01-07');
+		expect(firstFollowUp(task, '2027-03-01', '2027-01-18')).toBe('2027-01-19');
+		expect(firstFollowUp(task, '2027-03-01', '2027-01-19')).toBe('2027-01-20');
+		expect(firstFollowUp(task, '2027-03-01', '2027-01-25')).toBe('2027-01-28');
+		expect(firstFollowUp({ ...task, due_on: null }, '2027-03-01', '2027-01-04')).toBe('2027-01-07');
+	});
+});
+
+describe('changedFields', () => {
+	const value = {
+		title: 'Ring Telia',
+		due_on: '2027-01-08',
+		due_changed: true,
+		assignee_id: null,
+		note: null
+	};
+	it('leaves out what stands as it did when the form was opened', () => {
+		const form = new FormData();
+		const fields = { title: 'Ring Telia', due_on: '2027-01-08', assignee_id: '', note: '' };
+		for (const [name, now] of Object.entries(fields)) {
+			form.set(name, now);
+			form.set(`was_${name}`, name === 'title' ? 'Ring' : now);
+		}
+		expect(changedFields(form, value)).toEqual({ title: 'Ring Telia' });
+		form.set('was_due_on', '');
+		expect(changedFields(form, value)).toEqual({
+			title: 'Ring Telia',
+			due_on: '2027-01-08',
+			due_changed: true
+		});
+	});
+	it('keeps everything from a form that does not say', () => {
+		expect(changedFields(new FormData(), value)).toEqual(value);
+	});
+});
+
+describe('openShares', () => {
+	const task = (assignee_id: string | null, done_at: string | null = null) => ({
+		assignee_id,
+		done_at
+	});
+	it('counts what is left, by who does it', () => {
+		expect(
+			openShares([task('me'), task('sam'), task('sam'), task(null), task('me', 'done')], 'me')
+		).toEqual({ mine: 1, theirs: 2, both: 1 });
+	});
+	it('says nothing while nobody has one of their own', () => {
+		expect(openShares([task(null), task('me', 'done')], 'me')).toBeNull();
+		expect(openShares([], 'me')).toBeNull();
 	});
 });

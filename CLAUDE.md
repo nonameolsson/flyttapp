@@ -442,6 +442,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   says is due, after the queue reminders, logged in `move_reminder`.
   A task's `home_of` says whose old home it is about, `assignee_id` who does it;
   titles (`taskTitle()`) need the reader and the members' names.
+  Who to call (issue #396) is `src/lib/move-calls.ts` (pure: `isResting()` is a task that waits for an answer,
+  which whatever asks what is next or late must leave out), `TaskContact.svelte` and `ContactForm.svelte`; `move_contact` is written only through
+  `set_move_contact()`, and a contact that no task is about is deleted by a trigger.
+  Adding and handing over (issue #397): `QuickAdd.svelte`, with `dateInWords()` in `src/lib/date-words.ts` (pure, rules per language;
+  the first that matches decides). Giving a task queues `move_task_notice` by trigger, worded by `src/lib/task-notices.ts` and sent by
+  `status-notices.ts`: call `tellOfGivenTask()` after every save that can change `assignee_id`. A form that changes a task sends what
+  it was opened with (`was_*`), and only `changedFields()` are saved. `done_by` is set by a trigger, never by the app.
+  In `MovePlan.svelte` a task whose call was just changed keeps its place (`held`); use `placed` for order, `tasks` for what is shown.
   `user_preferences.alerts_paused` (search over) stops alerts, digests and
   vacancy page notices for that member, never reminders, and takes away the tabs for searching;
   asked once per signed home (`search_asked_listing_id`), changed only through `src/lib/server/search-over.ts`.
@@ -733,6 +741,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   shared by `/listings/new` and `/listings/[id]/edit` ("Ändra uppgifter", only homes with
   `created_by`; a fetched home is its source's). A new field goes there, in `form.ts`
   (`parseListingForm()` and `listingFormValues()`) and in the edit page's `select`.
+- `src/lib/app-can.ts`: the lines of Vi > Det här kan appen (`src/routes/(app)/us/features/`, spec 7.13), in place
+  of a tour: a new feature joins or replaces a line there, at most six to a group, and its link opens the feature
+  itself. An `AnswerRow` without `href` is only said, not linked; give it `later`, when it opens.
 - `src/routes/(app)/us/furniture/`: Vi > Era möbler, the household's furniture list (spec 7.21), the only
   place where furniture is added, changed or removed. `?home=<id>&plan=n` is the drawing it was opened from.
   What becomes of a piece (issue #358) is `furniture.choice` (`src/lib/furniture-choice.ts`); `coming` follows it by

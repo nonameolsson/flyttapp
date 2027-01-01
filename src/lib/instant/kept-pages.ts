@@ -34,7 +34,7 @@ const KEPT_ROUTES: { path: RegExp; layouts: number }[] = [
 	{ path: /^\/$/, layouts: 2 },
 	{ path: /^\/listings\/[0-9a-f]{8}-[0-9a-f-]{27}$/, layouts: 2 },
 	{ path: /^\/(ongoing|us|move)$/, layouts: 2 },
-	{ path: /^\/us\/furniture$/, layouts: 3 },
+	{ path: /^\/us\/(furniture|features)$/, layouts: 3 },
 	{ path: /^\/compare(\/plans)?$/, layouts: 2 },
 	{ path: /^\/search(\/(areas|places|landlords|queues))?$/, layouts: 3 },
 	{ path: /^\/finances(\/summary)?$/, layouts: 3 },

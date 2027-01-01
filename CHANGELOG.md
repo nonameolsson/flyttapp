@@ -12,6 +12,34 @@ Det finns en inbjudan, en text när något har ändrats eller ställts in, en n�
 
 Spec: 7.4, 7.19, 8.
 
+## 2027-01-01 — Added — Lägg till och lämna över uppgifter snabbare
+
+Skriv en uppgift överst i flyttplanen på Flytten och tryck på Enter, så är den tillagd.
+
+Skriver du en dag, som "ring elbolaget på fredag", föreslås den som datum. Ger du den andra en uppgift får den en notis, och flera uppgifter i rad blir en enda. En uppgift du har fått kan du göra gemensam igen med ett tryck. Planen visar hur många uppgifter var och en har kvar, och vem som gjorde de klara.
+
+Spec: 7.19, 7.4, 8.
+
+## 2027-01-01 — Added — Håll reda på vem ni ska ringa om flytten
+
+Ni kan spara telefonnummer på uppgifterna i flyttplanen, och se vem ni väntar på svar från.
+
+Lägg till vem ni ska ringa på en uppgift på Flytten, och tryck efter samtalet på hur det gick. Båda ser vem som ringde. Väntar ni på svar får ni en påminnelse när det är dags att höra av sig igen. Under Att ringa står alla som är kvar. Numren raderas 90 dagar efter flytten.
+
+Spec: 7.19, 7.7, 8, 10.
+
+## 2027-01-01 — Added — Det här kan appen
+
+En sida under Vi visar vad appen kan, från första sökningen till inflyttningen.
+
+Tryck på en rad för att öppna den. Det som gäller en bostad öppnas på den av era bostäder som har kommit längst. Har ni skrivit på för ett hem står flytten först.
+
+Sidan ersätter Visa introduktionen igen, som låg under Konto.
+
+Page: /us/features
+
+Spec: 7.13.
+
 ## 2027-01-01 — Added — Vänner kan hjälpa till en del av tiden
 
 Den som bara kan en del av tiden kan säga det i inbjudan, och alla ser vad som är tungt innan de svarar.

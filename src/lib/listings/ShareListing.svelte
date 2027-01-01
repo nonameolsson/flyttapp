@@ -77,6 +77,13 @@
 		choices?.scrollIntoView({ block: 'nearest' });
 	}
 
+	/** Opens the choices, for a link from elsewhere that leads to them. */
+	export async function show() {
+		if (!open) await start();
+		button?.scrollIntoView({ block: 'center' });
+		button?.focus({ preventScroll: true });
+	}
+
 	/** `target` is where the link leads, for the line that says what was copied. */
 	async function send(link: { url: string; target: string }, made = false) {
 		if (open && performance.now() - openedAt < SAME_TAP_MS) return;

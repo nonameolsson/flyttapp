@@ -21,4 +21,9 @@ export type RowIconName =
 	| 'search'
 	| 'money'
 	| 'shield'
-	| 'eye';
+	| 'eye'
+	| 'map'
+	| 'columns'
+	| 'chat'
+	| 'letter'
+	| 'grid';

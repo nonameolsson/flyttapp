@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Notice } from '#lib/alerts.ts';
 import { opinionNotices, opinionPushes, type OpinionItem } from '#lib/opinion-notices.ts';
 import { noteNotices, notePushes, type NoteNoticeHome } from '#lib/note-notices.ts';
+import { todayIn } from '#lib/queues.ts';
+import { taskNotices, type TaskItem } from '#lib/task-notices.ts';
 import { ratingNotices, ratingPushes, type RatingItem } from '#lib/rating-notices.ts';
 import {
 	statusNotices,
@@ -17,7 +19,8 @@ import type {
 	PendingNoteRecipient,
 	PendingOpinionRecipient,
 	PendingRatingRecipient,
-	PendingStatusRecipient
+	PendingStatusRecipient,
+	PendingTaskRecipient
 } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
 import { recordNotifications, unreadWith } from './notifications.ts';
@@ -26,8 +29,8 @@ import { createAdminClient } from './supabase.ts';
 
 /**
  * Tells a member when the other member changes a listing's status, books a
- * viewing, writes a note, rates a home, or asks or answers what they think of it (spec
- * 7.4). The database queues each (`status_notice`, `note_notice`, `opinion_notice`, `rating_notice`);
+ * viewing, writes a note, rates a home, gives them a moving task, or asks or answers what they think of it (spec
+ * 7.4). The database queues each (`status_notice`, `note_notice`, `opinion_notice`, `rating_notice`, `move_task_notice`);
  * `tellOtherMember()` sends it shortly after the change, once it can no longer
  * be undone, and the hourly run sends what was left: held by quiet hours, or
  * not delivered. A change is taken off the queue before it is sent, so two
@@ -37,6 +40,9 @@ import { createAdminClient } from './supabase.ts';
 
 /** A little longer than the 15 seconds `pending_status_notices()` lets a change settle. */
 const SETTLE_MS = 17_000;
+
+/** As long after the latest given task as `pending_move_task_notices()` waits for another. */
+const GIVEN_MS = 32_000;
 
 /** After this a change is no longer news; `pending_status_notices()` leaves it out. */
 const KEEP_MS = 3 * 24 * 60 * 60 * 1000;
@@ -55,6 +61,15 @@ export type StatusNoticeRunResult = {
 	/** Subscriptions removed because the push service said they are gone. */
 	removedSubscriptions: number;
 };
+
+const nothingSent = (): StatusNoticeRunResult => ({
+	members: 0,
+	sent: 0,
+	recorded: 0,
+	held: 0,
+	failed: 0,
+	removedSubscriptions: 0
+});
 
 /** A member in a queue's answer, with what there is to tell them about. */
 type Recipient = Pick<PendingStatusRecipient, 'user_id' | 'subscriptions'> & {
@@ -285,7 +300,47 @@ function ratingQueue(
 	};
 }
 
-/** Questions and answers first, then status changes, notes and ratings; the counts are of them all together. */
+/** Given tasks follow the same setting; all of a member's become one notice. */
+function taskQueue(
+	admin: SupabaseClient<Database>,
+	planId: string | undefined,
+	now: Date
+): Queue<PendingTaskRecipient, TaskItem> {
+	const todayOf = ({ preferences }: PendingTaskRecipient) => todayIn(preferences.time_zone, now);
+	return {
+		load: () => admin.rpc('pending_move_task_notices', { p_plan: planId ?? null }),
+		items: (recipient) => recipient.items,
+		take: async (userId, items) => {
+			const { data, error } = await admin
+				.from('move_task_notice')
+				.delete()
+				.eq('user_id', userId)
+				.in(
+					'task_id',
+					items.map((item) => item.task.id)
+				)
+				.select('task_id');
+			return error ? { error: error.message } : new Set(data.map((row) => row.task_id));
+		},
+		wanted: (item, ours, recipient) =>
+			recipient.preferences.notify_status_changes !== 'off' && ours.has(item.task.id),
+		notices: (items, recipient) =>
+			taskNotices(items, recipient.language, recipient.user_id, todayOf(recipient)),
+		pushes: (items, recipient) =>
+			taskNotices(items, recipient.language, recipient.user_id, todayOf(recipient)),
+		putBack: (userId, items) =>
+			admin.from('move_task_notice').insert(
+				items.map(({ task, given_by, created_at }) => ({
+					task_id: task.id,
+					user_id: userId,
+					given_by,
+					created_at
+				}))
+			)
+	};
+}
+
+/** Questions and answers first, then status changes, notes, ratings and given tasks; the counts are of them all together. */
 export async function sendStatusNotices(
 	admin: SupabaseClient<Database>,
 	send: PushSender | null,
@@ -295,18 +350,24 @@ export async function sendStatusNotices(
 		now = new Date()
 	}: { listingId?: string; done?: boolean; now?: Date } = {}
 ): Promise<StatusNoticeRunResult> {
-	const result: StatusNoticeRunResult = {
-		members: 0,
-		sent: 0,
-		recorded: 0,
-		held: 0,
-		failed: 0,
-		removedSubscriptions: 0
-	};
+	const result = nothingSent();
 	await sendQueue(admin, send, opinionQueue(admin, listingId), now, result);
 	await sendQueue(admin, send, statusQueue(admin, listingId, now), now, result);
 	await sendQueue(admin, send, noteQueue(admin, listingId, done), now, result);
 	await sendQueue(admin, send, ratingQueue(admin, listingId), now, result);
+	// One listing's changes were asked for: its tasks are sent on their own.
+	if (!listingId) await sendQueue(admin, send, taskQueue(admin, undefined, now), now, result);
+	return result;
+}
+
+/** Tells of the moving tasks one member gave the other, in one plan. */
+export async function sendTaskNotices(
+	admin: SupabaseClient<Database>,
+	send: PushSender | null,
+	{ planId, now = new Date() }: { planId: string; now?: Date }
+): Promise<StatusNoticeRunResult> {
+	const result = nothingSent();
+	await sendQueue(admin, send, taskQueue(admin, planId, now), now, result);
 	return result;
 }
 
@@ -322,7 +383,8 @@ export async function runStatusNotices(
 		'status_notice',
 		'note_notice',
 		'opinion_notice',
-		'rating_notice'
+		'rating_notice',
+		'move_task_notice'
 	] as const) {
 		const { error } = await admin.from(table).delete().lt('created_at', before);
 		if (error) console.error(`Pruning ${table} failed`, error.message);
@@ -340,15 +402,30 @@ export function tellOtherMember(
 	listingId: string,
 	{ done = false }: { done?: boolean } = {}
 ): void {
+	tellLater(origin, SETTLE_MS, (admin, send) =>
+		sendStatusNotices(admin, send, { listingId, done })
+	);
+}
+
+/**
+ * Tells the other member about a moving task just given to them (spec 7.19),
+ * once no other has followed it for a while: several in a row are one notice.
+ */
+export function tellOfGivenTask(origin: string, planId: string): void {
+	tellLater(origin, GIVEN_MS, (admin, send) => sendTaskNotices(admin, send, { planId }));
+}
+
+function tellLater(
+	origin: string,
+	after: number,
+	tell: (admin: SupabaseClient<Database>, send: PushSender | null) => Promise<unknown>
+): void {
 	waitUntil(
 		(async () => {
-			await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+			await new Promise((resolve) => setTimeout(resolve, after));
 			try {
 				const vapid = vapidDetails(origin);
-				await sendStatusNotices(createAdminClient(), vapid ? webPushSender(vapid) : null, {
-					listingId,
-					done
-				});
+				await tell(createAdminClient(), vapid ? webPushSender(vapid) : null);
 			} catch (err) {
 				console.error(
 					'Telling the other member failed',

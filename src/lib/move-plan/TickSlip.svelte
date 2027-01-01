@@ -8,7 +8,12 @@
 		notice = $bindable(),
 		submit
 	}: {
-		notice: { text: string; undo: T | null } | null;
+		notice: {
+			text: string;
+			undo: T | null;
+			/** The call before the one taken back, as `?/undoCall` reads it. */
+			call?: Record<string, string>;
+		} | null;
 		/** Takes the tick back. */
 		submit: SubmitFunction;
 	} = $props();
@@ -39,9 +44,11 @@
 	>
 		<span class="undo-text">{notice.text}</span>
 		{#if notice.undo}
-			<form method="POST" action="?/done" use:enhance={submit}>
+			<form method="POST" action={notice.call ? '?/undoCall' : '?/done'} use:enhance={submit}>
 				<input type="hidden" name="id" value={notice.undo.id} />
-				<input type="hidden" name="done" value="no" />
+				{#each Object.entries(notice.call ?? { done: 'no' }) as [name, value] (name)}
+					<input type="hidden" {name} {value} />
+				{/each}
 				<button type="submit" class="link">{m.feed_undo()}</button>
 			</form>
 		{/if}
