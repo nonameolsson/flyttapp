@@ -254,13 +254,14 @@ export const SUMMARY_FIELDS = [
 	'employment',
 	'income',
 	'ratio',
+	'guarantor',
 	'references',
 	'pets_smoking',
 	'documents'
 ] as const satisfies readonly SummaryField[];
 
 /** The groups about money; the others are about the household. Savings are chosen beside these. */
-const MONEY_FIELDS: readonly SummaryField[] = ['income', 'ratio'];
+const MONEY_FIELDS: readonly SummaryField[] = ['income', 'ratio', 'guarantor'];
 
 /** The same groups in the two parts they are chosen in, here and for an AI draft. */
 export const SUMMARY_FIELD_PARTS = {
@@ -275,9 +276,23 @@ function offered(chosen: readonly string[]): SummaryField[] {
 	);
 }
 
-/** The groups an AI draft may use: contact details and photos never go to the provider (spec 10). */
+/**
+ * The groups without the guarantor when the household has none: it is offered
+ * only to those who have said so, and a choice made earlier then says nothing.
+ */
+export function withGuarantor<Field extends SummaryField>(
+	fields: readonly Field[],
+	hasGuarantor: boolean | undefined
+): Field[] {
+	return fields.filter((field) => field !== 'guarantor' || hasGuarantor);
+}
+
+/**
+ * The groups an AI draft may use: contact details and photos never go to the
+ * provider (spec 10), and the guarantor is said in the summary only.
+ */
 export const AI_SUMMARY_FIELDS = SUMMARY_FIELDS.filter(
-	(field) => field !== 'contact' && field !== 'photo'
+	(field) => field !== 'contact' && field !== 'photo' && field !== 'guarantor'
 );
 
 export type SavingsMode = 'none' | 'range' | 'exact';

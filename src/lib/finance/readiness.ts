@@ -157,6 +157,25 @@ export function applicationReadiness(
 	};
 }
 
+/** A counted paper a member lacks, or has one that is too old. */
+export type PaperToFix = {
+	userId: string;
+	item: ApplicationItem;
+	state: Extract<ItemState, 'missing' | 'stale'>;
+};
+
+/** What to get before applying (spec 7.2), paper by paper in the checklist's order. */
+export function papersToFix({ members }: Readiness): PaperToFix[] {
+	return APPLICATION_ITEMS.flatMap((item) =>
+		members.flatMap(({ userId, items }) => {
+			const entry = items.find((one) => one.item === item);
+			if (!entry || entry.optional || entry.atContract) return [];
+			const { state } = entry;
+			return state === 'missing' || state === 'stale' ? [{ userId, item, state }] : [];
+		})
+	);
+}
+
 /** What is left of the household's papers, for the row on Vi: never what a paper says. */
 export type PapersLeft = {
 	done: number;
@@ -167,14 +186,12 @@ export type PapersLeft = {
 	left: { userId: string; count: number }[];
 };
 
-export function papersLeft({ members, done, total }: Readiness): PapersLeft {
+export function papersLeft(readiness: Readiness): PapersLeft {
+	const { members, done, total } = readiness;
 	return {
 		done,
 		total,
-		stale: members
-			.flatMap(({ items }) => items)
-			.filter(({ state, optional, atContract }) => state === 'stale' && !optional && !atContract)
-			.length,
+		stale: papersToFix(readiness).filter(({ state }) => state === 'stale').length,
 		left: members
 			.map((member) => ({ userId: member.userId, count: member.total - member.done }))
 			.filter(({ count }) => count > 0)

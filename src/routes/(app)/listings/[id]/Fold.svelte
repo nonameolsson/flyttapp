@@ -187,7 +187,8 @@
 	}
 
 	details[data-at-once]::details-content,
-	details[data-at-once] > summary .answer-room {
+	details[data-at-once] > summary .answer-room,
+	:global(html[data-unfolding]) .answer-room {
 		transition: none;
 	}
 

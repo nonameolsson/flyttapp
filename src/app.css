@@ -5554,7 +5554,8 @@ button.link.seat-action {
 		}
 
 		/* Unfolded to show something in it: at once, so its place holds. */
-		details[data-instant]::details-content {
+		details[data-instant]::details-content,
+		html[data-unfolding] details::details-content {
 			transition: none;
 		}
 	}

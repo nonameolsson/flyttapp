@@ -13,6 +13,21 @@ Ovanifrån står väggarna längst bort i full höjd, så att ni ser var fönstr
 Utsikten är påhittad och likadan för alla bostäder. Det står på bilden när ni är inne i ett rum med fönster.
 
 Spec: 7.21.
+## 2027-01-01 — Added — Se vad som saknas innan ni söker
+
+På en bostad ni inte har sökt än står nu vilka papper som saknas eller är för gamla, och vems de är.
+
+Öppna Er ansökan och sedan Innan ni söker. Ett tryck på ett papper leder dit ni bockar av det eller skriver ett nytt datum. Ni kan söka ändå, appen stoppar er aldrig.
+
+Spec: 7.2, 7.5.
+
+## 2027-01-01 — Added — Berätta att ni har en borgensman
+
+Under Vi > Om er kan ni säga att ni har en borgensman, alltså någon som lovar att betala hyran om ni inte kan.
+
+Hyresvärden ser det bara om ni väljer att ta med det i underlaget. Appen frågar aldrig vem det är. Lämnar någon av er hushållet får ni svara igen.
+
+Spec: 7.5. Page: /finances.
 
 ## 2027-01-01 — Added — Påminnelse om att följa upp en ansökan
 
