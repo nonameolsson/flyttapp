@@ -516,7 +516,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `note` the members', which the friend must never see. `move_helper_part` keeps the day and time of the yes: compare
   it with the part's (`was`, `moved`). What shows from when (`move_invite`, issue #453) is decided in
   `private.move_part_payload()` and never in the page: what does not show yet is not sent. It is set on
-  `helpers/shows/`, whose previews come from `preview_move_invite()`. `src/lib/server/helper-answers.ts` tells the members hourly and deletes the
+  `helpers/shows/`, whose previews come from `preview_move_invite()`. A friend's own times (`stays`, issue #454) are saved as said: what is left of them inside the part is always `partStay()`, and `handsOver()` counts the hands; `notThen()` says that none is left, and then they are not counted. `src/lib/server/helper-answers.ts` tells the members hourly and deletes the
   people 14 days after the last part (stage `helper_answers`).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is

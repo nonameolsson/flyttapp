@@ -10,23 +10,31 @@
 		noAddress,
 		partName,
 		partStands,
+		partStay,
 		partWhen,
 		partWhere,
+		stairs,
+		stayProblem,
+		staySays,
 		thanks,
 		whoComes,
+		wrongEnd,
 		type AnsweredPart,
 		type AnswerError,
 		type AnswerValues,
 		type InvitePart
 	} from '#lib/invite.ts';
+	import { focusStay } from '#lib/helpers/focus-stay.ts';
+	import StayFields from '#lib/helpers/StayFields.svelte';
 	import PartAddresses from '#lib/helpers/PartAddresses.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { Language, MoveAnswer } from '#lib/supabase/database.types.ts';
+	import type { Language, MoveAnswer, MoveStay } from '#lib/supabase/database.types.ts';
 
 	export type Problem = AnswerError | 'changed' | 'closed' | 'full' | 'busy' | 'failed';
 
 	let {
 		parts,
+		heavy = [],
 		names: named = false,
 		keepDays,
 		locale,
@@ -43,6 +51,8 @@
 	}: {
 		/** What is asked for; none once the invite is closed. */
 		parts: readonly InvitePart[];
+		/** What is heavy to carry. */
+		heavy?: readonly string[];
 		/** Those who come are named to everyone with the link, if they agree. */
 		names?: boolean;
 		/** How long a new answer is kept after the last part. */
@@ -70,6 +80,7 @@
 	} = $props();
 
 	const options = $derived({ locale });
+	const list = $derived(new Intl.ListFormat(locale === 'sv' ? 'sv-SE' : 'en-GB'));
 	const ahead = $derived(parts.filter(({ day }) => day >= today));
 	const been = $derived(parts.filter(({ day }) => day < today));
 	/** What this friend comes to, from today. */
@@ -77,12 +88,23 @@
 	const moved = $derived(going.some(({ was }) => was !== null));
 
 	const asking = $derived(!closed && (!mine || changing));
+	function staysOf(all: readonly AnsweredPart[]): Record<string, MoveStay> {
+		return Object.fromEntries(all.flatMap(({ id, stay }) => (stay ? [[id, stay]] : [])));
+	}
+	/** The part has been moved away from the time they could. */
+	const late = $derived(going.filter((part) => part.stay && stayProblem(part, part.stay)));
+	/** A time can be asked for when the part's own is there to see, or there is none. */
+	const timed = (part: InvitePart) => part.times_from === null && !part.time_unsaid;
+	const steps = $derived(stairs(ahead, locale));
 	const first = untrack(
-		() => values ?? (mine ? { ...mine, parts: mine.parts.map(({ id }) => id) } : null)
+		() =>
+			values ??
+			(mine ? { ...mine, parts: mine.parts.map(({ id }) => id), stays: staysOf(mine.parts) } : null)
 	);
 	let name = $state(first?.name ?? '');
 	let note = $state(first?.note ?? '');
 	let ticked = $state<string[]>([...(first?.parts ?? [])]);
+	let stays = $state<Record<string, MoveStay>>({ ...first?.stays });
 	/** What was ticked is called this, also when the household has taken it away. */
 	let names = $state<Record<string, string>>(
 		untrack(() =>
@@ -97,7 +119,13 @@
 	);
 
 	// What is typed is there again when the phone has put the page away.
-	type Draft = { name: string; note: string; ticked: string[]; names: Record<string, string> };
+	type Draft = {
+		name: string;
+		note: string;
+		ticked: string[];
+		stays?: Record<string, MoveStay>;
+		names: Record<string, string>;
+	};
 	const KEY = 'helper-answer:';
 	let restored = $state(false);
 	onMount(() => {
@@ -107,6 +135,7 @@
 			if (kept && !values) {
 				const draft = JSON.parse(kept) as Draft;
 				({ name, note, ticked } = draft);
+				stays = draft.stays ?? {};
 				names = { ...draft.names, ...names };
 				changing = true;
 			}
@@ -116,7 +145,13 @@
 		restored = true;
 	});
 	$effect(() => {
-		const draft: Draft = { name, note, ticked: [...ticked], names: { ...names } };
+		const draft: Draft = {
+			name,
+			note,
+			ticked: [...ticked],
+			stays: $state.snapshot(stays),
+			names: { ...names }
+		};
 		if (!restored || !asking) return;
 		try {
 			const typed = name || note || ticked.length > 0;
@@ -139,13 +174,17 @@
 	/** What is wrong is taken away when that field is changed. */
 	let fixed = $state(false);
 	/** Seen before it is sent, all at once. */
-	let missing = $state({ parts: false, name: false });
+	let missing = $state({ parts: false, name: false, stay: false });
 	const refused = $derived(fixed || lost ? null : problem);
 	const wrong = $derived({
 		parts: missing.parts || refused === 'parts',
 		name: missing.name || refused === 'name',
 		note: refused === 'note'
 	});
+	const wrongStay = (part: InvitePart) =>
+		(missing.stay || refused === 'stay') && stays[part.id] && timed(part)
+			? stayProblem(part, stays[part.id])
+			: null;
 	/** What is no fault of a field. */
 	const stopped = $derived(
 		refused && !['parts', 'name', 'note'].includes(refused) ? refused : null
@@ -153,6 +192,7 @@
 	const messages: Record<Problem, (args: object, options: { locale: Language }) => string> = {
 		name: m.invite_error_name,
 		note: m.invite_error_note,
+		stay: m.invite_error_stay,
 		parts: m.invite_error_parts,
 		changed: m.invite_error_changed,
 		closed: m.invite_error_closed,
@@ -166,10 +206,13 @@
 		name = mine?.name ?? name;
 		note = mine?.note ?? '';
 		// What was ticked before a no is still there to say yes to.
-		if (!mine?.declined) ticked = going.map(({ id }) => id);
+		if (!mine?.declined) {
+			ticked = going.map(({ id }) => id);
+			stays = staysOf(going);
+		}
 		changing = true;
 		fixed = true;
-		missing = { parts: false, name: false };
+		missing = { parts: false, name: false, stay: false };
 		await tick();
 		focus('answer-parts');
 	}
@@ -231,10 +274,23 @@
 	/** Everything that is missing is said at once, before anything is sent. */
 	const checked: SubmitFunction = (input) => {
 		const yes = input.formData.get('answer') === 'yes';
-		missing = { parts: yes && picked.length === 0, name: !name.trim() };
-		if (missing.parts || missing.name) {
+		const off = yes
+			? ahead.find(
+					(part) =>
+						picked.includes(part.id) &&
+						timed(part) &&
+						stays[part.id] &&
+						stayProblem(part, stays[part.id])
+				)
+			: undefined;
+		missing = { parts: yes && picked.length === 0, name: !name.trim(), stay: off !== undefined };
+		if (missing.parts || missing.name || off) {
 			input.cancel();
-			void tick().then(() => focus(missing.parts ? 'answer-parts' : 'answer-name'));
+			void tick().then(() =>
+				!missing.parts && off
+					? focusStay(off.id, wrongEnd(off, stays[off.id]))
+					: focus(missing.parts ? 'answer-parts' : 'answer-name')
+			);
 			return;
 		}
 		return send(input);
@@ -258,6 +314,18 @@
 				{#each going as part (part.id)}
 					<li class="part">
 						{@render about(part)}
+						{#if part.stay && late.includes(part)}
+							<strong>
+								{m.invite_stay_gone({ stay: staySays(part.stay, locale) }, options)}
+							</strong>
+						{:else if partStay(part, part.stay)}
+							<span>
+								{m.invite_stay_page(
+									{ stay: staySays(partStay(part, part.stay)!, locale) },
+									options
+								)}
+							</span>
+						{/if}
 						<PartAddresses addresses={part.addresses} {locale} />
 						{#if part.was}
 							<strong>
@@ -267,12 +335,21 @@
 					</li>
 				{/each}
 			</ul>
-			{#if moved && !closed}
+			{#if heavy.length > 0 && going.some(({ kind }) => kind === 'out' || kind === 'in')}
+				<p>{m.invite_first_heavy({ things: heavy.join(' · ') }, options)}</p>
+			{/if}
+			{#if moved && late.length === 0 && !closed}
 				<form class="still" method="POST" action="?/answer" use:enhance={send}>
 					<p><strong>{m.invite_page_still({}, options)}</strong></p>
 					<input type="hidden" name="name" value={mine.name} />
 					<input type="hidden" name="note" value={mine.note ?? ''} />
-					{#each going as { id } (id)}<input type="hidden" name="part" value={id} />{/each}
+					{#each going as { id, stay } (id)}
+						<input type="hidden" name="part" value={id} />
+						{#if stay}
+							<input type="hidden" name="from-{id}" value={stay.from ?? ''} />
+							<input type="hidden" name="until-{id}" value={stay.until ?? ''} />
+						{/if}
+					{/each}
 					{#if mine.named}<input type="hidden" name="named" value="yes" />{/if}
 					<button type="submit" name="answer" value="yes" disabled={sending !== null}>
 						{sending ? m.invite_page_sending({}, options) : m.invite_page_still_yes({}, options)}
@@ -312,7 +389,7 @@
 		{#if closed}
 			<p class="muted small">{m.invite_page_closed_mine({}, options)}</p>
 		{:else if ahead.length > 0 && !own}
-			<button type="button" class="secondary" onclick={change}>
+			<button type="button" class:secondary={late.length === 0} onclick={change}>
 				{m.invite_page_change({}, options)}
 			</button>
 			<p class="muted small">{m.invite_page_change_hint({}, options)}</p>
@@ -322,6 +399,17 @@
 	<p>{m.invite_page_over({}, options)}</p>
 {:else}
 	{#if own}<p class="own">{m.invite_page_own({}, options)}</p>{/if}
+	{#if heavy.length > 0 || steps.length > 0}
+		<section class="first" aria-labelledby="first-title">
+			<h2 id="first-title">{m.invite_first_title({}, options)}</h2>
+			{#if heavy.length > 0}
+				<p>{m.invite_first_heavy({ things: heavy.join(' · ') }, options)}</p>
+			{/if}
+			{#if steps.length > 0}
+				<p>{m.invite_first_stairs({ homes: list.format(steps) }, options)}</p>
+			{/if}
+		</section>
+	{/if}
 	<form method="POST" action="?/answer" novalidate use:enhance={checked}>
 		<fieldset class="bare" disabled={own}>
 			<fieldset class="bare" id="answer-parts" tabindex="-1">
@@ -336,7 +424,7 @@
 				{/if}
 				<ul class="parts">
 					{#each ahead as part (part.id)}
-						<li>
+						<li class="choice">
 							<label class="part pick">
 								<input
 									type="checkbox"
@@ -367,6 +455,24 @@
 									<span class="stands">{whoComes(part, locale)}</span>
 								{/if}
 							</label>
+							{#if picked.includes(part.id) && timed(part)}
+								<StayFields
+									{part}
+									name={partName(part, locale)}
+									label={m.invite_stay_open({}, options)}
+									bind:stay={
+										() => stays[part.id],
+										(stay) => {
+											if (stay) stays[part.id] = stay;
+											else delete stays[part.id];
+											fixed = true;
+											missing.stay = false;
+										}
+									}
+									wrong={wrongStay(part)}
+									{locale}
+								/>
+							{/if}
 						</li>
 					{/each}
 				</ul>
@@ -495,6 +601,7 @@
 
 	.parts {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.5rem;
 		margin: 0;
 		padding: 0;
@@ -512,13 +619,16 @@
 		column-gap: 0.75rem;
 		padding: 0.75rem;
 		font-weight: 400;
-		background: var(--color-surface);
-		border: 1px solid var(--color-border);
-		border-radius: var(--radius);
 		cursor: pointer;
 	}
 
-	.pick:has(:checked) {
+	.choice {
+		background: var(--color-surface);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius);
+	}
+
+	.choice:has(.pick :checked) {
 		border-color: var(--color-text);
 		box-shadow: inset 0 0 0 1px var(--color-text);
 	}
@@ -553,6 +663,28 @@
 
 	.stands {
 		color: var(--color-muted);
+	}
+
+	.first {
+		display: grid;
+		gap: 0.25rem;
+		margin-bottom: 1rem;
+	}
+
+	.first > * {
+		margin: 0;
+	}
+
+	.first h2 {
+		font-size: 1.05rem;
+	}
+
+	.parts :global(.stay) {
+		padding: 0 0.75rem 0.75rem;
+	}
+
+	.parts :global(.stay:not([open])) {
+		padding-bottom: 0;
 	}
 
 	.later {

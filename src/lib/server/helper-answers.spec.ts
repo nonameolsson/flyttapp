@@ -27,7 +27,13 @@ const recipient = (values: Partial<PendingHelperAnswers> = {}): PendingHelperAns
 	listing_id: 'home-1',
 	told_until: null,
 	until: UNTIL,
-	answers: [{ name: 'Kim', declined: false, parts: [{ kind: 'out', name: null }] }],
+	answers: [
+		{
+			name: 'Kim',
+			declined: false,
+			parts: [{ kind: 'out', name: null, starts_at: null, ends_at: null, stay: null }]
+		}
+	],
 	...values
 });
 

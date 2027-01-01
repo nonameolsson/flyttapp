@@ -1,6 +1,6 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
 import { formText } from '#lib/form.ts';
-import { parseAnswerForm, parsePartForm, type PartErrors } from '#lib/invite.ts';
+import { parseAnswerForm, parseHeavyForm, parsePartForm, type PartErrors } from '#lib/invite.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
 /**
@@ -9,7 +9,7 @@ import { getLocale } from '#lib/paraglide/runtime.js';
  * the household. `about` says which form an answer belongs to.
  */
 type Event = RequestEvent<{ id: string }>;
-type PersonProblem = 'name' | 'note' | 'parts' | 'many' | 'failed';
+type PersonProblem = 'name' | 'note' | 'parts' | 'stay' | 'many' | 'failed';
 
 function failed(
 	what: string,
@@ -76,7 +76,8 @@ export const inviteActions = {
 			p_name: values.name,
 			p_parts: values.parts,
 			p_declined: values.declined,
-			p_note: values.note || null
+			p_note: values.note || null,
+			p_stays: values.stays
 		});
 		if (error?.message === 'too_many_helpers')
 			return fail(400, { about, personProblem: 'many' as const });
@@ -89,6 +90,43 @@ export const inviteActions = {
 		const { error } = await locals.supabase.from('move_helper').delete().eq('id', id);
 		if (error) return failed('Removing a person who helps', id, error);
 		return { about: id };
+	},
+
+	/** What is heavy: only what was changed on the form, so that two members do not undo each other. */
+	heavy: async ({ request, locals, params }: Event) => {
+		const about = 'heavy';
+		const changes = parseHeavyForm(await request.formData());
+		if (!changes) return fail(400, { about, heavyProblem: 'wrong' as const });
+		const plan = await locals.supabase
+			.from('move_plan')
+			.select('id')
+			.eq('listing_id', params.id)
+			.maybeSingle();
+		if (plan.error || !plan.data)
+			return failed('Saving what is heavy', about, plan.error ?? { message: 'no plan' });
+		const plan_id = plan.data.id;
+		const gone = (prefix: string) =>
+			changes.removed.filter((one) => one.startsWith(prefix)).map((one) => one.slice(2));
+		for (const [column, ids] of [
+			['furniture_id', gone('f:')],
+			['id', gone('w:')]
+		] as const) {
+			if (ids.length === 0) continue;
+			const { error } = await locals.supabase
+				.from('move_heavy')
+				.delete()
+				.eq('plan_id', plan_id)
+				.in(column, ids);
+			if (error) return failed('Removing what is heavy', about, error);
+		}
+		// One at a time: what the other member has added meanwhile is no reason to lose the rest.
+		for (const one of changes.added) {
+			const { error } = await locals.supabase.from('move_heavy').insert({ ...one, plan_id });
+			if (error?.message === 'too_many_heavy')
+				return fail(400, { about, heavyProblem: 'many' as const });
+			if (error && error.code !== '23505') return failed('Adding what is heavy', about, error);
+		}
+		return { about };
 	},
 
 	/** Whether who answered on the link is the one on the list with the same name. */
@@ -129,6 +167,7 @@ export type InviteForm = {
 	partErrors?: PartErrors;
 	tooMany?: boolean;
 	personProblem?: PersonProblem;
+	heavyProblem?: 'many' | 'wrong';
 	savedPart?: string;
 	savedPerson?: string;
 	/** The link that opening the invite made; null when one worked already. */
