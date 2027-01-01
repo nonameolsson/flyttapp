@@ -1,7 +1,10 @@
+import type { RowIconName } from './row-icons.ts';
+
 /** A page one tap away, for `AnswerRows.svelte`. */
 export type AnswerRow = {
 	href: string;
 	label: string;
+	icon: RowIconName;
 	/** What is behind it, said in a few words. */
 	answer: string;
 	/** The answer is a count: set in the app's typewriter figures. */

@@ -1,15 +1,17 @@
 <script lang="ts">
 	import type { AnswerRow } from './answer-rows.ts';
+	import RowIcon from './RowIcon.svelte';
 
 	/** Pages one tap away, each with what is behind it said beside its name: Vi and Flytten. */
 	let { rows }: { rows: readonly AnswerRow[] } = $props();
 </script>
 
 <ul data-sveltekit-preload-code="viewport">
-	{#each rows as { href, label, answer, figures, alert, late, fresh } (label)}
+	{#each rows as { href, label, icon, answer, figures, alert, late, fresh } (label)}
 		<li>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the page -->
 			<a {href}>
+				<span class="pictured"><RowIcon name={icon} /></span>
 				<span class="label">{label}</span>
 				{#if answer || alert}
 					<span class="answer" class:figures class:late class:fresh>
@@ -30,6 +32,7 @@
 		background: var(--color-surface);
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
+		container: rows / inline-size;
 	}
 
 	li {
@@ -43,6 +46,7 @@
 	a {
 		position: relative;
 		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
 		align-content: center;
 		min-height: 3.5rem;
 		box-sizing: border-box;
@@ -70,8 +74,27 @@
 		outline-offset: -3px;
 	}
 
+	.pictured {
+		display: flex;
+		grid-row: 1 / span 2;
+		align-self: center;
+		margin-right: 0.9rem;
+	}
+
 	.label {
 		font-weight: 700;
+	}
+
+	.label,
+	.answer {
+		grid-column: 2;
+	}
+
+	/* Much enlarged text on a phone: the words need the room. */
+	@container rows (max-width: 13rem) {
+		.pictured {
+			display: none;
+		}
 	}
 
 	@media (hover: hover) {
@@ -109,9 +132,17 @@
 	/* The answer beside the name where there is room. */
 	@media (min-width: 40rem) {
 		a {
-			grid-template-columns: 11rem minmax(0, 1fr);
+			grid-template-columns: auto 11rem minmax(0, 1fr);
 			align-items: center;
-			gap: 1rem;
+		}
+
+		.pictured {
+			grid-row: 1;
+		}
+
+		.answer {
+			grid-column: 3;
+			margin-left: 1rem;
 		}
 	}
 </style>
