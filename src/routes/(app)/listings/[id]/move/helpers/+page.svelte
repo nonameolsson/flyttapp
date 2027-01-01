@@ -8,6 +8,7 @@
 	import { hasBoxes, helperPage, LABEL_MAX } from '#lib/helper-link.ts';
 	import HeavyThings from '#lib/helpers/HeavyThings.svelte';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
+	import InviteMessages from '#lib/helpers/InviteMessages.svelte';
 	import InviteParts from '#lib/helpers/InviteParts.svelte';
 	import InvitePeople from '#lib/helpers/InvitePeople.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
@@ -17,7 +18,7 @@
 	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatQueueDate } from '#lib/queues.ts';
-	import type { MovePartKind } from '#lib/supabase/database.types.ts';
+	import type { Language, MovePartKind } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import '#lib/finance/finance.css';
 
@@ -40,6 +41,8 @@
 			data.language
 		);
 	let changingInvite = $state(false);
+	/** Parts taken away while the page is open, which friends had said yes to. */
+	let cancelled = $state<(typeof data.parts)[number][]>([]);
 	const invited = (done: () => string) =>
 		kept({
 			navigate: false,
@@ -48,12 +51,14 @@
 				if (type === 'success') said = done();
 				const made = answers?.madeLink;
 				opened = type === 'success' && data.open ? (made ?? active[0]?.id ?? null) : null;
-				void tick().then(() => toLink(opened));
+				void tick().then(() => toLink(opened, type === 'success' && data.open));
 			}
 		});
 	/** The next step is to send the link: brought into view, with the keyboard's place. */
-	function toLink(id: string | null) {
-		const title = document.getElementById(id ? `link-title-${id}` : 'invite-title');
+	function toLink(id: string | null, write = false) {
+		const title =
+			(write && document.getElementById('messages-title')) ||
+			document.getElementById(id ? `link-title-${id}` : 'invite-title');
 		title?.focus({ preventScroll: true });
 		title?.scrollIntoView({ block: id ? 'center' : 'nearest' });
 	}
@@ -106,6 +111,15 @@
 			void tick().then(() => document.getElementById(wrong)?.focus());
 		}
 	});
+	let fold = $state<HTMLDetailsElement>();
+	/** To the button that makes a link, in the fold: open at once, or it can't take the focus. */
+	async function newLinkIn() {
+		if (fold) fold.dataset.instant = '';
+		making = true;
+		await tick();
+		document.getElementById('create')?.focus();
+		requestAnimationFrame(() => delete fold?.dataset.instant);
+	}
 	/** What was done to a link, said aloud. */
 	let said = $state('');
 	/** The page lets go of the keyboard's place when a link has been revoked or deleted. */
@@ -131,8 +145,10 @@
 	};
 
 	type Link = (typeof data.links)[number];
-	/** Somebody has opened it, so sending it is no longer the next step. */
-	const isSent = (link: Link) => fresh !== link.id && !(data.open && link.views.count === 0);
+	/** Sending it is not the next step: with the invite open, the message with the link is. */
+	const isSent = (link: Link) => data.open || fresh !== link.id;
+	/** With the invite open the message has the link, so its own buttons are with the other links. */
+	const inFull = (link: Link) => !data.open || data.created === link.id;
 	const viewsOf = ({ views }: Link) => {
 		const count =
 			views.count === 0
@@ -147,6 +163,8 @@
 	let canShare = $state(false);
 	onMount(() => {
 		canShare = 'share' in navigator;
+		// A notice says that a message is ready, which waits for a link that works.
+		if (data.message && !document.getElementById('messages-title')) toLink(null);
 	});
 
 	// The keyboard's place goes to the new link once it is made.
@@ -218,6 +236,12 @@
 		addressRule={rule}
 		form={answers}
 		onsaid={(text: string) => (said = text)}
+		oncancelled={(part: (typeof data.parts)[number]) => {
+			cancelled = [...cancelled, part];
+			if (!data.open || !working) return false;
+			void tick().then(() => toLink(null, true));
+			return true;
+		}}
 	>
 		{#if data.parts.length > 0}
 			<HeavyThings
@@ -264,27 +288,31 @@
 					</button>
 				</form>
 			{/if}
-			<p class="muted small">
-				{m.invite_open_kept({ date: formatQueueDate(data.keptUntil, data.language) })}
-			</p>
-			<form
-				method="POST"
-				action="?/close"
-				use:enhance={confirmed(m.invite_close_confirm, (input) => {
-					changingInvite = true;
-					return invited(m.invite_closed)(input);
-				})}
-			>
-				<button type="submit" class="secondary" disabled={changingInvite}>
-					{m.invite_close_button()}
-				</button>
-			</form>
 		{:else}
 			<p>
 				{m.invite_open_body()}
 				{#if working}{m.invite_open_links()}{/if}
 			</p>
 		{/if}
+		{#if data.open && working && (ahead || cancelled.length > 0)}
+			<InviteMessages
+				parts={data.parts}
+				changed={data.changed}
+				{cancelled}
+				onlanguage={(language: Language) => {
+					draft.language = language;
+					void newLinkIn();
+				}}
+				settings={data.settings}
+				today={data.today}
+				links={active}
+				asked={data.message}
+				language={data.language}
+				userId={data.userId}
+				listingId={data.listing.id}
+			/>
+		{/if}
+		{#if data.open && working}{@render toSend()}{/if}
 		{#if data.parts.length > 0}
 			<div class="shows">
 				<h3>{m.invite_settings_title()}</h3>
@@ -318,9 +346,26 @@
 		{#if answers?.about === 'invite' && answers.inviteFailed}
 			<p class="error" role="alert">{m.error_generic()}</p>
 		{/if}
-		{#if working}{@render toSend()}{/if}
+		{#if !data.open && working}{@render toSend()}{/if}
+		{#if data.open}
+			<p class="muted small">
+				{m.invite_open_kept({ date: formatQueueDate(data.keptUntil, data.language) })}
+			</p>
+			<form
+				method="POST"
+				action="?/close"
+				use:enhance={confirmed(m.invite_close_confirm, (input) => {
+					changingInvite = true;
+					return invited(m.invite_closed)(input);
+				})}
+			>
+				<button type="submit" class="secondary" disabled={changingInvite}>
+					{m.invite_close_button()}
+				</button>
+			</form>
+		{/if}
 		<!-- Opening the invite makes a link, so a new one is for one more, or for the boxes alone. -->
-		<details class="new-fold" bind:open={making}>
+		<details class="new-fold" bind:open={making} bind:this={fold}>
 			<summary>{data.links.length > 0 ? m.invite_links_manage() : m.model_new()}</summary>
 			<div class="new">
 				{#if data.links.length > 0}
@@ -460,7 +505,7 @@
 			{@const extendTo = link.early ? link.early.extendTo : link.longer}
 			<li class="share-link" class:fresh={isNew}>
 				<h3 class="share-link-title" id="link-title-{link.id}" tabindex="-1">{nameOf(link)}</h3>
-				{#if isNew}
+				{#if isNew && inFull(link)}
 					<p class="success">{canShare ? m.helpers_created() : m.helpers_created_copy()}</p>
 				{/if}
 				{#if link.early || link.longer}
@@ -494,41 +539,53 @@
 				{:else if form && 'extended' in form && form.extended === link.id}
 					<p class="success">{extended(link)}</p>
 				{/if}
-				<label class="visually-hidden" for="url-{link.id}">{m.helpers_url()}</label>
-				<input id="url-{link.id}" class="url" value={link.url} readonly />
-				<div class="share-link-actions">
-					{#if canShare}
-						<button
-							type="button"
-							class={isSent(link) ? 'secondary' : undefined}
-							aria-describedby="link-title-{link.id}"
-							onclick={() => share(link)}
-						>
-							{m.shortlist_send()}
-						</button>
-					{/if}
-					<button
-						type="button"
-						class={isSent(link) || canShare ? 'secondary' : undefined}
-						aria-describedby="link-title-{link.id}"
-						onclick={() => copy(link)}
-					>
-						{copied === link.id ? m.summary_link_copied() : m.summary_link_copy()}
-					</button>
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- the full share URL -->
-					<a href={link.url} target="_blank" rel="noopener" aria-describedby="link-title-{link.id}">
-						{m.invite_link_see()}
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				</div>
-				{#if refused === link.id}
-					<p class="small" role="status">{m.model_copy_refused()}</p>
+				{#if inFull(link)}
+					{@render address(link)}
+				{:else}
+					<div class="share-link-actions">{@render see(link)}</div>
 				{/if}
 				<p class="share-link-meta">{viewsOf(link)}</p>
 				{@render linkError(link.id)}
 			</li>
 		{/each}
 	</ul>
+{/snippet}
+
+{#snippet see(link: Link)}
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- the full share URL -->
+	<a href={link.url} target="_blank" rel="noopener" aria-describedby="link-title-{link.id}">
+		{m.invite_link_see()}
+	</a>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
+{/snippet}
+
+{#snippet address(link: Link)}
+	<label class="visually-hidden" for="url-{link.id}">{m.helpers_url()}</label>
+	<input id="url-{link.id}" class="url" value={link.url} readonly />
+	<div class="share-link-actions">
+		{#if canShare}
+			<button
+				type="button"
+				class={isSent(link) ? 'secondary' : undefined}
+				aria-describedby="link-title-{link.id}"
+				onclick={() => share(link)}
+			>
+				{m.shortlist_send()}
+			</button>
+		{/if}
+		<button
+			type="button"
+			class={isSent(link) || canShare ? 'secondary' : undefined}
+			aria-describedby="link-title-{link.id}"
+			onclick={() => copy(link)}
+		>
+			{copied === link.id ? m.summary_link_copied() : m.summary_link_copy()}
+		</button>
+		{@render see(link)}
+	</div>
+	{#if refused === link.id}
+		<p class="small" role="status">{m.model_copy_refused()}</p>
+	{/if}
 {/snippet}
 
 {#snippet linkError(id: string)}
@@ -571,6 +628,7 @@
 						</p>
 					{/if}
 					{#if state !== 'active'}<p class="share-link-meta">{viewsOf(link)}</p>{/if}
+					{#if state === 'active' && !inFull(link)}{@render address(link)}{/if}
 					<!-- A form of its own for each: use:enhance keeps the handler it started with. -->
 					{#key state}
 						<form
