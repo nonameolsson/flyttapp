@@ -86,11 +86,11 @@
 		{#if !thing}<p class="muted">{m.opening_choose()}</p>{/if}
 	</div>
 	{#if thing}
-		<p>
-			<strong>{thing.label}</strong>
-			{#if thing.left}{m.opening_no_wall()}{/if}
-		</p>
+		{#if thing.left}<p>{m.opening_no_wall()}</p>{/if}
 		{#if thing.kind === 'balcony'}<p class="muted small">{m.opening_balcony_how()}</p>{/if}
+		<div role="status" class="hint">
+			{#if openings.isCut}<p>{m.opening_balcony_cut()}</p>{/if}
+		</div>
 		<div class="fields">
 			<label>
 				{m.opening_wall()}
@@ -239,7 +239,8 @@
 		margin-block: 0;
 	}
 
-	form .buttons {
+	form .buttons,
+	form > .bar.buttons {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;

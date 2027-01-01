@@ -5016,6 +5016,7 @@
 	"opening_door_left": "Door {n}, on no wall",
 	"opening_no_wall": "It is on no wall, so it does not show in 3D.",
 	"opening_balcony_how": "The door and the windows towards the balcony come along. Furniture that stands on it does not.",
+	"opening_balcony_cut": "The drawing has no space for the whole balcony here, so it becomes smaller than it is.",
 	"opening_wall": "Wall",
 	"opening_wall_choose": "Choose a wall",
 	"opening_wall_left": "left wall",

@@ -79,7 +79,7 @@ export class Openings {
 	/** What is moved with the arrows, by its id. */
 	chosen = $state<string | null>(null);
 	/** How everything stood before the balcony was moved, so that a long drag loses nothing. */
-	#before: { id: string; draft: Draft; home: HomeModel } | null = null;
+	#before = $state.raw<{ id: string; draft: Draft; home: HomeModel } | null>(null);
 
 	constructor(from: From) {
 		this.#from = from;
@@ -244,6 +244,15 @@ export class Openings {
 		if (this.#before?.id === id) return this.#before;
 		return this.#draft && this.#home ? { id, draft: this.#draft, home: this.#home } : null;
 	}
+
+	/** The chosen balcony reaches outside the drawing, where nothing can be kept. */
+	readonly isCut = $derived.by(() => {
+		const [id, draft, drawing] = [this.chosen, this.#draft, this.#drawing];
+		if (!draft || !drawing || !id || this.#before?.id !== id) return false;
+		const i = this.#roomOf(id);
+		const m2 = ({ x1, y1, x2, y2 }: Room) => (x2 - x1) * (y2 - y1);
+		return m2(draft.rooms[i]) < m2(this.#before.draft.rooms[i]) * 0.97;
+	});
 
 	/** The walls that what is chosen can be on, for those who do not drag; `now` is the one it is on. */
 	readonly walls = $derived.by(() => {

@@ -5016,6 +5016,7 @@
 	"opening_door_left": "Dörr {n}, utan vägg",
 	"opening_no_wall": "Det sitter inte på någon vägg, så det syns inte i 3D.",
 	"opening_balcony_how": "Dörren och fönstren mot balkongen följer med. Möbler som står på den gör det inte.",
+	"opening_balcony_cut": "Ritningen har inte plats för hela balkongen här, så den blir mindre än den är.",
 	"opening_wall": "Vägg",
 	"opening_wall_choose": "Välj en vägg",
 	"opening_wall_left": "vänstra väggen",
