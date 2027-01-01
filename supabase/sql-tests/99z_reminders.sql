@@ -133,9 +133,13 @@ select public.keep_waiting(id) from public.listing where address = 'Larmgatan 3'
 reset role;
 -- An undo puts back what was there, and nothing after now is kept.
 set role authenticated;
+select test.assert(
+	(select kept_waiting_by from public.listing where address = 'Larmgatan 3') = auth.uid(),
+	'the household sees who chose to wait');
 select public.keep_waiting(id, null) from public.listing where address = 'Larmgatan 3';
 select test.assert(
-	(select count(*) from public.listing where address = 'Larmgatan 3' and kept_waiting_at is null) = 1,
+	(select count(*) from public.listing where address = 'Larmgatan 3' and kept_waiting_at is null
+		and kept_waiting_by is null) = 1,
 	'an undo takes the waiting back');
 select public.keep_waiting(id, now() + interval '9 days') from public.listing
 	where address = 'Larmgatan 3';

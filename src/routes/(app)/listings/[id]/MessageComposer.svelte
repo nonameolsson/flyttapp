@@ -29,6 +29,7 @@
 		placeholderValues,
 		pushUndo,
 		sentNote,
+		addLink,
 		shortLetter,
 		shouldMarkApplied,
 		storedMessageKey,
@@ -38,6 +39,7 @@
 		type MessageTemplate,
 		type Placeholder,
 		type Question,
+		type ShortLetter,
 		type StoredMessage,
 		type StoredUndo,
 		type UndoReason
@@ -78,6 +80,9 @@
 		draft,
 		timeZone,
 		asksAfterwards = false,
+		nextAsk = null,
+		otherWrote = null,
+		outSince = $bindable(null),
 		onresume,
 		onstatus
 	}: {
@@ -102,6 +107,12 @@
 		timeZone: string;
 		/** The app asks whether the landlord has answered, counted from a saved letter (spec 7.7). */
 		asksAfterwards?: boolean;
+		/** When it asks next, as a sentence. */
+		nextAsk?: string | null;
+		/** The other member has written lately, as a sentence: two letters would be one too many. */
+		otherWrote?: string | null;
+		/** Since when a letter has been copied or opened without an answer to whether it was sent. */
+		outSince?: number | null;
 		/** Called when the member's own text was brought back, so the page can open the fold. */
 		onresume?: () => void;
 		/** Called when saving the message also changes the status. */
@@ -140,7 +151,11 @@
 	let withheld = $derived(warned && !sendAnyway);
 
 	let template = $derived(templates.find((t) => t.id === templateId) ?? templates[0]);
-	let chosen = $derived(templateBody(template, language));
+	/** The app's short letter that the text began as; null for the template's. */
+	let short = $state<ShortLetter | null>(null);
+	let chosen = $derived(
+		short ? { body: shortLetter(short, language), language } : templateBody(template, language)
+	);
 	/** Which languages the chosen template is written in. */
 	let written = $derived<Record<Language, boolean>>({
 		sv: Boolean(template.body_sv?.trim()),
@@ -180,20 +195,29 @@
 	}
 
 	/** The choices as they were before the member changed one, for the undo. */
-	let previous = $state(untrack(() => ({ templateId, language, linkId })));
+	const choices = () => ({ templateId, language, linkId, short });
+	let previous = $state(untrack(choices));
 
 	function refill() {
 		const replaced = body;
-		const own = replaced.trim() !== '' && replaced !== composed;
+		// A short letter that gives way to a template can be had back too.
+		const own = replaced.trim() !== '' && (replaced !== composed || previous.short !== short);
 		const before = previous;
 		body = compose();
 		composed = body;
-		previous = { templateId, language, linkId };
+		previous = choices();
 		copied = null;
 		if (own && replaced !== body) {
 			undo = pushUndo(undo, { text: replaced, ...before, reason: 'refill' });
-			announce(m.message_refilled());
+			announce(stepText.refill.done());
 		}
+	}
+
+	/** The select has the short letter too, while it is the one that is shown. */
+	function chooseTemplate(event: Event & { currentTarget: HTMLSelectElement }) {
+		short = null;
+		templateId = event.currentTarget.value;
+		refill();
 	}
 
 	function changeLanguage() {
@@ -207,14 +231,20 @@
 	/** A new link is a small change: in the member's own text it is swapped in place. */
 	function changeLink() {
 		const from = links.find((l) => l.id === previous.linkId)?.url ?? null;
-		const swapped = body !== composed ? swapLink(body, from, link?.url ?? null) : null;
+		// A short letter has no line for it: it gets one, and keeps its own words.
+		const added = short && link && !(from && body.includes(from));
+		const swapped = added
+			? addLink(body, link.url, chosen.language)
+			: short || body !== composed
+				? swapLink(body, from, link?.url ?? null)
+				: null;
 		if (swapped === null) {
 			refill();
 			return;
 		}
 		body = swapped;
 		composed = compose();
-		previous = { templateId, language, linkId };
+		previous = choices();
 		copied = null;
 		announce(link ? m.message_link_swapped() : m.message_link_removed());
 	}
@@ -232,7 +262,8 @@
 			const next = now ? '' : newestLink();
 			if (next === linkId || body !== composed) return;
 			linkId = next;
-			changeLink();
+			if (short) previous = choices();
+			else changeLink();
 		});
 	});
 
@@ -255,7 +286,8 @@
 		templateId = step.templateId;
 		language = step.language;
 		linkId = step.linkId;
-		previous = { templateId, language, linkId };
+		short = step.short;
+		previous = choices();
 		composed = compose();
 		body = step.text;
 		copied = null;
@@ -277,13 +309,21 @@
 
 	/** Set once the member copied the message or opened it somewhere. */
 	let offered = $state(false);
+	let offeredAt = $state(0);
+	function offer() {
+		offered = true;
+		offeredAt = Date.now();
+	}
+	$effect(() => {
+		outSince = offered ? offeredAt : null;
+	});
 	let copied = $state<'ok' | 'failed' | 'email' | null>(null);
 	let tooLong = $derived(body.length > MESSAGE_MAX);
 	let over = $derived(body.length - MESSAGE_MAX);
 
 	function copiedOk() {
 		copied = 'ok';
-		offered = true;
+		offer();
 		announce(
 			tooLong ? m.message_copied_too_long({ count: numberFormat.format(over) }) : m.message_copied()
 		);
@@ -325,7 +365,7 @@
 	let mailBody = $derived(body.length > MAILTO_BODY_MAX ? '' : body);
 
 	function openEmail() {
-		offered = true;
+		offer();
 		remember();
 		if (body.length > MAILTO_BODY_MAX) {
 			copied = copyNow(body) ? 'email' : 'failed';
@@ -334,7 +374,7 @@
 	}
 
 	function opened() {
-		offered = true;
+		offer();
 		remember();
 	}
 
@@ -377,15 +417,15 @@
 	/** "Kort intro · svenska · länk Standard": the folded choices, in one line. */
 	let choicesLine = $derived(
 		[
-			templates.length > 1 ? template.name : null,
+			short ? m.message_short_letter() : templates.length > 1 ? template.name : null,
 			languageInline[language](),
-			link
+			link && (!short || body.includes(link.url))
 				? m.message_choices_link({
 						name:
 							link.label ||
 							m.message_link_unnamed({ date: formatShortDate(link.created_at, timeZone) })
 					})
-				: links.length > 0
+				: links.length > 0 && !short
 					? m.message_choices_no_link()
 					: null
 		]
@@ -422,32 +462,35 @@
 		const asked = addQuestions(body, questions, chosen.language);
 		// Already there: say so, and leave the letter as it is.
 		if (asked === null) return announce(m.message_questions_added());
-		undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: 'questions' });
+		undo = pushUndo(undo, { text: body, ...choices(), reason: 'questions' });
 		body = asked;
 		copied = null;
 		announce(m.message_questions_added());
 	}
 
 	/** The short letter asked for while a text of their own was there, which is kept. */
-	let ownText = $state<'goOn' | 'followUp' | null>(null);
+	let ownText = $state<ShortLetter | null>(null);
 
 	/**
 	 * One of the app's short letters, after a viewing or some time after the
 	 * application, unless the member has a text of their own under way.
 	 */
-	export function write(kind: 'goOn' | 'followUp', replace = false) {
+	export function write(kind: ShortLetter, replace = false) {
 		if (drafting) return announce(m.message_ai_working());
+		// A short letter that is there already, changed or not, is the one asked for.
+		if (short === kind && !replace) return;
 		if (body !== composed && !replace) {
-			// A short letter that is there already, changed or not, is the one asked for.
-			if (lastStep?.reason !== kind) ownText = kind;
+			ownText = kind;
 			return;
 		}
 		ownText = null;
-		undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: kind });
-		body = fillTemplate(
-			shortLetter(kind, chosen.language),
-			placeholderValues(fullContext, chosen.language)
-		);
+		undo = pushUndo(undo, { text: body, ...choices(), reason: kind });
+		// In the language of the letter it follows.
+		language = chosen.language;
+		short = kind;
+		body = compose();
+		composed = body;
+		previous = choices();
 		copied = null;
 		announce(stepText[kind].done());
 	}
@@ -459,7 +502,10 @@
 	}
 
 	const stepText: Record<UndoReason, { done: () => string; undo: () => string }> = {
-		refill: { done: m.message_refilled, undo: m.message_undo },
+		refill: {
+			done: () => (short ? m.message_refilled_short() : m.message_refilled()),
+			undo: m.message_undo
+		},
 		draft: { done: m.message_ai_done, undo: m.message_ai_undo },
 		questions: { done: m.message_questions_added, undo: m.message_questions_undo },
 		goOn: { done: m.message_go_on_done, undo: m.message_go_on_undo },
@@ -467,7 +513,11 @@
 	};
 
 	/** The chosen link goes to a summary in another language than the letter. */
-	let linkMismatch = $derived(link && link.language !== chosen.language ? link.language : null);
+	let linkMismatch = $derived(
+		link && link.language !== chosen.language && (!short || body.includes(link.url))
+			? link.language
+			: null
+	);
 	/** The link in the text stops working soon, perhaps before the landlord reads the message. */
 	let linkEnding = $derived(
 		link && body.includes(link.url) && expiresSoon(link.expires_at) ? link.expires_at : null
@@ -550,13 +600,17 @@
 			linkId = kept.linkId;
 			// A link in a kept letter was the member's to have.
 			if (kept.linkId) sendAnyway = true;
-			previous = { templateId, language, linkId };
+			// One kept before this was noted is known by the step that brought it.
+			const brought = kept.undo.at(-1)?.reason;
+			short = kept.short ?? (brought === 'goOn' || brought === 'followUp' ? brought : null);
+			previous = choices();
 			composed = compose();
 			body = kept.body;
 			keptText = { body, at: kept.at };
 			offered = kept.offered;
+			offeredAt = kept.offeredAt;
 			undo = kept.undo;
-			if (kept.offered || kept.body !== composed) onresume?.();
+			if (kept.offered || short || kept.body !== composed) onresume?.();
 		}
 		restored = true;
 	});
@@ -565,12 +619,16 @@
 	let keptText = { body: '', at: 0 };
 	function stored(): StoredMessage {
 		if (keptText.body !== body) keptText = { body, at: Date.now() };
-		return { at: keptText.at, body, templateId, language, linkId, offered, undo };
+		return { at: keptText.at, body, ...choices(), offered, offeredAt, undo };
 	}
 
 	$effect(() => {
 		const state = stored();
-		const changed = state.offered || state.body !== composed || state.undo.length > 0;
+		const changed =
+			state.offered ||
+			state.body !== composed ||
+			state.undo.length > 0 ||
+			(state.short !== null && !done);
 		if (!restored) return;
 		try {
 			const key = storedMessageKey(userId, listingId);
@@ -657,7 +715,10 @@
 				draftError?: unknown;
 			};
 			if (result.type === 'success' && typeof text === 'string') {
-				undo = pushUndo(undo, { text: body, templateId, language, linkId, reason: 'draft' });
+				undo = pushUndo(undo, { text: body, ...choices(), reason: 'draft' });
+				short = null;
+				previous = choices();
+				composed = compose();
 				body = text;
 				copied = null;
 				announce(m.message_ai_done());
@@ -687,6 +748,25 @@
 	let done = $derived(sent !== null && !offered);
 	let sentForm = $state<HTMLFormElement>();
 	let savedNote = $state<HTMLElement>();
+	/** What is said once it is saved, with when the app asks next. */
+	let savedText = $derived(
+		[sent === 'applied' ? m.message_saved_applied() : m.message_saved_sent(), nextAsk]
+			.filter(Boolean)
+			.join(' ')
+	);
+
+	/** The answer was given on the page's "Now" card, which goes on from there itself. */
+	let fromCard = false;
+	/** "Yes, it is sent", from the card; false when the letter needs a look first. */
+	export function saveSent(): boolean {
+		if (tooLong || !sentForm) return false;
+		fromCard = true;
+		sentForm.requestSubmit();
+		return true;
+	}
+	export function notSent() {
+		offered = false;
+	}
 
 	/**
 	 * "Yes, I sent it" shows at the tap (spec 7.3): the note, the status and
@@ -694,6 +774,8 @@
 	 * text, also after a visit to another page.
 	 */
 	const submitSent: SubmitFunction = (input) => {
+		const stay = fromCard;
+		fromCard = false;
 		const parsed = parseSentForm(input.formData);
 		if (tooLong || !parsed.ok) {
 			sentProblem = !tooLong;
@@ -721,8 +803,9 @@
 				sentProblem = false;
 				sent = step ? 'applied' : 'note';
 				if (step) onstatus?.();
-				announce(step ? m.message_saved_applied() : m.message_saved_sent());
 				void tick().then(() => {
+					announce(savedText);
+					if (stay) return;
 					// The stamp is at the top of the letter, and the button was below it.
 					savedNote?.focus({ preventScroll: true });
 					savedNote?.scrollIntoView({ block: 'center' });
@@ -750,6 +833,7 @@
 				copied = before.copied;
 				if (undo.length === 0) undo = before.stored.undo;
 				if (composed === before.stored.body) composed = before.composed;
+				if (stay) return;
 				onresume?.();
 				void refocus(() => sentForm?.querySelector<HTMLElement>("button[type='submit']"));
 			},
@@ -761,6 +845,34 @@
 	};
 </script>
 
+<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
+{#snippet pdf()}
+	<div class="pdf" hidden={withheld}>
+		<a
+			class="button secondary"
+			href="{resolve('/(app)/finances/summary.pdf')}?listing={listingId}"
+			download
+			onclick={() => (pdfTaken = true)}
+		>
+			{m.application_pdf()}
+		</a>
+		{#if pdfTaken && hasAttachedLine}
+			<p class="small success" tabindex="-1" bind:this={attachNote}>
+				{m.message_pdf_attached_added()}
+			</p>
+		{:else if pdfTaken}
+			<div class="small attach-offer">
+				<span role="status">{m.message_pdf_attached_offer()}</span>
+				<button type="button" class="link" onclick={addAttachedLine}>
+					{m.message_pdf_attached_add()}
+				</button>
+			</div>
+		{:else}
+			<p class="muted small">{m.application_pdf_hint()}</p>
+		{/if}
+	</div>
+{/snippet}
+
 <!-- The listing page puts this under its own heading, in a fold. -->
 <div class="composer">
 	<p class="visually-hidden" role="status">{announcement}</p>
@@ -768,7 +880,7 @@
 	{#if done}
 		<p class="saved" tabindex="-1" bind:this={savedNote}>
 			<span class="stamp good">{m.message_stamp_sent()}</span>
-			<span>{sent === 'applied' ? m.message_saved_applied() : m.message_saved_sent()}</span>
+			<span>{savedText}</span>
 		</p>
 	{/if}
 
@@ -787,10 +899,11 @@
 		</button>
 	</p>
 	<div class="choices" id="message-choices" hidden={!choosing}>
-		{#if templates.length > 1}
+		{#if templates.length > 1 || short}
 			<label>
 				{m.message_template_label()}
-				<select bind:value={templateId} onchange={refill}>
+				<select value={short ? '' : templateId} onchange={chooseTemplate}>
+					{#if short}<option value="">{m.message_short_letter()}</option>{/if}
 					{#each templates as t (t.id)}
 						<option value={t.id}>{t.name}</option>
 					{/each}
@@ -810,7 +923,7 @@
 					/>
 					<span>
 						{languageName[option]()}
-						{#if !written[option]}
+						{#if !short && !written[option]}
 							<span class="muted small">({m.message_language_missing()})</span>
 						{/if}
 					</span>
@@ -880,6 +993,9 @@
 		</p>
 	{/if}
 
+	{#if otherWrote && short === 'followUp' && !done}
+		<p class="small fallback" role="status">{otherWrote}</p>
+	{/if}
 	{#if ownText && body !== composed}
 		<div class="own-text" role="status">
 			<p class="small fallback">{m.message_own_kept()}</p>
@@ -1013,31 +1129,7 @@
 			</form>
 		</details>
 	{/if}
-	<!-- One tap: the household's default summary with this listing's rent and address (spec 7.5). -->
-	<div class="pdf" hidden={withheld}>
-		<a
-			class="button secondary"
-			href="{resolve('/(app)/finances/summary.pdf')}?listing={listingId}"
-			download
-			onclick={() => (pdfTaken = true)}
-		>
-			{m.application_pdf()}
-		</a>
-		{#if pdfTaken && hasAttachedLine}
-			<p class="small success" tabindex="-1" bind:this={attachNote}>
-				{m.message_pdf_attached_added()}
-			</p>
-		{:else if pdfTaken}
-			<div class="small attach-offer">
-				<span role="status">{m.message_pdf_attached_offer()}</span>
-				<button type="button" class="link" onclick={addAttachedLine}>
-					{m.message_pdf_attached_add()}
-				</button>
-			</div>
-		{:else}
-			<p class="muted small">{m.application_pdf_hint()}</p>
-		{/if}
-	</div>
+	{#if short !== 'followUp'}{@render pdf()}{/if}
 
 	<!-- Then the sending, last, when the text is as they want it. -->
 	{#if !offered && !done}<p class="muted small">{m.message_intro()}</p>{/if}
@@ -1131,6 +1223,8 @@
 		</form>
 	{/if}
 	{#if sentProblem}<p class="error" role="alert">{m.error_generic()}</p>{/if}
+	<!-- The landlord has it from the application: here it is an extra, not a step on the way. -->
+	{#if short === 'followUp'}{@render pdf()}{/if}
 </div>
 
 <style>

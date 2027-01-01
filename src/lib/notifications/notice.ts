@@ -1,4 +1,5 @@
 import { dayOf, type NotificationItem } from '#lib/notifications.ts';
+import { formatShortDate } from '#lib/listings/labels.ts';
 import { STATUS_ENDINGS, currentStatus } from '#lib/listings/status.ts';
 import { answerTitle, deadlineTitle, endOfDay, viewingTitle } from '#lib/reminders.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -128,6 +129,7 @@ export function noticeView(
 	let score: number | null = null;
 	let target: number | null = null;
 	let answered = false;
+	let body = item.body;
 
 	if (kind === 'alert') {
 		const match = /(\d{1,3})\/100/.exec(item.title);
@@ -161,7 +163,23 @@ export function noticeView(
 		// Answered by any other status, by writing again and by saying that they keep waiting.
 		const since = (at: string | null | undefined) =>
 			!!at && Date.parse(at) > Date.parse(item.created_at);
-		answered = status !== 'applied' || since(listing.kept_waiting_at) || since(listing.letter_at);
+		const wrote = since(listing.letter_at);
+		const waits = since(listing.kept_waiting_at);
+		answered = status !== 'applied' || wrote || waits;
+		// What was asked for is done: the row says what came of it, not what to do. Any other
+		// status stands below as the mark.
+		if (answered && listing.address)
+			body = [
+				listing.address,
+				status !== 'applied'
+					? ''
+					: wrote
+						? `. ${m.notifications_wrote_again(
+								{ date: formatShortDate(listing.letter_at!, timeZone, now).replace(/\.$/, '') },
+								{ locale: language }
+							)}`
+						: `. ${m.notifications_waiting({}, { locale: language })}`
+			].join('');
 	} else if (kind === 'listing_change' && listing && item.change) {
 		answered = changeOver(item.change, listing, status, timeZone, now);
 	}
@@ -182,7 +200,7 @@ export function noticeView(
 		item,
 		title,
 		score,
-		...bodyOf(item),
+		...bodyOf({ ...item, body }),
 		mark,
 		over,
 		isNew:
