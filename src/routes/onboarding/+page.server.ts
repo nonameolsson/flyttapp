@@ -313,7 +313,7 @@ export const actions: Actions = {
 			(displayName === '' && !profile.display_name) ||
 			displayName.length > SETTINGS_LIMITS.display_name.max
 		) {
-			return fail(400, { values, error: m.onboarding_error_name() });
+			return fail(400, { values, nameError: m.onboarding_error_name() });
 		}
 		if (!profile.household_id) {
 			const { error: rpcError } = await event.locals.supabase.rpc('create_household', {
@@ -339,7 +339,7 @@ export const actions: Actions = {
 		const displayName = formText(await event.request.formData(), 'display_name');
 		const values = { display_name: displayName };
 		if (displayName === '' || displayName.length > SETTINGS_LIMITS.display_name.max) {
-			return fail(400, { values, error: m.onboarding_error_name() });
+			return fail(400, { values, nameError: m.onboarding_error_name() });
 		}
 		if (!(await saveName(event, displayName)))
 			return fail(500, { values, error: m.error_generic() });

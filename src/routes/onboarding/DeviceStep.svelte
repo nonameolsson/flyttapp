@@ -63,8 +63,9 @@
 		</section>
 	{/if}
 
-	<section class="part" aria-labelledby="device-push">
-		<h2 id="device-push">{m.onboarding_device_push()}</h2>
+	<section class="part" aria-label={m.onboarding_device_push()}>
+		<!-- Alone on the step, the step's own title says it. -->
+		{#if showInstall}<h2>{m.onboarding_device_push()}</h2>{/if}
 		{#if support === null}
 			<p class="muted">{why}</p>
 		{:else if support === 'install'}

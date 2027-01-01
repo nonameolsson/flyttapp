@@ -165,7 +165,11 @@
 						note: data.newHome?.move_in_on ? formatDate(data.newHome.move_in_on) : null
 					};
 				case 'invite':
-					return { step, value: other?.name ?? data.pendingInvite?.email ?? null };
+					// An address is too long for the tag; what stands before the @ says who.
+					return {
+						step,
+						value: (other?.name ?? data.pendingInvite?.email)?.split('@')[0] ?? null
+					};
 				case 'device':
 					return { step, value: deviceOn && reached(step) ? m.onboarding_tag_device_on() : null };
 			}
@@ -177,6 +181,9 @@
 		form && 'values' in form && form.values ? (form.values as Record<string, string>) : {}
 	);
 	const formError = $derived(form && 'error' in form && form.error ? String(form.error) : null);
+	const nameError = $derived(
+		form && 'nameError' in form && form.nameError ? String(form.nameError) : null
+	);
 	const townErrors = $derived(
 		form && 'townErrors' in form && form.townErrors ? form.townErrors : {}
 	);
@@ -393,9 +400,11 @@
 						value={values.display_name ?? data.displayName}
 						maxlength="100"
 						autocomplete="given-name"
+						aria-invalid={nameError !== null}
 						aria-describedby="display-name-hint"
 					/>
 					<p class="hint muted small" id="display-name-hint">{m.onboarding_display_name_hint()}</p>
+					{#if nameError}<p class="error" role="alert">{nameError}</p>{/if}
 				</div>
 				{#if data.askPlace}
 					<fieldset class="picks">
@@ -448,9 +457,11 @@
 						maxlength="100"
 						autocomplete="given-name"
 						required
+						aria-invalid={nameError !== null}
 						aria-describedby="display-name-hint"
 					/>
 					<p class="hint muted small" id="display-name-hint">{m.onboarding_display_name_hint()}</p>
+					{#if nameError}<p class="error" role="alert">{nameError}</p>{/if}
 				</div>
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 				{@render actions(m.onboarding_continue())}
@@ -548,10 +559,8 @@
 						<input
 							id="rent-max"
 							name="rent_max"
-							type="number"
 							inputmode="numeric"
-							min="0"
-							step="100"
+							autocomplete="off"
 							value={values.rent_max ?? data.wishes?.rentMax ?? data.preferences?.rent_max ?? ''}
 							required
 							aria-invalid={Boolean(homeErrors.rent_max)}
@@ -567,10 +576,8 @@
 						<input
 							id="rooms-min"
 							name="rooms_min"
-							type="number"
 							inputmode="numeric"
-							min="1"
-							max="20"
+							autocomplete="off"
 							value={values.rooms_min ?? data.wishes?.roomsMin ?? data.preferences?.rooms_min ?? ''}
 							required
 							aria-invalid={Boolean(homeErrors.rooms_min)}
@@ -765,18 +772,18 @@
 
 {#snippet actions(label: string)}
 	<div class="step-actions">
-		<button type="submit" disabled={busy}>{label}</button>
+		<button type="submit" disabled={busy}>{busy ? m.autosave_saving() : label}</button>
 		{@render secondary()}
 	</div>
 {/snippet}
 
 {#snippet secondary(offerSkip = true)}
 	<span class="step-links">
-		{#if skip && offerSkip}<a class="skip" href="{resolve('/onboarding')}?step={skip}">
-				{m.onboarding_skip()}
-			</a>{/if}
 		{#if back}<a class="back" href="{resolve('/onboarding')}?step={back}">
 				{m.onboarding_back()}
+			</a>{/if}
+		{#if skip && offerSkip}<a class="skip" href="{resolve('/onboarding')}?step={skip}">
+				{m.onboarding_skip()}
 			</a>{/if}
 	</span>
 {/snippet}
@@ -993,6 +1000,7 @@
 	/* Answers to pick one of: each a row to tap, not a box within the card. */
 	.picks {
 		gap: 0.5rem;
+		margin: 0;
 		padding: 0;
 		border: 0;
 		background: none;
@@ -1078,8 +1086,6 @@
 
 	.step-links {
 		display: flex;
-		flex-direction: row-reverse;
-		justify-content: space-between;
 		gap: 1rem;
 	}
 
@@ -1089,10 +1095,9 @@
 		min-height: 2.75rem;
 	}
 
-	/* With only "Back", it sits on the left; "Skip" stays on the right,
-	   alone or not. */
-	.step-links:not(:has(.skip)) {
-		justify-content: flex-end;
+	/* "Skip" stays on the right, alone or not. */
+	.step-links .skip {
+		margin-left: auto;
 	}
 
 	.left-note {
