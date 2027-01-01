@@ -52,9 +52,18 @@ export function currentMove(homes: readonly SignedHome[], today: string): Signed
 }
 
 /** What every page needs to know of it: the home, and how much the member has to do today and is late with. */
-export type MoveTab = { id: string; due: number; late: number };
+export type MoveTab = {
+	id: string;
+	due: number;
+	late: number;
+	/** The member has stopped looking for a home: the tabs for that make way (spec 9). */
+	searchOver: boolean;
+};
 
-export function moveTab(move: SignedHome | null, me: string, today: string): MoveTab | null {
+export function moveTab(
+	{ move, today, searchOver }: Pick<LoadedMove, 'move' | 'today' | 'searchOver'>,
+	me: string
+): MoveTab | null {
 	if (!move) return null;
 	const { plan } = move;
 	const mine = (plan?.tasks ?? []).filter(
@@ -68,11 +77,19 @@ export function moveTab(move: SignedHome | null, me: string, today: string): Mov
 			(task) =>
 				plan && task.due_on === today && !late.includes(task) && !isAsap(task, plan.move_in_on)
 		).length,
-		late: late.length
+		late: late.length,
+		searchOver
 	};
 }
 
-type LoadedMove = { move: SignedHome | null; today: string };
+export type LoadedMove = {
+	move: SignedHome | null;
+	today: string;
+	/** The member said that the search is over, and has not started again. */
+	searchOver: boolean;
+	/** The signed home they were last asked about it for. */
+	askedFor: string | null;
+};
 
 /** The layout and the page ask at the same time: one answer per request, which has its own client. */
 const asked = new WeakMap<SupabaseClient<Database>, Promise<LoadedMove | undefined>>();
@@ -94,15 +111,24 @@ async function readCurrentMove(
 	// Most households have signed nothing: then this is all that is asked.
 	const [signed, preferences] = await Promise.all([
 		supabase.from('listing_status').select('listing_id').eq('status', 'signed'),
-		supabase.from('user_preferences').select('time_zone').eq('user_id', userId).maybeSingle()
+		supabase
+			.from('user_preferences')
+			.select('time_zone, alerts_paused, search_asked_listing_id')
+			.eq('user_id', userId)
+			.maybeSingle()
 	]);
 	if (signed.error) {
 		console.error('Loading signed homes failed', signed.error.message);
 		return undefined;
 	}
 	const today = todayIn(preferences.data?.time_zone ?? 'Europe/Stockholm');
+	const answered = {
+		today,
+		searchOver: preferences.data?.alerts_paused ?? false,
+		askedFor: preferences.data?.search_asked_listing_id ?? null
+	};
 	const ids = [...new Set(signed.data.map((row) => row.listing_id))];
-	if (ids.length === 0) return { move: null, today };
+	if (ids.length === 0) return { move: null, ...answered };
 	const { data, error } = await supabase
 		.from('listing')
 		.select(
@@ -136,7 +162,7 @@ async function readCurrentMove(
 			}
 		];
 	});
-	return { move: currentMove(homes, today), today };
+	return { move: currentMove(homes, today), ...answered };
 }
 
 /** For the tabs on every page; undefined when it could not be read. */
@@ -145,7 +171,7 @@ export async function loadMoveTab(
 	userId: string
 ): Promise<MoveTab | null | undefined> {
 	const loaded = await loadCurrentMove(supabase, userId);
-	return loaded && moveTab(loaded.move, userId, loaded.today);
+	return loaded && moveTab(loaded, userId);
 }
 
 const homeOf = ({ id, title, address, type }: Home): Home => ({ id, title, address, type });

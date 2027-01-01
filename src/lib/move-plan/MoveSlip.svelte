@@ -41,6 +41,8 @@
 	}
 
 	const href = $derived(resolve('/(app)/listings/[id]/move', { id: slip.listing.id }));
+	/** To the form itself, which stands on Flytten for the home it is about. */
+	const newPlan = $derived(inTab ? `${resolve('/(app)/move')}?new` : href);
 </script>
 
 <section class="move-slip" aria-labelledby="move-slip-title">
@@ -50,7 +52,8 @@
 		{#if inTab}
 			<p>{m.move_tab_here()}</p>
 		{/if}
-		<a class="button" class:secondary={quiet} {href}>{m.move_create()}</a>
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
+		<a class="button" class:secondary={quiet} href={newPlan}>{m.move_create()}</a>
 	{:else}
 		<h2 id="move-slip-title">{m.move_title()}</h2>
 		<p class="progress">
