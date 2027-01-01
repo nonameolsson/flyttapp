@@ -880,7 +880,8 @@ const half = (degrees: number) => Math.tan((degrees * Math.PI) / 360);
 
 /**
  * How far from its middle the whole home is in view from above, whichever way it is turned.
- * `share` is how much of the picture's height is free.
+ * `share` is how much of the picture's height is free, and `tall` how high the far side of the
+ * home is. It grows as a corner turns away, so that the home keeps its size while it is turned.
  */
 export function distanceTo(
 	bounds: Flat,
@@ -888,16 +889,19 @@ export function distanceTo(
 	high: number,
 	fov: number,
 	aspect: number,
-	share = 1
+	share = 1,
+	tall = high
 ): number {
 	const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
 	const [middleX, middleZ] = [(bounds.x1 + bounds.x2) / 2, (bounds.z1 + bounds.z2) / 2];
 	const [across, up] = [half(fov) * aspect * FILLS, half(fov) * share * FILLS];
+	const radius = Math.hypot(bounds.x2 - middleX, bounds.z2 - middleZ);
 	let far = 0;
 	for (const x of [bounds.x1 - middleX, bounds.x2 - middleX]) {
 		for (const z of [bounds.z1 - middleZ, bounds.z2 - middleZ]) {
-			for (const y of [0, high]) {
-				const ahead = x * dx + z * dz;
+			const ahead = x * dx + z * dz;
+			const away = Math.min(1, Math.max(0, (2 * ahead) / radius));
+			for (const y of [0, high + (tall - high) * away]) {
 				const right = z * dx - x * dz;
 				const deep = ahead * Math.cos(PITCH) - y * Math.sin(PITCH);
 				const rises = ahead * Math.sin(PITCH) + y * Math.cos(PITCH);
@@ -944,15 +948,31 @@ export const spotsIn = (room: Flat) =>
 			z: room.z1 + (room.z2 - room.z1) * z
 		}));
 
-/** Where the name of a room too small for it could be: outside the home, straight out from it. */
+/**
+ * Where the name of a room too small for it could be: outside the home, straight out from the
+ * room's middle or its corners. Those beside the room itself come first, and `isNearest`; by
+ * the others the name could be taken for another room's.
+ */
 export function spotsBeside(room: Flat, floors: Flat[]) {
-	const [x, z] = [(room.x1 + room.x2) / 2, (room.z1 + room.z2) / 2];
-	return [0.4, 0.7, 1, 1.4, 1.8, 2.3]
-		.flatMap((out) => [
-			{ x, z: room.z1 - out },
-			{ x, z: room.z2 + out },
-			{ x: room.x1 - out, z },
-			{ x: room.x2 + out, z }
-		])
-		.filter((at) => !floors.some((floor) => inside(floor, at.x, at.z)));
+	const along = (from: number, to: number, share: number) => from + (to - from) * share;
+	const around = (share: number) =>
+		[0.4, 0.7, 1, 1.4, 1.8, 2.3]
+			.flatMap((out) => [
+				{ x: along(room.x1, room.x2, share), z: room.z1 - out },
+				{ x: along(room.x1, room.x2, share), z: room.z2 + out },
+				{ x: room.x1 - out, z: along(room.z1, room.z2, share) },
+				{ x: room.x2 + out, z: along(room.z1, room.z2, share) }
+			])
+			.filter((at) => !floors.some((floor) => inside(floor, at.x, at.z)));
+	const far = (area: Flat, { x, z }: { x: number; z: number }) =>
+		Math.hypot(Math.max(area.x1 - x, 0, x - area.x2), Math.max(area.z1 - z, 0, z - area.z2));
+	const isNearest = (at: { x: number; z: number }) =>
+		floors.every((floor) => far(floor, at) >= far(room, at) - 1e-6);
+	const straight = around(0.5).map((at) => ({ ...at, isNearest: isNearest(at) }));
+	const corners = [0.15, 0.85, 0, 1].flatMap(around).filter(isNearest);
+	return [
+		...straight.filter((at) => at.isNearest),
+		...corners.map((at) => ({ ...at, isNearest: true })),
+		...straight.filter((at) => !at.isNearest)
+	];
 }

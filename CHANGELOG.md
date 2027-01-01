@@ -14,6 +14,16 @@ Vet appen inte hur ofta en kö måste förnyas står det nu vid kön, så att ni
 
 Spec: 7.14. Page: /search/queues.
 
+## 2027-01-01 — Improved — Hela fönster i 3D
+
+I 3D-vyn syns nu hela fönstren, med karm, fönsterbräda och himmel och träd utanför.
+
+Ovanifrån står väggarna längst bort i full höjd, så att ni ser var fönstren sitter. De byter plats när ni vrider på hemmet, så att inget rum skyms. Inne i rummen finns det också ett tak.
+
+Utsikten är påhittad och likadan för alla bostäder, och det står på bilden. Ytterdörren är stängd, eftersom appen inte vet vad som finns utanför.
+
+Spec: 7.21.
+
 ## 2027-01-01 — Improved — Flyttplanen ligger på Flytten, och du kan avsluta sökandet när kontraktet är skrivet
 
 På Flytten ser ni nu de närmaste uppgifterna och bockar av dem där, och Visa alla visar resten på samma sida.
