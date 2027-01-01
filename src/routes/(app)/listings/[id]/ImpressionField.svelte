@@ -7,6 +7,7 @@
 	// can be saved as it is. The text stays on this device until it is saved, so
 	// a phone that reloads the page loses nothing.
 	import AiMark from '#lib/ai-work/AiMark.svelte';
+	import AiButtonLabel from '#lib/ai-work/AiButtonLabel.svelte';
 	import AiSlow from '#lib/ai-work/AiSlow.svelte';
 	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -298,7 +299,11 @@
 						disabled={!ready}
 						aria-disabled={reading || undefined}
 					>
-						<AiMark working={reading} />{reading ? m.impression_reading() : m.impression_tidy()}
+						<AiButtonLabel
+							working={reading}
+							idle={m.impression_tidy()}
+							busy={m.impression_reading()}
+						/>
 					</button>
 					<AiSlow working={reading} />
 				{:else}

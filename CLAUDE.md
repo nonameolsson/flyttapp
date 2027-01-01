@@ -620,8 +620,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/routes/(app)/finances/autofill/`. `OPEN_FORMS` names landlords with an open form.
 - `src/lib/ai-work/`: how the app shows AI (spec 9, AI at work), the same for every AI feature:
   `AiMark.svelte` on the button that asks (`working` while it does) and, still, beside what AI
-  made; `AiWorking.svelte` where the answer will come, when no button was pressed or the wait is
-  long; `AiSlow.svelte` under the button. Never a percentage. The light over a floor plan is
+  made; `AiButtonLabel.svelte` is a button's two texts, which keep its width;
+  `AiWorking.svelte` where the answer will come, when no button was pressed (`long` when it takes
+  most of a minute); `AiSlow.svelte` under the button. Both say when the wait is long. Never a percentage. The light over a floor plan is
   `reading` on `PlanBoard.svelte`.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`), and the

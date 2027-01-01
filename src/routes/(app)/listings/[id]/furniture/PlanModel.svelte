@@ -65,7 +65,7 @@
 		sunlight,
 		looks,
 		kitchen,
-		busy = false,
+		busy = null,
 		current = null,
 		near = null,
 		selected = $bindable(),
@@ -91,7 +91,7 @@
 		looks: Look[];
 		kitchen: Kitchen | null;
 		/** The colours are on their way, so what is shown is not how the home looks. */
-		busy?: boolean;
+		busy?: 'looks' | 'windows' | null;
 		/** The room whose floor and walls are being corrected. */
 		current?: number | null;
 		/** The room that is being furnished: only its name is shown, and never on the furniture. */
@@ -1096,9 +1096,11 @@
 			bind:clientWidth={roughWide}
 			style:top={isUnder ? `calc(0.75rem + ${upHigh}px)` : null}
 		>
-			{#if busy}<AiMark working />{/if}{busy
-				? m.fit_look_coming({}, { locale })
-				: m.fit_3d_rough({}, { locale })}
+			{#if busy}<AiMark working />{/if}{(busy === 'looks'
+				? m.fit_look_coming
+				: busy === 'windows'
+					? m.fit_3d_windows_coming
+					: m.fit_3d_rough)({}, { locale })}
 		</p>
 		{#if sunlight}
 			<svg

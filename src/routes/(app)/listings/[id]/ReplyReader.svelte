@@ -8,6 +8,7 @@
 	// that reloads the page loses nothing. The listing page puts this under its
 	// own heading, in a fold.
 	import AiMark from '#lib/ai-work/AiMark.svelte';
+	import AiButtonLabel from '#lib/ai-work/AiButtonLabel.svelte';
 	import AiSlow from '#lib/ai-work/AiSlow.svelte';
 	import { onMount, tick } from 'svelte';
 	import { enhance } from '$app/forms';
@@ -522,7 +523,7 @@
 			bind:this={field}></textarea>
 		<p class="small" id="reply-privacy">{m.reply_privacy_short()}</p>
 		<button type="submit" class="secondary" aria-disabled={reading || undefined}>
-			<AiMark working={reading} />{reading ? m.reply_reading() : m.reply_button()}
+			<AiButtonLabel working={reading} idle={m.reply_button()} busy={m.reply_reading()} />
 		</button>
 		<AiSlow working={reading} />
 		{#if problem}<p class="error" id="reply-problem" role="alert">{problem}</p>{/if}

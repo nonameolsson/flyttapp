@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import AiWorking from '#lib/ai-work/AiWorking.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -37,13 +38,13 @@
 	{/if}
 	{#if looks.read.status === 'busy'}
 		<div class="muted small">
-			<AiWorking text={m.fit_look_busy()} slow={m.ai_slow_leave()} />
+			<AiWorking text={m.fit_look_busy()} long />
 		</div>
 	{:else if looks.read.status === 'none' && looks.ai && looks.hasPhotos}
 		<p class="muted small">{m.fit_look_waits()}</p>
 	{:else if looks.read.status === 'done' && sources.read.length > 0}
 		<p class="muted small">
-			{m.fit_look_ai({ rooms: listed(sources.read) })}
+			<AiMark />{m.fit_look_ai({ rooms: listed(sources.read) })}
 			{#if sources.kitchen === 'read'}{m.fit_look_ai_kitchen()}{/if}
 			{#if sources.kitchen === 'not drawn'}{m.fit_look_not_drawn()}{/if}
 			{#if sources.noFloor.length > 0}
@@ -65,7 +66,7 @@
 	{/if}
 </div>
 {#if looks.ai && looks.read.status === 'failed' && looks.read.again && sources.unseen.length > 0}
-	<button type="button" class="link tap" onclick={askAgain}>{m.fit_look_again()}</button>
+	<button type="button" class="link tap" onclick={askAgain}><AiMark />{m.fit_look_again()}</button>
 {/if}
 <button type="button" class="link tap" onclick={onstart}>
 	{sources.read.length > 0 || looks.corrected ? m.fit_look_correct() : m.fit_look_title_choose()}

@@ -7,6 +7,7 @@
 -->
 <script lang="ts">
 	import AiMark from '#lib/ai-work/AiMark.svelte';
+	import AiButtonLabel from '#lib/ai-work/AiButtonLabel.svelte';
 	import AiSlow from '#lib/ai-work/AiSlow.svelte';
 	import { tick } from 'svelte';
 	import { resolve } from '$app/paths';
@@ -267,7 +268,11 @@
 				bind:this={submitButton}
 				disabled={busy || text.trim() === ''}
 			>
-				<AiMark working={busy} />{busy ? m.wishes_describe_reading() : m.wishes_describe_button()}
+				<AiButtonLabel
+					working={busy}
+					idle={m.wishes_describe_button()}
+					busy={m.wishes_describe_reading()}
+				/>
 			</button>
 			<AiSlow working={busy} />
 		</form>

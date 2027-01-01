@@ -478,6 +478,7 @@
 	"fit_look_save_failed": "Golv och väggar sparades inte. Ändringarna finns kvar här. Försök igen.",
 	"fit_look_saved_part": "Sparat, men inte det ni ändrade medan det sparades. Tryck på Spara igen.",
 	"fit_look_worktop_name": "köksbänken",
+	"fit_3d_windows_coming": "AI letar efter fönster och garderober …",
 	"fit_look_coming": "Hämtar färger från fotona …",
 	"fit_look_ai_kitchen": "Köksluckornas och bänkskivans färger kommer också från fotona.",
 	"fit_look_not_drawn": "Köksbänken visas inte, för ritningen visar inte var den står.",

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AiMark from '#lib/ai-work/AiMark.svelte';
+	import AiButtonLabel from '#lib/ai-work/AiButtonLabel.svelte';
 	import AiSlow from '#lib/ai-work/AiSlow.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
@@ -963,7 +964,11 @@
 					aria-disabled={drafting || tooLong}
 					aria-describedby={tooLong ? 'draft-too-long' : undefined}
 				>
-					<AiMark working={drafting} />{drafting ? m.message_ai_writing() : m.message_ai_write()}
+					<AiButtonLabel
+						working={drafting}
+						idle={m.message_ai_write()}
+						busy={m.message_ai_writing()}
+					/>
 				</button>
 				<AiSlow working={drafting} />
 				{#if tooLong}

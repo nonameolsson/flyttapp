@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import AiWorking from '#lib/ai-work/AiWorking.svelte';
 	import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
 	import { page } from '$app/state';
@@ -180,6 +181,7 @@
 	let asking = $state(false);
 	/** The furniture is what the page waits for; wardrobes only show in 3D when they come. */
 	const looking = $derived(asking && !reading?.furniture);
+	const seeking = $derived(asking && (!reading?.windows || !reading.wardrobes));
 	async function look() {
 		asking = true;
 		const answer = await fetch(
@@ -254,10 +256,10 @@
 	let marking = $state(false);
 	let room = $state<number | null>(null);
 
+	/** The draft as it was opened: AI may find more while it is drawn on. */
+	let began = $state('');
 	/** Corrections that would be lost by leaving. */
-	const roomsUnsaved = $derived(
-		draft !== null && JSON.stringify(draft) !== JSON.stringify(marking ? drawn : drawnRooms)
-	);
+	const roomsUnsaved = $derived(draft !== null && JSON.stringify(draft) !== began);
 	beforeNavigate((navigation) => {
 		if (!roomsUnsaved && !looks.unsaved && !homeSun.unsaved) return;
 		// Closing the tab or a full page load: the browser asks on its own.
@@ -287,6 +289,7 @@
 		shows = 'drawing';
 		marking = what === 'drawn';
 		draft = (marking ? drawn : drawnRooms).map((area) => ({ ...area }));
+		began = JSON.stringify(draft);
 		room = null;
 		selected = null;
 		toCard();
@@ -945,9 +948,9 @@
 			{:else if missing}
 				<!-- The drawing says so itself. -->
 			{:else if suggested}
-				<p><strong>{m.fit_ai_scale()}</strong> {m.fit_ai_scale_check()}</p>
+				<p><AiMark /><strong>{m.fit_ai_scale()}</strong> {m.fit_ai_scale_check()}</p>
 			{:else if read.status === 'busy'}
-				<div class="ai"><AiWorking text={m.fit_ai_busy()} slow={m.ai_slow_leave()} /></div>
+				<div class="ai"><AiWorking text={m.fit_ai_busy()} long /></div>
 			{:else if reading && !reading.scale}
 				<p class="ai">{m.fit_ai_no_scale()}</p>
 			{:else if read.status === 'failed' && data.ai}
@@ -958,7 +961,9 @@
 			{#if reading?.scale && !asRead}
 				<button type="button" class="link tap" onclick={useSuggestion}>{m.fit_ai_use()}</button>
 			{:else if data.ai && read.status === 'failed' && read.again}
-				<button type="button" class="link tap" onclick={askAgain}>{m.fit_ai_again()}</button>
+				<button type="button" class="link tap" onclick={askAgain}>
+					<AiMark />{m.fit_ai_again()}
+				</button>
 			{/if}
 			{#if !settled}
 				<p>{suggested ? m.fit_scale_adjust() : m.fit_scale_how()}</p>
@@ -1076,7 +1081,7 @@
 				kitchen={looks.kitchen}
 				ceiling={data.ceiling}
 				{measured}
-				busy={looks.read.status === 'busy'}
+				busy={looks.read.status === 'busy' ? 'looks' : seeking ? 'windows' : null}
 				current={looks.draft ? looks.room : null}
 				near={furnishing.open ? furnishing.room : null}
 				bind:selected={() => selected, pick}
@@ -1509,7 +1514,7 @@
 	<div class="of-rooms" role="status">
 		{#if rooms.length === 0}
 			{#if read.status === 'busy'}
-				<AiWorking text={m.fit_rooms_busy()} slow={m.ai_slow_leave()} />
+				<AiWorking text={m.fit_rooms_busy()} long />
 			{/if}
 			<p>
 				{read.status === 'failed' && data.ai
@@ -1521,13 +1526,16 @@
 			</p>
 		{/if}
 	</div>
-	{#if rooms.length === 0 && read.status !== 'busy'}
+	<!-- Also while AI reads: what the member draws wins over what it finds. -->
+	{#if rooms.length === 0}
 		<div class="needs">
 			<button type="button" class="secondary" onclick={() => correct('rooms')}>
 				{m.fit_rooms_draw()}
 			</button>
 			{#if data.ai && read.status === 'failed' && read.again}
-				<button type="button" class="link tap" onclick={askAgain}>{m.fit_ai_again()}</button>
+				<button type="button" class="link tap" onclick={askAgain}>
+					<AiMark />{m.fit_ai_again()}
+				</button>
 			{/if}
 		</div>
 	{/if}
@@ -1539,7 +1547,9 @@
 			{#if rooms.length > 0}
 				<li>
 					<h3>{m.fix_rooms()}</h3>
-					<p class="muted small">{data.rooms ? m.fit_rooms_yours() : m.fit_rooms_ai()}</p>
+					<p class="muted small">
+						{#if data.rooms}{m.fit_rooms_yours()}{:else}<AiMark />{m.fit_rooms_ai()}{/if}
+					</p>
 					{#if !in3d && !inPhoto}
 						<label class="switch">
 							<input type="checkbox" bind:checked={showRooms} />
@@ -1604,14 +1614,12 @@
 					{#if looking}
 						<div class="muted small"><AiWorking text={m.fit_drawn_busy()} /></div>
 					{:else if drawn.length > 0 && !data.cleared}
-						<p class="muted small">{m.fit_drawn_ai()}</p>
+						<p class="muted small"><AiMark />{m.fit_drawn_ai()}</p>
 					{/if}
 				</div>
-				{#if read.status !== 'busy' && !looking}
-					<button type="button" class="link tap" onclick={() => correct('drawn')}>
-						{drawn.length > 0 ? m.fit_drawn_correct() : m.fit_drawn_mark()}
-					</button>
-				{/if}
+				<button type="button" class="link tap" onclick={() => correct('drawn')}>
+					{drawn.length > 0 ? m.fit_drawn_correct() : m.fit_drawn_mark()}
+				</button>
 			</li>
 			{#if canShare}
 				{#if looks.choices.length > 0}
@@ -1623,7 +1631,7 @@
 				<li>
 					<h3>{m.fix_north()}</h3>
 					<p class="muted small">
-						{homeSun.north?.by === 'member'
+						{#if homeSun.north?.by === 'drawing'}<AiMark />{/if}{homeSun.north?.by === 'member'
 							? m.sun_north_yours()
 							: homeSun.north?.by === 'drawing'
 								? m.sun_north_drawing()
@@ -1750,7 +1758,8 @@
 		bind:line
 		{measuring}
 		{settled}
-		reading={data.ai && (read.status === 'busy' || looking)}
+		reading={data.ai && !draft && (read.status === 'busy' || looking)}
+		found={reading !== null && !draft && (rooms.length > 0 || settled)}
 		drawingCm={measuring ? null : drawingCm}
 		pieces={measuring || draft ? [] : pieces}
 		bind:selected={() => selected, pick}

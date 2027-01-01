@@ -46,6 +46,7 @@
 		failed = $bindable(false),
 		settled = false,
 		reading = false,
+		found = false,
 		cleared = null,
 		model,
 		still = false,
@@ -90,6 +91,8 @@
 		settled?: boolean;
 		/** AI reads the drawing: a light goes over it, under everything that can be used meanwhile. */
 		reading?: boolean;
+		/** It found something, so its light ends with a last way down. */
+		found?: boolean;
 		/** Furniture that is drawn on it already and is hidden; `src` is the app's own address for the drawing. */
 		cleared?: { src: string; drawn: Room[] } | null;
 		/** Shown in the drawing's place: the home in 3D. Things are moved on the drawing only. */
@@ -292,6 +295,35 @@
 		});
 	});
 
+	/** How long the light takes on its last way down, and a little more for what it finds there. */
+	const LAST_MS = 900;
+	/** The light goes down once more and leaves what AI found behind it. */
+	let ending = $state(false);
+	/** What was there already does not come again. */
+	let had = { rooms: false, line: false };
+	let fresh = $state({ rooms: false, line: false });
+	let wasReading = false;
+	$effect.pre(() => {
+		if (reading) {
+			had = { rooms: rooms.length > 0, line: settled };
+			wasReading = true;
+			ending = false;
+		} else if (wasReading) {
+			wasReading = false;
+			if (!found) return;
+			ending = true;
+			fresh = { rooms: !had.rooms, line: !had.line };
+		}
+	});
+	$effect(() => {
+		if (!ending) return;
+		const timer = setTimeout(() => (ending = false), LAST_MS + 300);
+		return () => clearTimeout(timer);
+	});
+
+	/** Something is being dragged: the light stands still meanwhile. */
+	let dragging = $state(false);
+
 	/** This near the edge of an enlarged drawing, it scrolls along with what is dragged. */
 	const EDGE_PX = 44;
 	const SCROLL_PX = 10;
@@ -335,11 +367,13 @@
 				// A tap that trembles is still a tap.
 				if (!moved && Math.hypot(now.clientX - x0, now.clientY - y0) < 4) return;
 				moved = true;
+				dragging = true;
 				move(at(), false);
 				if (!frameId) frameId = requestAnimationFrame(follow);
 			};
 			const end = (now: PointerEvent) => {
 				cancelAnimationFrame(frameId);
+				dragging = false;
 				node.removeEventListener('pointermove', onpointermove);
 				node.removeEventListener('pointerup', end);
 				node.removeEventListener('pointercancel', end);
@@ -813,6 +847,9 @@
 					class="board"
 					class:enlarged
 					class:measuring
+					class:new-rooms={ending && fresh.rooms}
+					class:new-line={ending && fresh.line && settled}
+					style:--last="{LAST_MS}ms"
 					style:--ratio={ratio ?? 1}
 					style:--zoom={zoom}
 					style:--mark={markSize}
@@ -833,7 +870,12 @@
 							onerror={missing}
 						/>
 					{/key}
-					{#if reading && ratio && loaded}<span class="lamp" aria-hidden="true"></span>{/if}
+					{#if (reading || ending) && ratio && loaded}
+						{#key ending}
+							<span class="lamp" class:paused={dragging} class:last={ending} aria-hidden="true"
+							></span>
+						{/key}
+					{/if}
 					{#if ratio && cleared && !measuring && !correcting}
 						<ClearedPlan {...cleared} {rooms} />
 					{/if}
@@ -951,6 +993,7 @@
 								class="room still"
 								class:measured={measured[i] && measuredText(measured[i]) !== ''}
 								aria-hidden="true"
+								style:--at={area.y1}
 								style:left="{area.x1 * 100}%"
 								style:top="{area.y1 * 100}%"
 								style:width="{(area.x2 - area.x1) * 100}%"
@@ -961,6 +1004,7 @@
 								<span
 									class="size"
 									class:done={isMeasured(i)}
+									style:--at={area.y1}
 									style:left="{at.x}px"
 									style:top="{at.y}px"
 									aria-hidden="true"
@@ -1440,11 +1484,39 @@
 		}
 	}
 
+	.lamp.paused {
+		animation-play-state: paused;
+	}
+
+	.lamp.last {
+		animation: over var(--last) ease-in forwards;
+	}
+
+	.new-rooms :is(.room.still, .size),
+	.new-line > :is(svg, .end) {
+		animation: found 250ms ease-out calc(var(--at, 0.5) * var(--last)) backwards;
+	}
+
+	@keyframes found {
+		from {
+			opacity: 0;
+		}
+	}
+
 	/* Nothing moves: the whole drawing is lit, and dims and brightens. */
 	@media (prefers-reduced-motion: reduce) {
 		.lamp {
 			background: color-mix(in srgb, var(--color-light) 30%, transparent);
 			animation: lit 2400ms ease-in-out infinite;
+		}
+
+		.lamp.last {
+			display: none;
+		}
+
+		.new-rooms :is(.room.still, .size),
+		.new-line > :is(svg, .end) {
+			animation-delay: 0s;
 		}
 	}
 

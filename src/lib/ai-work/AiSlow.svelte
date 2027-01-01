@@ -3,7 +3,8 @@
 
 	/**
 	 * Under a button that asks AI: says that it is still going once the wait is longer than usual.
-	 * Always on the page, so that a screen reader hears it.
+	 * Always on the page, so that a screen reader hears it, and its place is kept from the start of the
+	 * wait, so that nothing moves when it comes.
 	 */
 	let {
 		working,
@@ -22,10 +23,22 @@
 	});
 </script>
 
-<p class="muted small" class:visually-hidden={!slow} role="status">{slow ? text : ''}</p>
+<div class="muted small" class:visually-hidden={!working}>
+	<p role="status">{slow ? text : ''}</p>
+	{#if working}<p class="place" aria-hidden="true">{text}</p>{/if}
+</div>
 
 <style>
+	div {
+		display: grid;
+	}
+
 	p {
+		grid-area: 1 / 1;
 		margin: 0;
+	}
+
+	.place {
+		visibility: hidden;
 	}
 </style>
