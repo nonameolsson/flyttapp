@@ -465,6 +465,18 @@ export type AutofillData = {
 	members: AutofillMember[];
 };
 
+type MoveItemFields = {
+	quantity?: number | null;
+	price?: number | null;
+	sold_for?: number | null;
+	link?: string | null;
+	room?: string | null;
+	needed?: 'before' | 'first_night' | 'later' | null;
+	how?: 'sell' | 'give' | 'throw' | null;
+	assignee_id?: string | null;
+	note?: string | null;
+};
+
 export type Database = {
 	public: {
 		Tables: {
@@ -1736,6 +1748,37 @@ export type Database = {
 				Relationships: [];
 			};
 			/** The numbered boxes of a moving plan (spec 7.19). */
+			move_item: {
+				Row: {
+					id: string;
+					plan_id: string;
+					household_id: string;
+					list: 'buy' | 'part';
+					name: string;
+					quantity: number | null;
+					/** Kronor: at most this to buy, or what is asked for it. */
+					price: number | null;
+					sold_for: number | null;
+					link: string | null;
+					room: string | null;
+					needed: 'before' | 'first_night' | 'later' | null;
+					how: 'sell' | 'give' | 'throw' | null;
+					assignee_id: string | null;
+					note: string | null;
+					created_at: string;
+					done_at: string | null;
+					/** Set by the database. */
+					done_by: string | null;
+				};
+				Insert: {
+					id: string;
+					plan_id: string;
+					list: 'buy' | 'part';
+					name: string;
+				} & MoveItemFields;
+				Update: { name?: string; done_at?: string | null } & MoveItemFields;
+				Relationships: [];
+			};
 			moving_box: {
 				Row: {
 					id: string;
