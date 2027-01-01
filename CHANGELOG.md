@@ -13,6 +13,7 @@ Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan
 Överst står vilket rum du är i, och namn med en pil visar åt vilket håll nästa rum ligger. Väggar stoppar dig, men möbler gör det inte.
 
 Spec: 7.21.
+
 ## 2027-01-01 — Improved — Färre saker att fälla ut på en bostads sida
 
 På en bostads sida ligger inget längre gömt tre steg ner.
