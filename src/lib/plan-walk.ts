@@ -25,6 +25,35 @@ export function roomUnder({ floors, extras }: HomeModel, at: Spot): number | nul
 	return room >= 0 ? room : (extras.find((extra) => gapTo(extra, at) === 0)?.room ?? null);
 }
 
+/** The walker is nearer a doorway than this when the next room's light begins to be theirs. */
+const DOORWAY_M = 1.2;
+/**
+ * How much of the light around someone who stands at a spot is each room's: all of it their own
+ * room's, but for near a doorway, in which it is half of each. So it is the same on both sides.
+ */
+export function sharesOfLight(
+	home: HomeModel,
+	room: number,
+	at: Spot | null
+): { room: number; share: number }[] {
+	const next = new Map<number, number>();
+	for (const passage of at ? home.passages : []) {
+		const [a, b] = passage.rooms;
+		if (a === null || b === null || (a !== room && b !== room)) continue;
+		const share = Math.max(0, 1 - gapTo(passage, at!) / DOORWAY_M) / 2;
+		const to = a === room ? b : a;
+		next.set(to, Math.max(share, next.get(to) ?? 0));
+	}
+	const others = [...next].map(([to, share]) => ({ room: to, share }));
+	const given = others.reduce((sum, { share }) => sum + share, 0);
+	// Between two doorways the room keeps half of its own.
+	const fit = Math.min(1, 0.5 / (given || 1));
+	return [
+		{ room, share: 1 - given * fit },
+		...others.map((other) => ({ ...other, share: other.share * fit }))
+	];
+}
+
 /** How far it is to the nearest thing one cannot walk through; 0 where one cannot be. */
 export function clearance(home: HomeModel, at: Spot): number {
 	const isShut = ({ rooms }: HomeModel['passages'][number]) => rooms.includes(null);
