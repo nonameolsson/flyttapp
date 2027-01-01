@@ -4,10 +4,11 @@ import { sortOngoing, viewingOver, type OngoingHome } from '#lib/listings/ongoin
 import { isOpenQuestion, opinionStage } from '#lib/listings/opinions.ts';
 import { currentStatus } from '#lib/listings/status.ts';
 import { isSentNote } from '#lib/messages.ts';
+import { haveISaid, onlyRating, splitRatings } from '#lib/ratings.ts';
 import { scoreListing, type ScoringPreferences } from '#lib/scoring.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { loadCommute } from '#lib/server/places.ts';
-import type { Database, UserPreferences } from '#lib/supabase/database.types.ts';
+import type { Database, ListingRatingView, UserPreferences } from '#lib/supabase/database.types.ts';
 
 type Client = SupabaseClient<Database>;
 
@@ -80,9 +81,7 @@ export async function loadOngoing(supabase: Client, me: string): Promise<Ongoing
 			: [];
 	});
 
-	const rated = new Set<string>();
-	const otherRated = new Set<string>();
-	const overall = new Map<string, number[]>();
+	const ratingRows = new Map<string, ListingRatingView[]>();
 	const saidYes = new Set<string>();
 	const letterAt = new Map<string, string>();
 	// The viewings that are over: have they written to the landlord since?
@@ -121,18 +120,18 @@ export async function loadOngoing(supabase: Client, me: string): Promise<Ongoing
 		}
 		// Without them the page asks for a rating that may be given already.
 		if (ratingsError) console.error('Loading ratings failed', ratingsError.message);
-		for (const rating of ratings ?? []) {
-			(rating.own ? rated : otherRated).add(rating.listing_id);
-			if (rating.overall !== null)
-				overall.set(rating.listing_id, [...(overall.get(rating.listing_id) ?? []), rating.overall]);
-		}
+		for (const row of ratings ?? [])
+			ratingRows.set(row.listing_id, [...(ratingRows.get(row.listing_id) ?? []), row]);
 	}
 
 	return rows.map(({ row, status }) => {
-		const given = overall.get(row.id) ?? [];
+		const ratings = splitRatings(ratingRows.get(row.id) ?? []);
+		const only = onlyRating(ratings);
+		const mine = ratings.mine?.overall ?? null;
+		const theirs = ratings.other?.overall ?? null;
 		const stage = opinionStage(
 			row.listing_status,
-			rated.has(row.id) || otherRated.has(row.id),
+			Boolean(ratings.mine || ratings.other),
 			new Date()
 		);
 		return {
@@ -155,18 +154,21 @@ export async function loadOngoing(supabase: Client, me: string): Promise<Ongoing
 			viewingAt: status.viewing_at,
 			answerBy: status.answer_by,
 			notInterested: false,
-			rated: rated.has(row.id),
+			rated: haveISaid(ratings),
 			// One about an earlier stage has had its time.
 			asked: open.some((question) => question.listing_id === row.id && question.stage === stage)
 				? stage
 				: null,
-			otherRated: otherRated.has(row.id),
+			otherRated: ratings.other !== null,
 			changedBy: status.changed_by,
 			score: null,
 			saidYes: saidYes.has(row.id),
 			letterAt: letterAt.get(row.id) ?? null,
 			keptWaitingAt: row.kept_waiting_at,
-			mean: given.length === 2 ? (given[0] + given[1]) / 2 : null
+			mean: mine !== null && theirs !== null ? (mine + theirs) / 2 : null,
+			only: only && only.overall !== null ? { overall: only.overall, own: only.own } : null,
+			someoneAway: ratings.iWasAway || ratings.otherWasAway,
+			awaitsOther: ratings.iWasAway && !ratings.otherWasAway && ratings.other === null
 		};
 	});
 }
@@ -278,7 +280,10 @@ export async function countDueToday(
 				saidYes: false,
 				letterAt: null,
 				keptWaitingAt: null,
-				mean: null
+				mean: null,
+				only: null,
+				someoneAway: false,
+				awaitsOther: false
 			}
 		];
 	});

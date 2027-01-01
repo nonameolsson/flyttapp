@@ -731,6 +731,10 @@
 						<p class="coupon-rating">
 							{m.rating_mark_mean({ mean: formatNumber(listing.rating.mean) })}
 						</p>
+					{:else if listing.rating.only !== null}
+						<p class="coupon-rating">
+							{m.rating_mark_one_of_you({ value: listing.rating.only })}
+						</p>
 					{:else if listing.rating.rated === 1}
 						<p class="coupon-rating muted">{m.rating_mark_one()}</p>
 					{/if}

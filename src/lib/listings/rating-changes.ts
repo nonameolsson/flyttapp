@@ -23,16 +23,29 @@ export function setRating(
 		user_id: userId,
 		own: true,
 		revealed: true,
+		not_there: false,
 		updated_at: new Date().toISOString()
 	};
-	return ({ other }) => ({ mine, other });
+	return (ratings) => ({ ...ratings, mine, iWasAway: false });
 }
 
-/** Without a rating of their own the member no longer sees the other's. */
-export function removeRating({ other }: ListingRatings): ListingRatings {
+/** The member was not at the viewing. The other's rating comes with the reload. */
+export const wasAway = (ratings: ListingRatings): ListingRatings => ({
+	...ratings,
+	mine: null,
+	iWasAway: true
+});
+
+/** Without a rating, or a word that they were not there, the member no longer sees the other's. */
+export function removeRating({ other, otherWasAway }: ListingRatings): ListingRatings {
 	const blank = Object.fromEntries(RATING_FIELDS.map((field) => [field, null])) as Record<
 		RatingField,
 		null
 	>;
-	return { mine: null, other: other && { ...other, ...blank, comment: null, revealed: false } };
+	return {
+		mine: null,
+		other: other && { ...other, ...blank, comment: null, revealed: false },
+		iWasAway: false,
+		otherWasAway
+	};
 }

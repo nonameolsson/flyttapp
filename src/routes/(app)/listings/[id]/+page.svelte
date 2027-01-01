@@ -64,7 +64,6 @@
 		descriptionAnswer,
 		factsText,
 		rulesInText,
-		openingText,
 		tellingFacts
 	} from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
@@ -169,7 +168,7 @@
 	import { OPEN_FORMS } from '#lib/autofill/form.ts';
 	import LandlordAsks from './LandlordAsks.svelte';
 	import RentRules from './RentRules.svelte';
-	import { agreement, ratingOffer, ratingValues } from '#lib/ratings.ts';
+	import { agreement, anythingSaid, haveISaid, ratingOffer, ratingValues } from '#lib/ratings.ts';
 	import { markNotificationsOpened } from '#lib/notifications/read.ts';
 	import { afterNavigate } from '$app/navigation';
 	import { atRest } from '#lib/motion/at-rest.ts';
@@ -1776,9 +1775,7 @@
 	// The rating after a viewing (spec 7.15): on the page from a booked
 	// viewing on, behind "We've seen it" before that, and at the top of the
 	// page once the viewing time has passed.
-	let ratingPlace = $derived(
-		ratingOffer(current.status?.status ?? null, Boolean(ratings.mine || ratings.other))
-	);
+	let ratingPlace = $derived(ratingOffer(current.status?.status ?? null, anythingSaid(ratings)));
 	let viewingPhotos = $derived(
 		data.viewingPhotos.map(({ id, item, uploaded_by, created_at }) => {
 			const src = resolve('/(app)/listings/[id]/photos/[photo]', {
@@ -1804,7 +1801,8 @@
 	/** "Tell us how it was" in the rating card: the other way in, folded under the scale. */
 	let telling = $state(false);
 	let ratingAnswer = $derived.by(() => {
-		const { mine, other } = ratings;
+		const { mine, other, iWasAway, otherWasAway } = ratings;
+		const name = otherMember ?? m.member_unknown();
 		if (mine && other?.revealed) {
 			const { overallMean } = agreement(ratingValues(mine), ratingValues(other));
 			if (overallMean !== null) return m.rating_mean_both({ mean: formatNumber(overallMean) });
@@ -1813,9 +1811,11 @@
 			return mine.overall === null
 				? m.rating_mine_no_overall()
 				: m.rating_mine({ overall: mine.overall });
-		return other
-			? m.rating_other_rated({ name: otherMember ?? m.member_unknown() })
-			: m.rating_answer_before();
+		if (iWasAway && other?.revealed && other.overall !== null)
+			return m.rating_theirs({ name, overall: other.overall });
+		if (iWasAway && !other) return otherWasAway ? m.rating_answer_nobody() : m.rating_you_away();
+		if (otherWasAway) return m.rating_other_away({ name });
+		return other ? m.rating_other_rated({ name }) : m.rating_answer_before();
 	});
 	/** From the notes to the field in the rating card, which may be further up. */
 	async function tellHow() {
@@ -1907,7 +1907,7 @@
 	);
 	/** Booked and not been to yet: the scale waits. */
 	let tooEarly = $derived(
-		status === 'viewing_booked' && !data.viewingPassed && !seenIt && !ratings.mine && !ratings.other
+		status === 'viewing_booked' && !data.viewingPassed && !seenIt && !anythingSaid(ratings)
 	);
 	/** The viewing's row: from a booked viewing on, or once there is something from one. */
 	let visitShown = $derived(
@@ -1922,7 +1922,7 @@
 					: m.row_visit_no_time()),
 			findingsText(data.viewingFindings, viewingPhotos.length) ||
 				(status === 'viewing_booked' && !data.viewingPassed && m.row_visit_nothing()),
-			!ratingNow && (ratings.mine || ratings.other) && ratingAnswer
+			!ratingNow && anythingSaid(ratings) && ratingAnswer
 		]
 			.filter(Boolean)
 			.join(' · ') || ratingAnswer
@@ -2104,10 +2104,15 @@
 	);
 	/** The way there, on the card about the viewing. */
 	let mapUrl = $derived(externalMapUrl(listing));
+	/** One change of status, with who made it and when. */
+	const historyEntry = (change: (typeof current.history)[number]) =>
+		m.status_history_entry({
+			status: statusText(change.status, byQueue),
+			who: memberName(change.changed_by),
+			date: formatDateTime(change.changed_at, timeZone)
+		});
 	/** When the application went off, and by whom. */
 	let sent = $derived(current.history.find((change) => change.status === 'applied') ?? null);
-	/** The latest a member wrote; a letter that was sent is said by its date. */
-	let spokenNote = $derived(latestOf(notes.filter((note) => !isSentNote(note.body))));
 	let applicationAnswer = $derived(
 		[
 			sent
@@ -2120,7 +2125,8 @@
 						: m.row_application_new()
 					: m.row_application_letter(),
 			papersCount,
-			spokenNote && `${memberName(spokenNote.author_id)}: ${openingText(spokenNote.body)}`
+			// How many there are: what a note says may have nothing to do with the application.
+			notes.length > 0 && m.row_application_notes({ count: notes.length })
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -3254,27 +3260,20 @@
 	{/if}
 	{#if status !== 'applied' && placed}<div class="part">{@render queuePlace()}</div>{/if}
 	{#if current.history.length > 0}
-		<div class="part">
-			<details class="history-fold">
-				<summary>{m.status_history()}</summary>
-				<ul class="history small">
-					{#each current.history as change (change.id)}
-						<li>
-							{m.status_history_entry({
-								status: statusText(change.status, byQueue),
-								who: memberName(change.changed_by),
-								date: formatDateTime(change.changed_at, timeZone)
+		<Fold title={m.status_history()} answer={historyEntry(current.history[0])}>
+			<ul class="history small">
+				{#each current.history as change (change.id)}
+					<li>
+						{historyEntry(change)}
+						{#if change.answer_by}
+							· {m.status_history_answer({
+								date: formatShortDate(change.answer_by, timeZone)
 							})}
-							{#if change.answer_by}
-								· {m.status_history_answer({
-									date: formatShortDate(change.answer_by, timeZone)
-								})}
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			</details>
-		</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</Fold>
 	{/if}
 {/snippet}
 
@@ -3727,12 +3726,12 @@
 						userId={data.userId}
 						aiAvailable={data.replyAvailable}
 						bind:telling
-						prompt={!ratings.mine}
+						prompt={!haveISaid(ratings)}
 						quiet={decideFirst}
 						headingLevel={2}
 					/>
 				{/key}
-				{#if ratings.mine && !decideFirst}{@render goingOn()}{/if}
+				{#if haveISaid(ratings) && !decideFirst}{@render goingOn()}{/if}
 				{@render viewingDay()}
 				{#if data.viewingNow}
 					<p class="status-link">
@@ -5664,10 +5663,17 @@
 
 	.more-endings summary,
 	.day summary {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
 		min-height: 2.75rem;
-		color: var(--color-muted);
-		font-size: 0.85rem;
+		font-size: 0.95rem;
 		cursor: pointer;
+	}
+
+	/* The chevron at the far end, as on every other fold on the page (Fold.svelte). */
+	.more-endings summary::before,
+	.day summary::before {
+		grid-area: 1 / 2;
 	}
 
 	/* A row each, tall enough for a thumb: as `.tap` they would overlap. */
@@ -6135,21 +6141,6 @@
 
 	.answer-day.pressing {
 		color: var(--color-error);
-	}
-
-	.history-fold summary {
-		min-height: 2.75rem;
-		font-size: 0.85rem;
-		letter-spacing: 0.1em;
-		cursor: pointer;
-	}
-
-	.history-fold .history {
-		margin: 0 0 0.5rem;
-	}
-
-	.history-fold[open] {
-		flex-basis: 100%;
 	}
 
 	.notes {

@@ -457,6 +457,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/server/inspection-pdf.ts` (draws it with `summary-pdf.ts`'s writer) and
   `inspection/report.pdf`, which streams it, as Vercel refuses a larger response
   that is not streamed.
+- `src/lib/move-lists.ts`: the shared lists for a move (issue #394, spec 7.19), what to buy and
+  what to get rid of (table `move_item`), `src/routes/(app)/listings/[id]/move/lists/`: what the lists
+  say and what the browser keeps; `src/lib/server/move-lists.ts` saves one change at a time from
+  `list-sync.svelte.ts`, which is the boxes' queue without its questions: the last change to a field
+  counts, the first tick does. The open list is `?list=`, which `load` does not read.
 - `src/lib/moving-boxes.ts`: numbered moving boxes (issue #354, spec 7.19),
   `src/routes/(app)/listings/[id]/move/boxes/`: rooms, search, labels and what the
   browser keeps; `src/lib/server/moving-boxes.ts` saves one change at a time from
@@ -503,6 +508,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
+  A row with `not_there` is a member who missed the viewing: it opens the other's rating like a rating does, so
+  ask `haveISaid()` or `onlyRating()`, never whether there is a row. The notice that the other has rated is
+  `rating-notices.ts` (`rating_notice`, sent by `status-notices.ts`), never with values.
 - `src/lib/viewing.ts`: the page used during a viewing (issue #193, spec
   7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks and their marks, the
   shared items (`viewing_check`), what the browser keeps until it is saved,

@@ -119,7 +119,9 @@ export function comparePrompt(input: {
 		),
 		'</table>',
 		...(rated
-			? ['In the ratings (1 to 5) "du" or "you" is the reader, and the name is the other member.']
+			? [
+					'In the ratings (1 to 5) "du" or "you" is the reader, and the name is the other member. With "bara" or "only", just that member was at the viewing: it is their rating, never both\'s.'
+				]
 			: []),
 		...input.members.flatMap((member, i) => [
 			'',

@@ -10,6 +10,7 @@
 	import { hasKeptInspection } from '#lib/inspection.ts';
 	import { freshOnReturn } from '#lib/instant/back-on-screen.ts';
 	import { listingName, unbroken } from '#lib/listings/labels.ts';
+	import { hasKeptLists } from '#lib/move-lists.ts';
 	import { boxesEndKey, hasKeptBoxes } from '#lib/moving-boxes.ts';
 	import { isEnd, type End } from '#lib/moving-day.ts';
 	import { endToTick, moveStage } from '#lib/moving-stage.ts';
@@ -56,6 +57,7 @@
 	/** What was written without a connection waits until its page is opened again. */
 	let unsentBoxes = $state(false);
 	let unsentInspection = $state(false);
+	let unsentLists = $state(false);
 	/** The home this phone last ticked boxes for. */
 	let lastEnd = $state<End | null>(null);
 	onMount(() => {
@@ -64,6 +66,7 @@
 			unsentBoxes = hasKeptBoxes(localStorage, data.userId, id);
 			const end = localStorage.getItem(boxesEndKey(data.userId, id));
 			if (isEnd(end)) lastEnd = end;
+			unsentLists = hasKeptLists(localStorage, data.userId, id);
 			unsentInspection = hasKeptInspection(localStorage, data.userId, id);
 		} catch {
 			// Storage off: nothing was kept.
@@ -179,6 +182,28 @@
 		};
 	});
 
+	/** What to buy and what to get rid of; straight to the list that has something left. */
+	let lists = $derived.by((): AnswerRow | null => {
+		if (!data.plan) return null;
+		const url = resolve('/(app)/listings/[id]/move/lists', { id });
+		const row = { href: url, label: m.lists_title(), icon: 'bag' as const };
+		if (unsentLists) return { ...row, answer: m.move_tab_unsent(), late: true };
+		if (!data.lists) return { ...row, answer: '' };
+		const { buy, part, total } = data.lists;
+		if (total === 0) return { ...row, answer: m.move_tab_lists_none() };
+		if (buy + part === 0) return { ...row, answer: m.move_tab_lists_done() };
+		return {
+			...row,
+			href: buy === 0 ? `${url}?list=part` : url,
+			answer: [
+				buy > 0 && m.move_tab_lists_buy({ count: buy }),
+				part > 0 && m.move_tab_lists_part({ count: part })
+			]
+				.filter(Boolean)
+				.join(' · ')
+		};
+	});
+
 	/** When those who carry soon need it, and for as long as a link works. */
 	let helpers = $derived.by((): AnswerRow | null => {
 		if (!data.helpers) return null;
@@ -221,6 +246,7 @@
 	let rows = $derived(
 		[
 			boxes,
+			lists,
 			helpers,
 			// Only for a home whose floor plan has a scale.
 			data.furnishing.state !== 'none' && {

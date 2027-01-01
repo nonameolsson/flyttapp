@@ -19,7 +19,8 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
 				listing (title, type, address, area, rent_sek, rooms, size_m2, available_from, closes_at, removed_at,
 					listing_status (status, viewing_at, answer_by, changed_at),
 					listing_hidden (hidden_at), kept_waiting_at,
-					listing_opinion (user_id, asked_by, asked_at, answered_at)),
+					listing_opinion (user_id, asked_by, asked_at, answered_at),
+					listing_rating (updated_at)),
 				change:listing_change (field, new_value)`
 			)
 			.order('created_at', { ascending: false })
@@ -55,6 +56,8 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
 			listing: item.listing && {
 				...item.listing,
 				letter_at: letters.get(item.listing_id ?? '') ?? null,
+				// RLS gives only the reader's own.
+				rated_at: item.listing.listing_rating[0]?.updated_at ?? null,
 				asked: item.listing.listing_opinion.some(
 					(opinion) => opinion.user_id === locals.user!.id && isOpenQuestion(opinion)
 				)
