@@ -225,6 +225,10 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 	'/(app)/admin/households': () => admin(m.admin_nav_households()),
 	'/(app)/admin/landlords': () => admin(m.admin_landlords_title()),
 	'/(app)/admin/ai': () => admin(m.admin_nav_ai()),
+	'/(app)/admin/ai/voice': () => ({
+		title: m.voice_test_title(),
+		back: { href: resolve('/(app)/admin/ai'), label: m.admin_nav_ai() }
+	}),
 	'/(app)/admin/admins': () => admin(m.admin_nav_admins()),
 	'/(app)/admin/health': () => admin(m.admin_nav_health())
 };

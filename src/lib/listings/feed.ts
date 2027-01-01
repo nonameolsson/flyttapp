@@ -79,6 +79,10 @@ export type FeedItem = {
 	verdict: Verdict | null;
 	cost: MonthlyCost | null;
 	isNew: boolean;
+	/** Its last application day is within a week, and the household can still act on it. */
+	closesSoon?: boolean;
+	/** "1 rum, du söker 2–4": said on the tag when the rooms are outside the member's wish. */
+	roomsNote?: string | null;
 	/** From the alert or digest that opened the feed (`?new=`): pinned first. */
 	fromAlert?: boolean;
 };
@@ -173,9 +177,17 @@ export function hasEnded(status: ListingStatusName): boolean {
 
 /** How many of the panel's filters are on (its button's number). */
 export function panelFilterCount(
-	filters: Pick<FeedFilters, 'source' | 'type' | 'furniture'>
+	filters: Pick<FeedFilters, 'source' | 'type' | 'furniture'>,
+	limits: { rentMax: number | null; roomsMin: number | null; sizeMin: number | null }
 ): number {
-	return Number(filters.source !== '') + Number(filters.type !== '') + Number(filters.furniture);
+	return [
+		filters.source !== '',
+		filters.type !== '',
+		filters.furniture,
+		limits.rentMax !== null,
+		limits.roomsMin !== null,
+		limits.sizeMin !== null
+	].filter(Boolean).length;
 }
 
 /**
@@ -234,6 +246,8 @@ export type FeedFilters = {
 	furniture: boolean;
 	/** Only listings marked new (since the previous visit, or from an alert). */
 	onlyNew: boolean;
+	/** Only listings that close within a week. Never together with `onlyNew`: they share `show=`. */
+	onlyClosing: boolean;
 	/** The listing selected on the map, '' for none. */
 	selected: string;
 };
@@ -308,6 +322,7 @@ export function filtersFromUrl(params: Pick<URLSearchParams, 'get'>): FeedFilter
 		noPosition: params.get('position') === 'none',
 		furniture: params.get('furniture') === 'room',
 		onlyNew: params.get('show') === 'new',
+		onlyClosing: params.get('show') === 'closing',
 		// Only on the map; an id that is not a listing id is ignored.
 		selected: UUID.test(selected) ? selected : ''
 	};
@@ -327,7 +342,7 @@ export function filtersToUrl(
 	set('hidden', filters.showHidden ? '1' : '');
 	set('position', filters.noPosition ? 'none' : '');
 	set('furniture', filters.furniture ? 'room' : '');
-	set('show', filters.onlyNew ? 'new' : '');
+	set('show', filters.onlyNew ? 'new' : filters.onlyClosing ? 'closing' : '');
 	set('selected', filters.layout === 'map' ? filters.selected : '');
 	return next;
 }
@@ -343,7 +358,8 @@ export function hasFilters(filters: FeedFilters): boolean {
 		filters.furniture ||
 		filters.showHidden ||
 		filters.noPosition ||
-		filters.onlyNew
+		filters.onlyNew ||
+		filters.onlyClosing
 	);
 }
 
@@ -353,5 +369,6 @@ export const NO_FILTERS: Omit<FeedFilters, 'view' | 'layout' | 'selected'> = {
 	showHidden: false,
 	furniture: false,
 	noPosition: false,
-	onlyNew: false
+	onlyNew: false,
+	onlyClosing: false
 };

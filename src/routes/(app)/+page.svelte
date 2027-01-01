@@ -7,7 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { newOnArrival } from '#lib/listings/acted-on.svelte.ts';
-	import { wishesText } from '#lib/listings/wishes-text.ts';
+	import { roomsOutsideWish, wishesText } from '#lib/listings/wishes-text.ts';
 	import { homesAhead } from '#lib/instant/instant.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -15,6 +15,8 @@
 	import {
 		factorHint,
 		factorLabel,
+		daysUntil,
+		formatNumber,
 		formatShortDate,
 		formatShortDateTime,
 		formatTime,
@@ -27,6 +29,7 @@
 	import {
 		autoHidden,
 		changedWeights,
+		closing,
 		compareFeedItems,
 		filtersFromUrl,
 		filtersToUrl,
@@ -62,11 +65,13 @@
 		queryChips,
 		queryFromUrl,
 		queryMatch,
+		queryNarrows,
 		queryToUrl,
 		ruleQuery,
 		searchText,
 		sortItems,
 		withChipText,
+		withLimit,
 		withoutChip,
 		type EditableChip,
 		type FeedQuery,
@@ -364,6 +369,30 @@
 		}
 	}
 
+	// The panel's own limits, on the same numbers as the search's: a chip shows either.
+	const LIMITS: { key: EditableChip; label: () => string; example: number }[] = [
+		{ key: 'rent', label: () => m.feed_filter_rent(), example: 9000 },
+		{ key: 'rooms', label: () => m.feed_filter_rooms(), example: 2 },
+		{ key: 'size', label: () => m.feed_filter_size(), example: 50 }
+	];
+	/** What was typed in a limit's field and could not be read, kept there to be corrected. */
+	let limitErrors = $state<Partial<Record<EditableChip, string>>>({});
+	function limitText(key: EditableChip): string {
+		const value = { rent: query.rentMax, rooms: query.roomsMin, size: query.sizeMin }[key];
+		return value === null ? '' : formatNumber(value);
+	}
+
+	async function limitTyped(key: EditableChip, field: HTMLInputElement) {
+		const next = withLimit(query, key, field.value);
+		limitErrors[key] = next ? undefined : field.value;
+		if (!next) return;
+		query = next;
+		if (!hasQuery(query)) endSearch();
+		await tick();
+		// "9.000 kr" is written as the app writes it, also when the number is the same.
+		field.value = limitText(key);
+	}
+
 	/** Forgets the search, its text and notes; the panel's filters stay. */
 	function endSearch() {
 		query = EMPTY_QUERY;
@@ -565,6 +594,13 @@
 					verdict: verdict(result, data.preferences.alert_threshold),
 					// What the home costs each month (spec 7.2).
 					cost: monthlyCost(listing, data.costs),
+					roomsNote:
+						listing.status === 'new' ? roomsOutsideWish(listing.rooms, data.preferences) : null,
+					closesSoon:
+						closing(
+							listing.status,
+							listing.closes_at ? daysUntil(listing.closes_at, timeZone, now) : null
+						) === 'soon',
 					fromAlert: alertIds.has(listing.id),
 					isNew:
 						alertIds.has(listing.id) ||
@@ -629,12 +665,13 @@
 	// Listings outside a hard filter stay out of sight in the "all" view only.
 	const outOfSight = (hidden: FeedItem['hidden'], f: FeedFilters) =>
 		f.view === 'all' && !f.showHidden && Boolean(hidden);
-	// "Only new" is applied last, so the count on its chip stays the same
-	// whether it is on or off.
-	const newEnough = (isNew: boolean, f: FeedFilters) => !f.onlyNew || isNew;
+	// "New" and "Closing soon" are applied last, so the count on each chip stays
+	// the same whether it is on or off.
+	const onChips = (item: Pick<FeedItem, 'isNew' | 'closesSoon'>, f: FeedFilters) =>
+		(!f.onlyNew || item.isNew) && (!f.onlyClosing || Boolean(item.closesSoon));
 	let withinLimits = $derived(inViewAll.filter(({ hidden }) => !outOfSight(hidden, filters)));
-	let inView = $derived(inViewAll.filter(({ isNew }) => newEnough(isNew, filters)));
-	let visible = $derived(withinLimits.filter(({ isNew }) => newEnough(isNew, filters)));
+	let inView = $derived(inViewAll.filter((item) => onChips(item, filters)));
+	let visible = $derived(withinLimits.filter((item) => onChips(item, filters)));
 	let hiddenCount = $derived(
 		filters.view === 'all' ? inView.filter(({ hidden }) => hidden).length : 0
 	);
@@ -650,11 +687,26 @@
 		);
 	});
 	let newCount = $derived(withinLimits.filter(({ isNew }) => isNew).length);
-	// What a search also finds among the homes that are not in this list.
+	let closingCount = $derived(withinLimits.filter(({ closesSoon }) => closesSoon).length);
+	/** One of the two chips at a time: together they would often leave nothing. */
+	function toggleChip(chip: 'onlyNew' | 'onlyClosing') {
+		const on = !filters[chip];
+		filters = { ...filters, onlyNew: false, onlyClosing: false, [chip]: on };
+	}
+	// Something leaves homes out of the list, so how many are shown is worth a line on a phone.
+	let narrowing = $derived(hasFilters(filters) || queryNarrows(query));
+	// What a search or the panel's filters also find among the homes that are not in
+	// this list. Nothing is claimed for what does not choose among them: the chips, an
+	// order, or words that no home mentions.
 	let ongoingMatches = $derived(
-		filters.view === 'all' && filtering
+		filters.view === 'all' &&
+			(filters.source || filters.type || filters.furniture || queryNarrows(query, !wordsNone))
 			? filtered.flatMap(({ listing }) =>
-					inFeedView(listing, 'saved') && !inViewOf(listing, filters) ? [listing] : []
+					matches.get(listing.id)?.match === 'yes' &&
+					inFeedView(listing, 'saved') &&
+					!inViewOf(listing, filters)
+						? [listing]
+						: []
 				)
 			: []
 	);
@@ -662,13 +714,14 @@
 	// The listings the search leaves out only because they do not state a
 	// searched value, and which values those are.
 	let unstated = $derived(
-		scored.flatMap(({ listing, hidden, isNew }) => {
+		scored.flatMap((item) => {
+			const { listing, hidden } = item;
 			const match = matches.get(listing.id);
 			return match?.match === 'unstated' &&
 				panelMatches(listing, filters) &&
 				inViewOf(listing, filters) &&
 				!outOfSight(hidden, filters) &&
-				newEnough(isNew, filters)
+				onChips(item, filters)
 				? [match.fields]
 				: [];
 		})
@@ -680,12 +733,12 @@
 		visible.length > 0 || hiddenCount > 0 || unstated.length > 0 || filters.view !== 'all'
 			? 0
 			: scored.filter(
-					({ listing, hidden, isNew }) =>
-						hidden &&
-						matches.get(listing.id)?.match === 'unstated' &&
-						panelMatches(listing, filters) &&
-						inViewOf(listing, filters) &&
-						newEnough(isNew, filters)
+					(item) =>
+						item.hidden &&
+						matches.get(item.listing.id)?.match === 'unstated' &&
+						panelMatches(item.listing, filters) &&
+						inViewOf(item.listing, filters) &&
+						onChips(item, filters)
 				).length
 	);
 
@@ -695,13 +748,13 @@
 		!filters.furniture
 			? 0
 			: scored.filter(
-					({ listing, hidden, isNew }) =>
-						!listing.furnitureLeft &&
-						panelMatches(listing, { ...filters, furniture: false }) &&
-						shows(listing.id, showUnstated) &&
-						inViewOf(listing, filters) &&
-						!outOfSight(hidden, filters) &&
-						newEnough(isNew, filters)
+					(item) =>
+						!item.listing.furnitureLeft &&
+						panelMatches(item.listing, { ...filters, furniture: false }) &&
+						shows(item.listing.id, showUnstated) &&
+						inViewOf(item.listing, filters) &&
+						!outOfSight(item.hidden, filters) &&
+						onChips(item, filters)
 				).length
 	);
 	let noEstimateText = $derived(
@@ -754,13 +807,13 @@
 			.map((chip) => {
 				const next = without(chip);
 				const count = scored.filter(
-					({ listing, hidden, isNew }) =>
-						panelMatches(listing, next.filters) &&
-						inViewOf(listing, next.filters) &&
-						!outOfSight(hidden, next.filters) &&
-						newEnough(isNew, next.filters) &&
+					(item) =>
+						panelMatches(item.listing, next.filters) &&
+						inViewOf(item.listing, next.filters) &&
+						!outOfSight(item.hidden, next.filters) &&
+						onChips(item, next.filters) &&
 						['yes', showUnstated && 'unstated'].includes(
-							queryMatch(listing, next.query, activeWords).match
+							queryMatch(item.listing, next.query, activeWords).match
 						)
 				).length;
 				return { chip, label: labelFor(chip), count };
@@ -1034,7 +1087,7 @@
 			filters = { ...filters, view: 'all' };
 			if (!inSight()) filters = { ...filters, showHidden: true };
 		}
-		filters = { ...filters, onlyNew: true };
+		filters = { ...filters, onlyNew: true, onlyClosing: false };
 		query = { ...query, sort: 'newest' };
 		await tick();
 		document.getElementById('listings')?.scrollIntoView({ block: 'start' });
@@ -1099,22 +1152,20 @@
 				: m.nav_find()
 	);
 
-	// The order: best first or newest first. A search may ask for cheapest or
-	// largest first; that order is then offered too, until it is changed.
+	// The order: best, newest or cheapest first. A search may ask for the largest
+	// first; that order is then offered too, until it is changed.
 	let sortOptions = $derived<{ value: FeedQuery['sort']; label: string }[]>([
 		{ value: 'score', label: m.feed_sort_score() },
 		{ value: 'newest', label: m.feed_sort_newest() },
-		...(query.sort === 'rent' ? [{ value: 'rent' as const, label: m.feed_sort_rent() }] : []),
+		{ value: 'rent', label: m.feed_sort_rent() },
 		...(query.sort === 'size' ? [{ value: 'size' as const, label: m.feed_sort_size() }] : [])
 	]);
-
-	let orderText = $derived(sortOptions.find(({ value }) => value === query.sort)?.label ?? '');
 
 	let sortShown = $derived(filters.layout === 'list' && filters.view !== 'saved');
 
 	// The number on the sheet's button is filters, as a filter button's is
 	// elsewhere; changed weights are said beside the sliders.
-	let filtersOn = $derived(panelFilterCount(filters));
+	let filtersOn = $derived(panelFilterCount(filters, query));
 
 	function openSheet() {
 		// On a phone the sheet covers the lower half: bring the list's top up
@@ -1619,16 +1670,6 @@
 			ontoggle={() => (sheetTall = !sheetTall && !lowScreen.current)}
 		/>
 	</div>
-	{#if sortShown}
-		<section class="sheet-section sheet-order" aria-labelledby="order-title">
-			<h3 id="order-title">{m.feed_sort_label()}</h3>
-			<select bind:value={query.sort} aria-labelledby="order-title">
-				{#each sortOptions as option (option.value)}
-					<option value={option.value}>{option.label}</option>
-				{/each}
-			</select>
-		</section>
-	{/if}
 	<section class="sheet-section" aria-labelledby="filters-title">
 		<h3 id="filters-title">{m.feed_filters_title()}</h3>
 		<div class="filters">
@@ -1650,6 +1691,25 @@
 					{/each}
 				</select>
 			</label>
+			{#each LIMITS as { key, label, example } (key)}
+				<label>
+					{label()}
+					<input
+						type="text"
+						inputmode={key === 'rooms' ? 'decimal' : 'numeric'}
+						autocomplete="off"
+						value={limitErrors[key] ?? limitText(key)}
+						onchange={(event) => limitTyped(key, event.currentTarget)}
+						aria-invalid={limitErrors[key] !== undefined ? 'true' : undefined}
+						aria-describedby={limitErrors[key] !== undefined ? `limit-error-${key}` : undefined}
+					/>
+					{#if limitErrors[key] !== undefined}
+						<span class="error small" id="limit-error-{key}" role="alert">
+							{m.feed_filter_invalid({ example: formatNumber(example) })}
+						</span>
+					{/if}
+				</label>
+			{/each}
 			<!-- Only once there is furniture to try, or the filter is on from the address. -->
 			{#if data.hasFurniture || filters.furniture}
 				<label class="checkbox">
@@ -1738,6 +1798,7 @@
 	{#if filters.view !== 'not_interested'}
 		<section class="sheet-section" aria-labelledby="bulk-title">
 			<h3 id="bulk-title">{m.feed_bulk_title()}</h3>
+			<p class="muted small">{m.feed_bulk_hint()}</p>
 			<form
 				class="bulk-hide"
 				method="POST"
@@ -1786,9 +1847,9 @@
 						: m.feed_bulk_hide({ count: bulkIds.length })}
 				</button>
 			</form>
-			<p class="muted small">
-				{bulkIds.length === 0 ? m.feed_bulk_none() : m.feed_bulk_hint()}
-			</p>
+			{#if bulkIds.length === 0}
+				<p class="muted small">{m.feed_bulk_none()}</p>
+			{/if}
 		</section>
 	{/if}
 	{#if filters.view === 'all' && viewCounts.not_interested > 0}
@@ -2002,8 +2063,11 @@
 		<!-- The list's own header: new listings, the order and how many there are. -->
 		<div
 			class="feed-count"
+			class:quiet={filters.layout === 'list' && filters.view === 'all' && !narrowing}
 			class:plain={newCount === 0 &&
 				!filters.onlyNew &&
+				closingCount === 0 &&
+				!filters.onlyClosing &&
 				(visible.length === 0 ||
 					(!sortShown &&
 						hiddenCount === 0 &&
@@ -2012,22 +2076,24 @@
 						!filters.noPosition &&
 						visible.length === viewCounts[filters.view]))}
 		>
-			{#if newCount > 0 || filters.onlyNew}
-				<button
-					type="button"
-					class="chip"
-					aria-pressed={filters.onlyNew}
-					onclick={() => (filters.onlyNew = !filters.onlyNew)}
-				>
-					{#if filters.onlyNew}
-						<svg class="icon chip-check" viewBox="0 0 12 12" aria-hidden="true">
-							<path d="M2.5 6.5 5 9l4.5-6" />
-						</svg>
-					{/if}
-					{m.feed_new_chip()}
-					<span class="view-count">{newCount}</span>
-				</button>
-			{/if}
+			{#each [{ chip: 'onlyNew', label: m.feed_new_chip(), count: newCount }, { chip: 'onlyClosing', label: m.feed_closing_chip(), count: closingCount }] as const as { chip, label, count } (chip)}
+				{#if count > 0 || filters[chip]}
+					<button
+						type="button"
+						class="chip"
+						aria-pressed={filters[chip]}
+						onclick={() => toggleChip(chip)}
+					>
+						{#if filters[chip]}
+							<svg class="icon chip-check" viewBox="0 0 12 12" aria-hidden="true">
+								<path d="M2.5 6.5 5 9l4.5-6" />
+							</svg>
+						{/if}
+						{label}
+						<span class="view-count">{count}</span>
+					</button>
+				{/if}
+			{/each}
 			{#if sortShown}
 				<label class="chip sort">
 					<span class="visually-hidden">{m.feed_sort_label()}</span>
@@ -2039,7 +2105,8 @@
 				</label>
 			{/if}
 			{#if visible.length > 0}
-				<!-- One line of its own on a phone, so that it does not move when the chip comes. -->
+				<!-- On a phone a line of its own, and only while something narrows the list; what is
+				     outside the limits is then offered after the last home instead. -->
 				<span class="count-line">
 					<!-- Read out when a toggle or filter changes what the list shows. -->
 					<span role="status">{countText}</span>
@@ -2098,20 +2165,6 @@
 						</span>
 					{/if}
 				</span>
-			{/if}
-			{#if sortShown && visible.length > 0}
-				<!-- On a phone the order and the weights behind it are in the sheet: this says
-				     which order it is, and opens it. -->
-				<button
-					type="button"
-					class="link count-toggle order-open"
-					aria-haspopup="dialog"
-					aria-controls="feed-sheet"
-					aria-label={m.feed_order_button({ order: orderText })}
-					onclick={openSheet}
-				>
-					{orderText}
-				</button>
 			{/if}
 		</div>
 	{/if}
@@ -2261,6 +2314,13 @@
 				></li>
 			{/if}
 		</ul>
+	{/if}
+	{#if filters.view === 'all' && filters.layout === 'list' && !narrowing && hiddenCount > 0 && visible.length > 0}
+		<p class="hidden-homes outside-homes">
+			<button type="button" class="link tap" onclick={() => showSetAside({ outside: true })}>
+				{m.feed_limits_show({ count: hiddenCount })}
+			</button>
+		</p>
 	{/if}
 	{#if filters.view === 'all' && viewCounts.not_interested > 0}
 		<p class="hidden-homes">

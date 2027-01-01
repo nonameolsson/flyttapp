@@ -6,6 +6,7 @@
 // the browser. Without AI, `ruleQuery()` reads the same text with a few rules.
 import { z } from 'zod';
 import { hasEnded } from '#lib/listings/feed.ts';
+import { decimalNumber, isBlank, wholeNumber } from '#lib/typed-number.ts';
 import type { ContractType, ListingStatusName, ListingType } from '#lib/supabase/database.types.ts';
 
 /** The longest search text the member can send, in characters. */
@@ -89,6 +90,14 @@ export function queryChips(query: FeedQuery): QueryChip[] {
 /** True when the query filters or sorts anything. */
 export function hasQuery(query: FeedQuery): boolean {
 	return queryChips(query).length > 0;
+}
+
+/**
+ * True when the query leaves any home out. An order does not, nor do words
+ * that no home mentions (`wordsFilter` false).
+ */
+export function queryNarrows(query: FeedQuery, wordsFilter = true): boolean {
+	return queryChips(query).some((chip) => chip !== 'sort' && (chip !== 'words' || wordsFilter));
 }
 
 /** The query without one chip. */
@@ -184,6 +193,33 @@ export function withChipText(query: FeedQuery, chip: EditableChip, text: string)
 	}
 	const sizeMin = n === null ? null : amount(n, 10_000);
 	return sizeMin === null ? null : { ...query, sizeMin };
+}
+
+/**
+ * The query with a limit typed in the Filter panel: the highest rent, the
+ * fewest rooms or the smallest size. Empty takes the limit away; null when the
+ * text is not a number. A highest number of rooms from a search gives way when
+ * it is lower than the fewest.
+ */
+export function withLimit(query: FeedQuery, limit: EditableChip, text: string): FeedQuery | null {
+	const blank = isBlank(text);
+	if (limit === 'rent') {
+		const rentMax = blank ? null : amount(wholeNumber(text, 'money'), 1_000_000);
+		return !blank && rentMax === null ? null : { ...query, rentMax };
+	}
+	if (limit === 'size') {
+		const size = text.replace(/\s*(?:m2|m²|kvm|sqm)\s*$/i, '');
+		const sizeMin = blank ? null : amount(wholeNumber(size), 10_000);
+		return !blank && sizeMin === null ? null : { ...query, sizeMin };
+	}
+	const roomsMin = blank ? null : count(decimalNumber(text, 'rooms'), 20);
+	if (!blank && roomsMin === null) return null;
+	const { roomsMax } = query;
+	return {
+		...query,
+		roomsMin,
+		roomsMax: roomsMin !== null && roomsMax !== null && roomsMax < roomsMin ? null : roomsMax
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -660,7 +696,7 @@ export function searchInstructions(today: string): string {
 		'',
 		`Today is ${today}.`,
 		'',
-		'Swedish words: "etta", "tvåa", "trea", "fyra" are 1, 2, 3, 4 rooms; "rok" or "r.o.k." counts rooms (3 rok = 3 rooms). "kvm" is square metres. "Lägenhet" is an apartment, "hus", "villa", "radhus" or "parhus" a house, "rum" alone (a room to rent) a room. "Förstahand" is a first-hand contract, "andrahand" second-hand. "Uteplats" counts as a garden.',
+		'Swedish words: "etta", "tvåa", "trea", "fyra" are 1, 2, 3, 4 rooms, and so are "1:a" to "4:a"; "9k" or "9 tusen" is a rent of 9000; "rok" or "r.o.k." counts rooms (3 rok = 3 rooms). "kvm" is square metres. "Lägenhet" is an apartment, "hus", "villa", "radhus" or "parhus" a house, "rum" alone (a room to rent) a room. "Förstahand" is a first-hand contract, "andrahand" second-hand. "Uteplats" counts as a garden.',
 		'"3 rum" means at least and at most 3 rooms unless the member says "minst" or "at least". "Under 9000" or "max 9 000 kr" is rent_max 9000. A month without a year to move in by is the next such month; use its last day.',
 		'Use words only for things with no field of their own, such as a dishwasher, a lift or a sea view, as single Swedish words as they would appear in a listing, at most three. Do not put rooms, rent, size, type, place or balcony in words.',
 		'Sort only when the member asks: "billigast" or "cheapest" is rent, "störst" or "largest" is size, "nyast" or "newest" is newest.',
@@ -687,9 +723,21 @@ const STOP_WORDS = new Set(
 		'och med i på för till en ett som har den det att av om under över max högst minst upp ' +
 		'helst gärna kr sek kronor mån månad månaden per vill söker sök letar efter nära vid ' +
 		'and with in on for to a an the that has of under over at most least up max ' +
-		'preferably please per month want looking search find near by sqm m2 kvm'
+		'är nu vi jag du ska preferably please per month want looking search find near by sqm m2 kvm'
 	).split(' ')
 );
+
+/** Common short forms written out: "1:a hand", "2:a" or "3:an" for rooms, "9k" or "9,5k" for rent. */
+function shortForms(text: string): string {
+	return text
+		.replace(/(?<![\d.,])1:a[\s-]*hand/g, 'förstahand')
+		.replace(/(?<![\d.,])2:a[\s-]*hand/g, 'andrahand')
+		.replace(/(?<![\d.,])(\d):(?:an?|or)(?![\p{L}\d])/gu, '$1 rum')
+		.replace(
+			/(?<![\d.,])(\d{1,2}(?:[.,]\d)?)\s?(?:k|tkr|tusen|thousand)(?![\p{L}\d])/gu,
+			(_, thousands: string) => `${Math.round(Number(thousands.replace(',', '.')) * 1000)} kr`
+		);
+}
 
 /**
  * Reads a search with rules, when AI is off or fails: room counts, rent,
@@ -699,10 +747,10 @@ const STOP_WORDS = new Set(
  */
 export function ruleQuery(text: string): { query: FeedQuery; unused: string[] } {
 	// Punctuation becomes space, so "trea," reads as "trea"; a decimal comma stays.
-	let rest = ` ${text
-		.toLocaleLowerCase('sv')
-		.slice(0, MAX_SEARCH_CHARS)
-		.replace(/[;:!?()"“”«»]|(?<!\d),|,(?!\d)/g, ' ')} `;
+	let rest = ` ${shortForms(text.toLocaleLowerCase('sv').slice(0, MAX_SEARCH_CHARS)).replace(
+		/[;:!?()"“”«»]|(?<!\d),|,(?!\d)/g,
+		' '
+	)} `;
 	const query: FeedQuery = { ...EMPTY_QUERY, types: [] };
 	const take = (pattern: RegExp, use: (match: RegExpMatchArray) => void) => {
 		const match = rest.match(pattern);
@@ -762,9 +810,16 @@ export function ruleQuery(text: string): { query: FeedQuery; unused: string[] } 
 	const left = rest
 		.split(/[\s,.;:!?]+/)
 		.map((word) => word.replace(/[^\p{L}\p{N}-]/gu, ''))
-		.filter((word) => word.length >= 3 && !STOP_WORDS.has(word) && !/^\d+$/.test(word));
+		.filter((word) => /[\p{L}\p{N}]/u.test(word) && !STOP_WORDS.has(word));
 	if (!hasQuery(query)) {
-		return { query: { ...query, words: cleanWords(left) }, unused: [] };
+		// Figures and very short words are in every ad's text: they are not searched for, but named.
+		const searched = (word: string) => word.length >= 3 && !/^\d+$/.test(word);
+		const words = cleanWords(left.filter(searched));
+		const rest = left.filter((word) => !searched(word));
+		return {
+			query: { ...query, words },
+			unused: words.length && rest.length ? [rest.join(' ')] : []
+		};
 	}
 	return { query, unused: left.length ? [left.join(' ')] : [] };
 }
