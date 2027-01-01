@@ -38,7 +38,8 @@ export const load: PageServerLoad = async ({ locals, parent, url, cookies, isDat
 		const today = todayIn('Europe/Stockholm');
 		if (params.size === 0 && cookies.get(OPENED_COOKIE) !== today) {
 			const { dueToday, move } = await parent();
-			const moving = move !== null && move.due > 0;
+			// Not for a late task, or it would open there every day until it is done.
+			const moving = !!move && move.due > 0;
 			if (moving || dueToday > 0) {
 				cookies.set(OPENED_COOKIE, today, { path: '/', maxAge: 86_400 });
 				// The page says why it opened there.

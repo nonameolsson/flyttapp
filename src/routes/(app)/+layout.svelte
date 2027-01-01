@@ -581,9 +581,12 @@
 			{:else if tab === 'ongoing' && dueToday > 0 && page.route.id !== TAB_ROUTE.ongoing}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">{m.ongoing_due_today({ count: dueToday })}</span>
-			{:else if tab === 'move' && move && move.due > 0 && page.route.id !== TAB_ROUTE.move}
+			{:else if tab === 'move' && move && move.due + move.late > 0 && page.route.id !== TAB_ROUTE.move}
 				<span class="tab-new" aria-hidden="true"></span>
-				<span class="visually-hidden">{m.ongoing_due_today({ count: move.due })}</span>
+				<span class="visually-hidden">
+					{#if move.late > 0}{m.move_slip_late({ count: move.late })}{/if}
+					{#if move.due > 0}{m.ongoing_due_today({ count: move.due })}{/if}
+				</span>
 			{/if}
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->

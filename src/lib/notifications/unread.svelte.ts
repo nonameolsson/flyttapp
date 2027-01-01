@@ -20,12 +20,14 @@ class Unread {
 	#at = 0;
 
 	/** The counts that came with a page's data. */
-	follow(count: number, dueToday: number, move: MoveTab | null): void {
+	follow(count: number, dueToday: number, move: MoveTab | null | undefined): void {
 		this.#follows++;
 		this.#at = Date.now();
 		this.#show(count);
 		this.dueToday = dueToday;
-		this.move = move;
+		if (move !== undefined) this.move = move;
+		// It could not be read: the tab shown stays, and the server is asked once more.
+		else void this.refresh();
 	}
 
 	/**

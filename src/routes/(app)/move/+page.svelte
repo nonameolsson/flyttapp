@@ -29,11 +29,12 @@
 	const date = (day: string) => unbroken(formatQueueDate(day, getLocale()));
 
 	/** "om 14 dagar", "i morgon", "för 3 dagar sedan". */
+	let day = $derived(data.moveInOn ?? data.freeFrom);
 	let away = $derived(
-		data.moveInOn &&
+		day &&
 			new Intl.RelativeTimeFormat(getLocale() === 'sv' ? 'sv-SE' : 'en-GB', {
 				numeric: 'auto'
-			}).format(daysBetween(data.today, data.moveInOn), 'day')
+			}).format(daysBetween(data.today, day), 'day')
 	);
 	let movedIn = $derived(data.moveInOn !== null && data.moveInOn <= data.today);
 
@@ -66,14 +67,18 @@
 				? m.move_tab_next_you()
 				: m.move_tab_next_other({ name: next.who.name })
 	);
-	/** Where the next task is done: its own page, or its place in the plan. */
+	/**
+	 * Where the next task is done: its own page, or its place in the plan. It is
+	 * ticked in the plan, so that is always one tap away.
+	 */
+	let inPlan = $derived(`${planUrl}#task-${next?.id}`);
 	let nextStep = $derived.by(() => {
 		if (!next) return null;
 		if (next.kind === 'photos') return { href: inspectionUrl, label: m.move_tab_open_inspection() };
 		if (next.kind === 'packing') return { href: boxesUrl, label: m.move_tab_open_boxes() };
 		if (next.kind === 'boxes')
 			return { href: `${boxesUrl}?unpack`, label: m.move_tab_open_boxes() };
-		return { href: `${planUrl}#task-${next.id}`, label: m.move_tab_show_task() };
+		return { href: inPlan, label: m.move_tab_show_task() };
 	});
 
 	let boxes = $derived.by((): AnswerRow | null => {
@@ -148,13 +153,17 @@
 
 <div class="feed-header"><h1>{m.nav_move()}</h1></div>
 
-{#if openedHere && next && next.due_on <= data.today}
+{#if openedHere && next?.due_on && next.due_on <= data.today}
 	<p class="muted small opened-here">{m.ongoing_opened_today()}</p>
 {/if}
 
-{#if data.moveInOn}
+{#if day}
 	<p class="day">
-		<strong>{m.move_in_on_day({ date: date(data.moveInOn) })}</strong>
+		<strong>
+			{data.moveInOn
+				? m.move_in_on_day({ date: date(day) })
+				: m.move_tab_free_from({ date: date(day) })}
+		</strong>
 		<span class="away">{away}</span>
 	</p>
 {/if}
@@ -176,10 +185,21 @@
 	<section class="card next" aria-labelledby="next-title">
 		<p class="box-label">{nextLabel}</p>
 		<h2 id="next-title">{next.title}</h2>
-		<p class="due" class:late={next.late}>
-			{next.asap && !next.late ? m.move_due_asap() : m.move_due({ date: date(next.due_on) })}
+		{#if next.due_on}
+			<p class="due" class:late={next.late}>
+				{next.late
+					? m.move_tab_due_late({ date: date(next.due_on) })
+					: next.asap
+						? m.move_due_asap()
+						: m.move_due({ date: date(next.due_on) })}
+			</p>
+		{/if}
+		<p class="ways">
+			<a class="button" href={nextStep.href}>{nextStep.label}</a>
+			{#if nextStep.href !== inPlan}
+				<a class="tap" href={inPlan}>{m.move_tab_in_plan()}</a>
+			{/if}
 		</p>
-		<a class="button" href={nextStep.href}>{nextStep.label}</a>
 	</section>
 {:else if data.plan.total > 0 && data.plan.done === data.plan.total}
 	<p class="all-done">{m.move_all_done()}</p>
@@ -221,6 +241,14 @@
 
 	.next .button {
 		margin-top: 0.35rem;
+	}
+
+	.next .ways {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0 1rem;
+		margin: 0;
 	}
 
 	.due.late {

@@ -76,16 +76,24 @@ describe('currentMove', () => {
 });
 
 describe('moveTab', () => {
-	it('counts what the member has to do today', () => {
+	it('counts what the member has to do today and is late with', () => {
 		const tasks = [
 			task({ due_on: today }),
 			task({ due_on: today, assignee_id: 'me' }),
 			task({ due_on: today, assignee_id: 'other' }),
 			task({ due_on: today, done_at: '2026-12-22T08:00:00Z' }),
-			task({ due_on: '2026-12-20' })
+			task({ due_on: '2026-12-20' }),
+			task({ due_on: '2026-12-20', assignee_id: 'other' }),
+			// As soon as they can, not late.
+			task({ due_on: '2026-12-21', due_changed: false })
 		];
-		expect(moveTab(home('a', { plan: plan({ tasks }) }), 'me', today)).toEqual({ id: 'a', due: 2 });
-		expect(moveTab(home('a'), 'me', today)).toEqual({ id: 'a', due: 0 });
+		const planned = home('a', { plan: plan({ move_in_on: '2027-01-25', tasks }) });
+		expect(moveTab(planned, 'me', today)).toEqual({
+			id: 'a',
+			due: 2,
+			late: 1
+		});
+		expect(moveTab(home('a'), 'me', today)).toEqual({ id: 'a', due: 0, late: 0 });
 		expect(moveTab(null, 'me', today)).toBeNull();
 	});
 });

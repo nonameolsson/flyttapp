@@ -68,7 +68,8 @@ export const load: LayoutServerLoad = async ({ locals, cookies, url, depends }) 
 		landlordNames: landlordRows ?? [],
 		unreadNotifications: unreadNotifications ?? 0,
 		dueToday,
-		move: move ?? null,
+		/** Undefined when it could not be read: the tabs then keep what they showed. */
+		move,
 		// The changelog's addresses, newest first, so the tabs can mark what the member has not seen.
 		changelogAnchors: SHIPPED_ANCHORS
 	};

@@ -329,6 +329,12 @@ describe('planState', () => {
 		expect(planState([theirs], '2027-02-01', TODAY, A).next?.id).toBe('theirs');
 	});
 
+	it('takes one without a date when no dated one is left', () => {
+		const undated = task('undated', null);
+		expect(planState([undated, task('a', '2027-01-10')], '2027-02-01', TODAY).next?.id).toBe('a');
+		expect(planState([undated], '2027-02-01', TODAY).next).toEqual({ id: 'undated', due_on: null });
+	});
+
 	it('is over when all is done, or two weeks after the move', () => {
 		expect(planState([task('a', null, { done: true })], '2027-02-01', TODAY)).toMatchObject({
 			over: true,

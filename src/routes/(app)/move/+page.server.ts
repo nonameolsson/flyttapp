@@ -47,8 +47,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 		listing,
 		today,
 		userId: me,
-		/** Without a plan, the day the ad says. */
-		moveInOn: plan?.move_in_on ?? available_from,
+		moveInOn: plan?.move_in_on ?? null,
+		/** Without a plan, the day the ad says the home is free, while that is ahead. */
+		freeFrom: !plan && available_from && available_from >= today ? available_from : null,
 		plan:
 			plan &&
 			planSlip({ move_in_on: plan.move_in_on, move_task: plan.tasks }, listing, {

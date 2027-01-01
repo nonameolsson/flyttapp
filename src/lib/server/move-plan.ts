@@ -28,7 +28,8 @@ export type NextTask = {
 	id: string;
 	kind: MoveTaskKind;
 	title: string;
-	due_on: string;
+	/** Null for one without a date. */
+	due_on: string | null;
 	late: boolean;
 	/** Its usual date had passed already: "as soon as you can". */
 	asap: boolean;
@@ -92,23 +93,42 @@ export function currentMove(homes: readonly SignedHome[], today: string): Signed
 	);
 }
 
-/** What every page needs to know of it: the home, and how much the member has to do today. */
-export type MoveTab = { id: string; due: number };
+/** What every page needs to know of it: the home, and how much the member has to do today and is late with. */
+export type MoveTab = { id: string; due: number; late: number };
 
 export function moveTab(move: SignedHome | null, me: string, today: string): MoveTab | null {
 	if (!move) return null;
-	const due = (move.plan?.tasks ?? []).filter(
-		(task) =>
-			!task.done_at && task.due_on === today && (!task.assignee_id || task.assignee_id === me)
-	).length;
-	return { id: move.id, due };
+	const { plan } = move;
+	const mine = (plan?.tasks ?? []).filter(
+		(task) => !task.done_at && (!task.assignee_id || task.assignee_id === me)
+	);
+	const late = mine.filter((task) => plan && groupOf(task, plan.move_in_on, today) === 'late');
+	return {
+		id: move.id,
+		due: mine.filter((task) => task.due_on === today && !late.includes(task)).length,
+		late: late.length
+	};
 }
 
+type LoadedMove = { move: SignedHome | null; today: string };
+
+/** The layout and the page ask at the same time: one answer per request, which has its own client. */
+const asked = new WeakMap<SupabaseClient<Database>, Promise<LoadedMove | undefined>>();
+
 /** The move Flytten is about, or null; undefined when it could not be read. */
-export async function loadCurrentMove(
+export function loadCurrentMove(
 	supabase: SupabaseClient<Database>,
 	userId: string
-): Promise<{ move: SignedHome | null; today: string } | undefined> {
+): Promise<LoadedMove | undefined> {
+	const answer = asked.get(supabase) ?? readCurrentMove(supabase, userId);
+	asked.set(supabase, answer);
+	return answer;
+}
+
+async function readCurrentMove(
+	supabase: SupabaseClient<Database>,
+	userId: string
+): Promise<LoadedMove | undefined> {
 	// Most households have signed nothing: then this is all that is asked.
 	const [signed, preferences] = await Promise.all([
 		supabase.from('listing_status').select('listing_id').eq('status', 'signed'),

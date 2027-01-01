@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 När en bostad har status Kontrakt skrivet får appen en egen flik för flytten, först i raden.
 
-Överst står hur långt det är till inflyttningen och vad som är härnäst, med en knapp dit. Under det finns flyttplanen, flyttlådorna, möbleringen och bostaden, och från inflyttningsdagen även besiktningen, med hur det står till på varje rad. Fliken får en prick när du har något att göra i dag, och då öppnas appen där en gång den dagen. Den finns kvar i 90 dagar efter flytten. Flyttplanen visas därför inte längre på På gång.
+Överst står hur långt det är till inflyttningen och vad som är härnäst, med en knapp dit. Under det finns flyttplanen, flyttlådorna, möbleringen och bostaden, och från inflyttningsdagen även besiktningen, med hur det står till på varje rad. Fliken får en prick när du har något att göra i dag eller är sen med något, och en dag med en uppgift öppnas appen där en gång. Den finns kvar i 90 dagar efter flytten. Flyttplanen visas därför inte längre på På gång.
 
 Spec: 7.19.
 

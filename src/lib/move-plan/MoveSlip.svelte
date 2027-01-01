@@ -25,6 +25,11 @@
 
 	/** What is next, and whose it is when it is not for both. */
 	function nextText({ title: task, due_on, asap, who }: NonNullable<Plan['next']>): string {
+		if (!due_on) {
+			if (!who) return m.move_slip_next_undated({ task });
+			if (who.you) return m.move_slip_next_you_undated({ task });
+			return m.move_slip_next_other_undated({ name: who.name, task });
+		}
 		const date = formatQueueDate(due_on, getLocale());
 		if (!who) return asap ? m.move_slip_next_asap({ task }) : m.move_slip_next({ task, date });
 		if (who.you)

@@ -371,8 +371,11 @@ export type PlanState = {
 	done: number;
 	total: number;
 	late: number;
-	/** The open task whose date comes first, before the other member's own when `me` is given. */
-	next: { id: string; due_on: string } | null;
+	/**
+	 * The open task whose date comes first, before the other member's own when
+	 * `me` is given. One without a date only when no dated one is left.
+	 */
+	next: { id: string; due_on: string | null } | null;
 	/** Everything is done, or two weeks have passed since the move. */
 	over: boolean;
 	/** Still worth a place at the top of På gång when the question is answered. */
@@ -389,8 +392,9 @@ export function planState(
 	const dated = open
 		.filter((task): task is (typeof open)[number] & { due_on: string } => task.due_on !== null)
 		.sort(byDate);
-	const next =
-		dated.find((task) => me === null || !task.assignee_id || task.assignee_id === me) ?? dated[0];
+	const first = (list: typeof open) =>
+		list.find((task) => me === null || !task.assignee_id || task.assignee_id === me) ?? list[0];
+	const next = first(dated) ?? first(open);
 	const settled = daysBetween(moveIn, today) >= SEARCH_QUESTION_DAYS;
 	return {
 		done: tasks.length - open.length,
