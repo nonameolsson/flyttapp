@@ -1,5 +1,6 @@
 <script lang="ts">
 	import AiWorking from '#lib/ai-work/AiWorking.svelte';
+	import { papersText } from '#lib/finance/papers-text.ts';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -146,6 +147,7 @@
 		signingSteps,
 		signsLooked
 	} from '#lib/listings/signing.ts';
+	import BeforeApplying from './BeforeApplying.svelte';
 	import CostAdjust from './CostAdjust.svelte';
 	import RentComparison from './RentComparison.svelte';
 	import Warnings from './Warnings.svelte';
@@ -207,7 +209,8 @@
 		warnings: false,
 		letting: true,
 		rules: false,
-		notes: false
+		notes: false,
+		before: false
 	};
 	let folds = $state({ ...FOLDED });
 	// The map is fetched when it is first unfolded.
@@ -226,13 +229,32 @@
 		if (first && !rowOrder.some((row) => folds[row])) folds[first] = true;
 	});
 
+	/**
+	 * The page is put back where it was before its rows have unfolded, when it is
+	 * shorter than it was: go there again once they have, all at once.
+	 */
+	async function backTo(y: number) {
+		const root = document.documentElement;
+		root.dataset.unfolding = '';
+		await tick();
+		scrollTo({ top: y, behavior: 'instant' });
+		requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.unfolding));
+	}
+
 	export const snapshot = {
-		capture: () => ({ fromNotifications, folds: $state.snapshot(folds), signingOpen, openedWide }),
+		capture: () => ({
+			fromNotifications,
+			folds: $state.snapshot(folds),
+			signingOpen,
+			openedWide,
+			y: scrollY
+		}),
 		restore: (kept: {
 			fromNotifications: boolean;
 			folds: typeof folds;
 			signingOpen?: boolean;
 			openedWide?: boolean;
+			y?: number;
 		}) => {
 			// One kept by an earlier version of the app has another shape.
 			if (!kept?.folds) return;
@@ -243,6 +265,7 @@
 					folds[name as keyof typeof folds] = open;
 			if (kept.signingOpen) signingOpen = true;
 			if (kept.openedWide) openedWide = true;
+			if (kept.y) void backTo(kept.y);
 		}
 	};
 
@@ -294,6 +317,7 @@
 	let replyFold = $state<FoldHandle>();
 	let costFold = $state<FoldHandle>();
 	let landlordFold = $state<FoldHandle>();
+	let beforeFold = $state<Pick<FoldHandle, 'show'>>();
 	let travelFold = $state<FoldHandle>();
 	let compareFold = $state<FoldHandle>();
 	let warningsFold = $state<FoldHandle>();
@@ -326,7 +350,7 @@
 		step?.focus({ preventScroll: true });
 	}
 	/** A link on the tag goes to its answer further down, unfolded. */
-	function toFold(fold: FoldHandle | undefined) {
+	function toFold(fold: Pick<FoldHandle, 'show'> | undefined) {
 		return (event: MouseEvent) => {
 			if (!fold) return;
 			event.preventDefault();
@@ -1012,6 +1036,24 @@
 		listing.removed_at !== null ||
 			(listing.closes_at !== null && daysUntil(listing.closes_at, timeZone) < 0)
 	);
+	/** What to get before applying, while that can still be done (spec 7.2). */
+	let beforeShown = $derived(applying && !registerClosed);
+	let papersCount = $derived(
+		!beforeShown || !data.papers?.length
+			? null
+			: data.papers.length === 1
+				? m.row_application_papers_one()
+				: m.row_application_papers({ count: data.papers.length })
+	);
+	/** The same above the letter, where there is room to name one or two. */
+	let beforeLine = $derived.by(() => {
+		if (!beforeShown) return null;
+		if (!data.papers) return { title: m.before_title(), text: m.before_unread() };
+		if (!papersCount) return null;
+		return data.papers.length > 2
+			? { title: m.before_title(), text: papersCount }
+			: { title: m.before_to_fix(), text: papersText(data.papers, data.members, getLocale()) };
+	});
 	/** The tag's main step: the letter (for a queue home, registering while it can be done),
 	    then the landlord's reply (or, without AI to read it, that there is one), then nothing. */
 	let mainStep = $derived(
@@ -1895,6 +1937,7 @@
 						? m.row_application_not_registered()
 						: m.row_application_new()
 					: m.row_application_letter(),
+			papersCount,
 			spokenNote && `${memberName(spokenNote.author_id)}: ${openingText(spokenNote.body)}`
 		]
 			.filter(Boolean)
@@ -2149,6 +2192,13 @@
 			<p class="small">
 				{m.autofill_listing()}
 				<a href={resolve('/(app)/finances/autofill')}>{m.finances_forms_link()}</a>
+			</p>
+		{/if}
+		{#if beforeLine && !byQueue}
+			<!-- The main button goes straight here, past the list above (spec 7.2). -->
+			<p class="small papers-left">
+				{beforeLine.title}:
+				<a class="tap" href="#application" onclick={toFold(beforeFold)}>{beforeLine.text}</a>
 			</p>
 		{/if}
 		{#key listing.id}
@@ -2983,6 +3033,17 @@
 		{@render noted()}
 		{@render letter()}
 	{:else}
+		{#if beforeShown}
+			<BeforeApplying
+				papers={data.papers}
+				members={data.members}
+				{byQueue}
+				note={data.landlordNote}
+				onlandlord={toFold(landlordFold)}
+				bind:open={folds.before}
+				bind:this={beforeFold}
+			/>
+		{/if}
 		{@render letter()}
 		{@render reply()}
 		{@render noted()}

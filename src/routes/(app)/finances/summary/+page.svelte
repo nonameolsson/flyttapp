@@ -14,7 +14,8 @@
 		type SummaryGap,
 		parseLinkDays,
 		shownParts,
-		summaryQuery
+		summaryQuery,
+		withGuarantor
 	} from '#lib/finance/finance.ts';
 	import SummaryDocument from '#lib/finance/SummaryDocument.svelte';
 	import { formatSekMonth, summaryFieldLabel } from '#lib/finance/summary.ts';
@@ -153,12 +154,19 @@
 	let linkMore = $derived(shareProblem === 'label' || shareProblem === 'days');
 	let days = $derived(shareValues?.days ?? String(data.linkDays.default));
 
-	/** The introduction, folded beside the choices; a link to it opens it. */
+	/** The introduction, folded beside the choices; a link to either opens it. */
 	let introOpen = $state(false);
-	function toLinked() {
+	async function toLinked() {
 		if (location.hash === '#intro') introOpen = true;
+		if (location.hash !== '#choose-guarantor') return;
+		choosing = true;
+		await tick();
+		// Its own field, among many that look the same.
+		const field = document.getElementById('choose-guarantor');
+		field?.scrollIntoView({ block: 'center' });
+		field?.focus({ preventScroll: true });
 	}
-	afterNavigate(toLinked);
+	afterNavigate(() => void toLinked());
 
 	const gapText: Record<SummaryGap, (inputs: { name: string }) => string> = {
 		employment: m.summary_missing_employment,
@@ -277,9 +285,15 @@
 			<fieldset class="plain">
 				<legend>{legend}</legend>
 				<div class="choice-grid">
-					{#each SUMMARY_FIELD_PARTS[part] as field (field)}
+					{#each withGuarantor(SUMMARY_FIELD_PARTS[part], data.household.has_guarantor) as field (field)}
 						<label class="checkbox">
-							<input type="checkbox" name="f" value={field} checked={chosen.has(field)} />
+							<input
+								id={field === 'guarantor' ? 'choose-guarantor' : undefined}
+								type="checkbox"
+								name="f"
+								value={field}
+								checked={chosen.has(field)}
+							/>
 							{summaryFieldLabel(field)}
 						</label>
 					{/each}
@@ -340,8 +354,10 @@
 		<span role="status" id="choices-count" tabindex="-1">
 			{m.summary_shows_count({
 				count: shownParts(options),
-				total: SUMMARY_FIELDS.length + 1
+				total: withGuarantor(SUMMARY_FIELDS, data.household.has_guarantor).length + 1
 			})}
+			<!-- Beside the boxes, since these do not save as the ones on Om er do. -->
+			{#if !data.inUse && !data.doc.empty}{m.summary_not_standard()}{/if}
 		</span>
 		<a href="#preview">{m.summary_to_preview()}</a>
 		{#if !data.inUse && !data.doc.empty}

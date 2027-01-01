@@ -7,6 +7,7 @@ import {
 	presetOptions,
 	summaryGaps,
 	summaryQuery,
+	withGuarantor,
 	type SummaryOptions,
 	type SummaryPreset
 } from '#lib/finance/finance.ts';
@@ -30,11 +31,17 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	// The household's saved defaults decide a first visit's options.
 	const household = await locals.supabase
 		.from('household')
-		.select('summary_fields, summary_language')
+		.select('summary_fields, summary_language, has_guarantor')
 		.maybeSingle();
 	if (household.error) console.error('Summary defaults failed', household.error.message);
-	const preset = household.data ?? { summary_fields: null, summary_language: null };
-	const options = parseSummaryOptions(url.searchParams, getLocale(), preset);
+	const hasGuarantor = household.data?.has_guarantor ?? false;
+	const saved = household.data?.summary_fields ?? null;
+	const preset: SummaryPreset = {
+		summary_fields: saved && withGuarantor(saved, hasGuarantor),
+		summary_language: household.data?.summary_language ?? null
+	};
+	const chosen = parseSummaryOptions(url.searchParams, getLocale(), preset);
+	const options = { ...chosen, fields: withGuarantor(chosen.fields, hasGuarantor) };
 
 	const [preview, links, views, templates, members, finances, photos] = await Promise.all([
 		locals.supabase.rpc('preview_summary', { p_fields: options.fields, p_rent: options.rent }),

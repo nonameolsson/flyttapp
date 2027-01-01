@@ -592,7 +592,9 @@
 	const ABOUT_FIELDS = AI_SUMMARY_FIELDS.filter((field) =>
 		SUMMARY_FIELD_PARTS.about.includes(field)
 	);
-	const MONEY_FIELDS = SUMMARY_FIELD_PARTS.money;
+	const MONEY_FIELDS = AI_SUMMARY_FIELDS.filter((field) =>
+		SUMMARY_FIELD_PARTS.money.includes(field)
+	);
 
 	// The fields start from the household's saved summary defaults; only the
 	// ticked ones are sent.
