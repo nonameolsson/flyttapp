@@ -128,6 +128,8 @@ describe('a search that is over', () => {
 	it('finds Hitta under Vi, and its hidden homes under Hitta', () => {
 		expect(back('/(app)')?.href).toBe('/us');
 		expect(back('/(app)', { view: 'not-interested' })?.href).toBe('/');
+		expect(back('/(app)/search')?.href).toBe('/');
+		expect(back('/(app)/search/areas')?.href).toBe('/');
 	});
 
 	it('never leads to Hitta, which has no tab', () => {

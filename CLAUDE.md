@@ -233,7 +233,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   application (issue #220), one rule for the reminder (kind `follow_up`), the listing
   page's Now card and På gång (`isSilent()`). Counted from Applied, the latest sent
   letter (`isSentNote()`; `pending_reminders()` knows such notes by their first words),
-  the last application day or `listing.kept_waiting_at` (`keep_waiting()`).
+  the last application day or `listing.kept_waiting_at` (`keep_waiting()`; `kept_waiting_by` is who chose to).
 - An offer's last day to answer is `listing_status.answer_by`, only with
   `offered` (issue #270): reminded as kind `answer`, and what saying no or
   signing costs is `offerRulesFor()` in `src/lib/landlord-notes.ts`, only as a

@@ -8,13 +8,13 @@ import { formText } from '#lib/form.ts';
 export async function answerSearch({ request, locals }: RequestEvent) {
 	const form = await request.formData();
 	const over = formText(form, 'over');
-	if (over !== 'yes' && over !== 'no' && over !== 'undo') return fail(400, { actionError: true });
+	if (over !== 'yes' && over !== 'no' && over !== 'undo') return fail(400, { searchError: true });
 	const { data: home } = await locals.supabase
 		.from('listing')
 		.select('id')
 		.eq('id', formText(form, 'listing'))
 		.maybeSingle();
-	if (!home) return fail(404, { actionError: true });
+	if (!home) return fail(404, { searchError: true });
 	const { error } = await locals.supabase
 		.from('user_preferences')
 		.update({
@@ -25,7 +25,7 @@ export async function answerSearch({ request, locals }: RequestEvent) {
 		.eq('user_id', locals.user!.id);
 	if (error) {
 		console.error('Saving whether the search is over failed', error.code, error.message);
-		return fail(500, { actionError: true });
+		return fail(500, { searchError: true });
 	}
 	return over === 'undo' ? { searchAsked: true } : { searchOver: over === 'yes' };
 }
