@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Fixed — Qasa och Boio är pausade
+
+Appen hämtar inga nya bostäder från Qasa och Boio just nu, och säger det där ni väljer källor.
+
+Bostäder ni redan har därifrån ligger kvar, men de uppdateras inte. Kolla annonsen innan ni hör av er. Hyresvärdarnas egna sidor läses som förut, och bostäder ni hittar själva kan ni lägga till.
+
+Spec: 5, 7.1, 7.10, 7.22. Page: /search/areas.
+
 ## 2027-01-01 — Added — Färdiga meddelanden till vännerna som hjälper till
 
 Under Medhjälpare finns meddelanden till vännerna som ni kan ändra och skicka i er gruppchatt.
