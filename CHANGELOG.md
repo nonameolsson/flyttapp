@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Bland listorna för flytten kan ni nu hålla reda på vilka ni ska meddela er nya adress, och vilka som redan vet.
 
-Öppna Listor på Flytten och välj Meddela. Där står vilka som får veta genom Skatteverket, så att ni slipper höra av er till dem. Förslagen läggs till med ett tryck, och har ni var sin arbetsgivare frågar appen vems det gäller. Det finns också ett meddelande med adressen och dagen, på svenska eller engelska, att kopiera till vänner och familj.
+Öppna Listor på Flytten och välj Meddela. Där står vilka som får veta genom Skatteverket, så att ni slipper höra av er till dem. Förslagen läggs till med ett tryck, och har ni var sin arbetsgivare frågar appen vems det gäller. Skriv hela adressen en gång, så finns den hos er båda, i ett färdigt meddelande att skicka till vänner och familj.
 
 Spec: 7.19, 8.
 

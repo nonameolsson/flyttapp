@@ -33,7 +33,8 @@
 		onopen,
 		onchange,
 		onremove,
-		onanswered
+		onanswered,
+		onwrite
 	}: {
 		item: MoveItem;
 		/** The signed-in member first. */
@@ -47,6 +48,8 @@
 		onchange: (fields: ItemDetails & { name?: string }) => void;
 		onremove: () => void;
 		onanswered: () => void;
+		/** Leads to the ready message, on the row it is for. */
+		onwrite?: () => void;
 	} = $props();
 
 	type TextField = 'name' | 'room' | 'note' | 'link';
@@ -61,6 +64,8 @@
 	const facts = $derived(
 		item.done_at
 			? [
+					// Two members can have one each of the same.
+					telling && item.assignee_id && nameOf(item.assignee_id),
 					!buying && item.how === 'sell' && item.sold_for !== null
 						? m.lists_sold({ amount: kronor(item.sold_for) })
 						: null,
@@ -75,6 +80,11 @@
 					item.room,
 					item.assignee_id && nameOf(item.assignee_id)
 				]
+	);
+
+	/** Says which of two with the same name. */
+	const spoken = $derived(
+		telling && item.assignee_id ? `${item.name} (${nameOf(item.assignee_id)})` : item.name
 	);
 
 	/** What is wrong, per field; the text stays as it was written. */
@@ -206,9 +216,7 @@
 		type="button"
 		class="tick"
 		id="tick-{item.id}"
-		aria-label={item.done_at
-			? m.lists_untick({ name: item.name })
-			: m.lists_tick({ name: item.name })}
+		aria-label={item.done_at ? m.lists_untick({ name: spoken }) : m.lists_tick({ name: spoken })}
 		onclick={ontick}
 	>
 		<span class="box">
@@ -268,6 +276,13 @@
 
 		{#if open}
 			<div class="details">
+				{#if onwrite}
+					<div class="write">
+						<button type="button" class="secondary" onclick={onwrite}>
+							{m.lists_message_write()}
+						</button>
+					</div>
+				{/if}
 				{#if buying}
 					{@render choices(
 						m.lists_needed(),

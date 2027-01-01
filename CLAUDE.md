@@ -459,7 +459,8 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   that is not streamed.
 - `src/lib/move-lists.ts`: the shared lists for a move (issue #394, spec 7.19), what to buy,
   what to get rid of and who to tell the new address (issue #395; `withoutOwn()`, `WhoKnows.svelte`, whose text is from
-  Skatteverket's page, `AddressMessage.svelte`) (table `move_item`), `src/routes/(app)/listings/[id]/move/lists/`: what the lists
+  Skatteverket's page, as are the names in `toldAnyway()`; `AddressMessage.svelte`, with the full address in
+  `move_plan.new_address` and the changed text kept by `src/lib/address-message.ts`) (table `move_item`), `src/routes/(app)/listings/[id]/move/lists/`: what the lists
   say and what the browser keeps; `src/lib/server/move-lists.ts` saves one change at a time from
   `list-sync.svelte.ts`, which is the boxes' queue without its questions: the last change to a field
   counts, the first tick does. The open list is `?list=`, which `load` does not read.

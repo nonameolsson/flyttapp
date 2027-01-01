@@ -45,13 +45,17 @@ export const tellSuggestions: { name: () => string; own?: true }[] = [
 
 /** The new address, to send to friends and family; the member changes and sends it. */
 export function addressMessage(
-	home: { address: string | null; moveIn: string; several: boolean },
+	home: { address: string; moveIn: string; several: boolean; moved: boolean },
 	locale: Language
 ): string {
 	const words = {
-		address: home.address?.trim() || m.lists_message_no_address({}, { locale }),
+		address: home.address || m.lists_message_no_address({}, { locale }),
 		date: formatQueueDate(home.moveIn, locale)
 	};
+	if (home.moved)
+		return home.several
+			? m.lists_message_we_moved(words, { locale })
+			: m.lists_message_one_moved(words, { locale });
 	return home.several
 		? m.lists_message_we(words, { locale })
 		: m.lists_message_one(words, { locale });

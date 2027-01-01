@@ -54,6 +54,7 @@
 		max-width: 36rem;
 		margin-bottom: 0.9rem;
 		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	p {

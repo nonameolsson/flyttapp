@@ -276,6 +276,27 @@ export const withoutOwn = (
 		: members.filter((id) => !there.some((item) => item.assignee_id === id));
 };
 
+/**
+ * Whether Skatteverket tells them, or is the one to tell: the authorities that
+ * `WhoKnows.svelte` names. Only their own names, never a guess from a part of one.
+ */
+export function toldAnyway(name: string): 'skatteverket' | 'authority' | null {
+	const said = plain(name);
+	if (said === 'skatteverket') return 'skatteverket';
+	return [
+		'försäkringskassan',
+		'pensionsmyndigheten',
+		'csn',
+		'arbetsförmedlingen',
+		'transportstyrelsen'
+	].includes(said)
+		? 'authority'
+		: null;
+}
+
+/** Whether two names say the same thing. */
+export const sameName = (a: string, b: string) => plain(a) === plain(b);
+
 /** The things in a pasted list, one per line, without its bullets, boxes and numbers. */
 export const pastedNames = (text: string): string[] =>
 	text

@@ -16,6 +16,7 @@ import {
 	shownItems,
 	withoutOwn,
 	soldFor,
+	toldAnyway,
 	webAddress,
 	withoutSent,
 	type MoveItem,
@@ -268,5 +269,18 @@ describe('kept on the device', () => {
 		expect(kept.size).toBe(2);
 		dropKeptLists(storage, 'all', now);
 		expect([...kept.keys()]).toEqual(['other']);
+	});
+});
+
+describe('toldAnyway', () => {
+	it('knows the authorities by their whole name, however it is written', () => {
+		expect(toldAnyway(' försäkringskassan ')).toBe('authority');
+		expect(toldAnyway('CSN')).toBe('authority');
+		expect(toldAnyway('Skatteverket')).toBe('skatteverket');
+	});
+
+	it('guesses nothing', () => {
+		for (const name of ['Arbetsgivare', 'Banken', 'Min handläggare på CSN', ''])
+			expect(toldAnyway(name)).toBeNull();
 	});
 });

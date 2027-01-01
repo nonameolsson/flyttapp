@@ -139,7 +139,27 @@ select test.assert_raises(
 );
 delete from public.move_item where name like 'Sak %';
 
+-- The new address in full is both members', and nobody else's (issue #395).
+update public.move_plan set new_address = 'Storgatan 1, 123 45 Byen' where id = :'plan';
+select test.assert_raises(
+	'update public.move_plan set new_address = '' ''', 'move_plan_new_address_check', 'not an empty one'
+);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000039a2"}', false);
+select test.assert(
+	(select new_address = 'Storgatan 1, 123 45 Byen' from public.move_plan where id = :'plan'),
+	'Bea sees the address'
+);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000039a3"}', false);
+with changed as (update public.move_plan set new_address = 'Mitt' where id = :'plan' returning 1)
+select test.assert((select count(*) = 0 from changed), 'Cleo changes no address');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000039a1"}', false);
+
 select public.export_my_data()::jsonb as ada \gset
+select test.assert(
+	(select p ->> 'new_address' = 'Storgatan 1, 123 45 Byen'
+		from jsonb_array_elements((:'ada'::jsonb) -> 'move_plan') p),
+	'the export has the address'
+);
 select test.assert(
 	(select jsonb_array_length(p -> 'move_item') = 2
 			and p #>> '{move_item,1,name}' = 'Bokhylla'
