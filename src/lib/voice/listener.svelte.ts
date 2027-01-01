@@ -1,4 +1,4 @@
-import { Microphone, SOUND_CONFIG, type SoundFormat } from './microphone.ts';
+import { BYTES_PER_SECOND, Microphone, SOUND_CONFIG, type SoundFormat } from './microphone.ts';
 import { hear, NOTHING_HEARD, parseMessage, type Transcript } from './transcript.ts';
 
 /**
@@ -14,6 +14,18 @@ const MODEL = 'stt-rt-v6';
 export const QUIET_MS = 120_000;
 /** The last words have this long to arrive once the microphone is off. */
 const LAST_WORDS_MS = 4_000;
+/** The connection has this long to come once the microphone is open. */
+const START_MS = 10_000;
+/**
+ * Stops by itself a little before the connection may last no longer
+ * (`MAX_LISTENING_SECONDS` in `src/lib/server/soniox.ts`).
+ */
+const LONGEST_MS = 29 * 60_000;
+/** This much sound that does not leave the phone means that the reception is gone. */
+const STUCK_SECONDS = 4;
+
+/** Why it stopped without being asked to. */
+export type StopReason = 'quiet' | 'hidden' | 'limit';
 
 export type ListenProblem =
 	/** No permission for the microphone. */
@@ -49,11 +61,17 @@ type Options = {
 	terms?: string[];
 	/** A phrase is done: the speaker paused. */
 	onphrase?: (phrase: string) => void;
+	/** It stopped by itself. */
+	onstopped?: (why: StopReason) => void;
 };
 
 export class Listener {
 	state = $state<'off' | 'starting' | 'listening' | 'stopping'>('off');
 	problem = $state<ListenProblem | null>(null);
+	/** Why it stopped, when nobody tapped. */
+	stopped = $state<StopReason | null>(null);
+	/** Hears nothing just now, as the app itself talks. */
+	muted = $state(false);
 	heard = $state.raw<Transcript>(NOTHING_HEARD);
 	/** From the tap until Soniox could hear. */
 	readyMs = $state<number | null>(null);
@@ -66,6 +84,9 @@ export class Listener {
 	#run = 0;
 	#quiet: ReturnType<typeof setTimeout> | undefined;
 	#lastWords: ReturnType<typeof setTimeout> | undefined;
+	#late: ReturnType<typeof setTimeout> | undefined;
+	#longest: ReturnType<typeof setTimeout> | undefined;
+	#reception: ReturnType<typeof setInterval> | undefined;
 	#lock: WakeLockSentinel | null = null;
 
 	constructor(options: Options) {
@@ -79,9 +100,14 @@ export class Listener {
 		const tapped = performance.now();
 		this.state = 'starting';
 		this.problem = null;
+		this.stopped = null;
 		this.readyMs = null;
 		try {
-			const open = this.#microphone.open(format);
+			const open = this.#microphone.open(format).then(() => {
+				// Not before: the member may take their time to allow the microphone.
+				if (run !== this.#run) return;
+				this.#late = setTimeout(() => this.#end('connection'), START_MS);
+			});
 			const [key] = await Promise.all([this.#options.key(), open]);
 			if (run !== this.#run) return;
 
@@ -109,6 +135,9 @@ export class Listener {
 				waiting = null;
 				first.forEach(send);
 				if (this.state !== 'starting') return;
+				clearTimeout(this.#late);
+				this.#longest = setTimeout(() => this.stop('limit'), LONGEST_MS);
+				this.#watchReception(socket, BYTES_PER_SECOND[format] * STUCK_SECONDS);
 				this.readyMs = Math.round(performance.now() - tapped);
 				this.state = 'listening';
 				this.#waitForWords();
@@ -128,12 +157,15 @@ export class Listener {
 		}
 	}
 
-	/** Stops listening; what was just said still arrives. */
-	stop() {
+	/** Stops listening; what was just said still arrives. Say why, unless it was a tap. */
+	stop(why: StopReason | null = null) {
+		if (this.state !== 'starting' && this.state !== 'listening') return;
+		this.stopped = why;
+		if (why) this.#options.onstopped?.(why);
 		if (this.state === 'starting') return this.#end(null);
-		if (this.state !== 'listening') return;
 		this.state = 'stopping';
-		clearTimeout(this.#quiet);
+		this.muted = false;
+		this.#clearTimers();
 		this.#microphone.stop();
 		// Soniox answers with the last words, and closes.
 		this.#socket?.send('');
@@ -142,7 +174,9 @@ export class Listener {
 
 	/** While the app itself talks. */
 	mute(muted: boolean) {
-		if (this.state === 'listening') this.#microphone.mute(muted);
+		if (this.state !== 'listening') return;
+		this.muted = muted;
+		this.#microphone.mute(muted);
 	}
 
 	/** Lets go of everything, when the page is left. */
@@ -167,12 +201,26 @@ export class Listener {
 
 	#waitForWords() {
 		clearTimeout(this.#quiet);
-		this.#quiet = setTimeout(() => this.stop(), QUIET_MS);
+		this.#quiet = setTimeout(() => this.stop('quiet'), QUIET_MS);
+	}
+
+	/** A lost connection can stay open for minutes without a word about it. */
+	#watchReception(socket: WebSocket, stuck: number) {
+		this.#reception = setInterval(() => {
+			if (!navigator.onLine || socket.bufferedAmount > stuck) this.#end('connection');
+		}, 1_000);
+	}
+
+	#clearTimers() {
+		clearTimeout(this.#quiet);
+		clearTimeout(this.#late);
+		clearTimeout(this.#longest);
+		clearInterval(this.#reception);
 	}
 
 	#end(problem: ListenProblem | null) {
 		this.#run += 1;
-		clearTimeout(this.#quiet);
+		this.#clearTimers();
 		clearTimeout(this.#lastWords);
 		const socket = this.#socket;
 		this.#socket = null;
@@ -188,6 +236,7 @@ export class Listener {
 		});
 		for (const phrase of this.heard.phrases.slice(before)) this.#options.onphrase?.(phrase);
 		this.problem = problem;
+		this.muted = false;
 		this.state = 'off';
 	}
 

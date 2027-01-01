@@ -21,6 +21,12 @@ export function canRecordWebm(): boolean {
 	return typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(WEBM);
 }
 
+/** About how much sound a second is, in bytes. */
+export const BYTES_PER_SECOND = { pcm: 32_000, webm: 4_000 } as const satisfies Record<
+	SoundFormat,
+	number
+>;
+
 /** What Soniox has to know about the sound. */
 export const SOUND_CONFIG = {
 	pcm: { audio_format: 'pcm_s16le', sample_rate: 16_000, num_channels: 1 },
@@ -29,20 +35,34 @@ export const SOUND_CONFIG = {
 
 export class Microphone {
 	#stream: MediaStream | null = null;
+	/** Waiting for the phone to open it, or for the member to allow it. */
+	#asking: Promise<void> | null = null;
+	#closed = false;
 	#context: AudioContext | null = null;
 	#stop: (() => void) | null = null;
 
 	/** Call straight from a tap: a browser starts no sound by itself. */
 	async open(format: SoundFormat): Promise<void> {
+		this.#closed = false;
 		if (format === 'pcm') {
 			this.#context ??= new AudioContext();
 			void this.#context.resume();
 		}
 		if (this.#stream?.getTracks().every((track) => track.readyState === 'live')) return;
-		this.#stream = await navigator.mediaDevices.getUserMedia({
+		this.#asking ??= this.#ask().finally(() => (this.#asking = null));
+		await this.#asking;
+		if (format === 'pcm') await this.#context?.resume();
+	}
+
+	async #ask(): Promise<void> {
+		const stream = await navigator.mediaDevices.getUserMedia({
 			audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
 		});
-		if (format === 'pcm') await this.#context!.resume();
+		// It may come after the page was left, and nobody else would turn it off.
+		if (this.#closed) return stream.getTracks().forEach((track) => track.stop());
+		this.#stream = stream;
+		// Off until `record()`, which may never come: the member can have changed their mind.
+		this.mute(true);
 	}
 
 	/** Hands over the sound until `stop()`. */
@@ -90,6 +110,7 @@ export class Microphone {
 
 	/** Lets go of the microphone, when the page is left. */
 	close() {
+		this.#closed = true;
 		this.stop();
 		for (const track of this.#stream?.getTracks() ?? []) track.stop();
 		this.#stream = null;

@@ -4,7 +4,12 @@
 	import { isStandalone } from '#lib/install/state.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { Listener, ListenError, type ListenProblem } from '#lib/voice/listener.svelte.ts';
+	import {
+		Listener,
+		ListenError,
+		type ListenProblem,
+		type StopReason
+	} from '#lib/voice/listener.svelte.ts';
 	import { canRecordWebm, type SoundFormat } from '#lib/voice/microphone.ts';
 	import { beQuiet, canSpeak, say, unlockVoice } from '#lib/voice/speaker.ts';
 	import type { PageProps } from './$types';
@@ -47,10 +52,17 @@
 			if (key) return key;
 			throw new ListenError(problem === 'no_key' || problem === 'refused' ? problem : 'connection');
 		},
-		onphrase: (phrase) => void answer(phrase)
+		onphrase: () => void answer(),
+		// The phone may lie on a table, where nobody reads that it stopped.
+		onstopped: (why) => {
+			if (answers && why !== 'hidden') void say(stopText[why](), voice());
+		}
 	});
 	const on = $derived(listener.state === 'starting' || listener.state === 'listening');
 	const now = $derived(listener.heard.settled + listener.heard.guess);
+	/** The newest first, where it is seen without scrolling. */
+	const phrases = $derived(listener.heard.phrases.map((text, i) => ({ text, i })).reverse());
+	const voice = () => (getLocale() === 'en' ? 'en-US' : 'sv-SE');
 
 	onMount(() => {
 		webm = canRecordWebm();
@@ -59,7 +71,7 @@
 		ready = true;
 		// Behind another app the phone turns the microphone off anyway.
 		const hidden = () => {
-			if (document.visibilityState === 'hidden') listener.stop();
+			if (document.visibilityState === 'hidden') listener.stop('hidden');
 		};
 		document.addEventListener('visibilitychange', hidden);
 		return () => {
@@ -70,6 +82,7 @@
 	});
 
 	function toggle() {
+		if (listener.state === 'stopping') return;
 		if (on) {
 			beQuiet();
 			return listener.stop();
@@ -78,16 +91,19 @@
 		void listener.start(getLocale() === 'en' ? 'en' : 'sv', format);
 	}
 
-	let talking = 0;
-	async function answer(phrase: string) {
-		if (!answers || listener.state !== 'listening') return;
-		// Or the app would hear itself.
-		talking += 1;
+	async function answer() {
+		if (!answers || listener.state !== 'listening' || listener.muted) return;
+		// Or the app would hear itself. Short, as nothing else is heard meanwhile.
 		listener.mute(true);
-		await say(phrase, getLocale() === 'en' ? 'en-US' : 'sv-SE');
-		talking -= 1;
-		if (talking === 0) listener.mute(false);
+		await say(m.voice_test_answer(), voice());
+		listener.mute(false);
 	}
+
+	const stopText: Record<StopReason, () => string> = {
+		quiet: () => m.voice_stopped_quiet(),
+		hidden: () => m.voice_stopped_hidden(),
+		limit: () => m.voice_stopped_limit()
+	};
 
 	const problemText: Record<ListenProblem, () => string> = {
 		blocked: () => m.voice_blocked(),
@@ -120,16 +136,23 @@
 	<button
 		type="button"
 		class:secondary={on}
-		disabled={!ready || !data.keySet || listener.state === 'stopping'}
+		disabled={!ready || !data.keySet}
+		aria-disabled={listener.state === 'stopping' || undefined}
 		onclick={toggle}
 	>
 		{on ? m.speech_stop() : m.voice_test_start()}
 	</button>
-	<p class="state" role="status">
-		{#if listener.state === 'starting'}{m.voice_starting()}
-		{:else if listener.state === 'listening'}{m.speech_listening()}
-		{:else if listener.state === 'stopping'}{m.voice_stopping()}{/if}
-	</p>
+	<div class="state">
+		<span role="status">
+			{#if listener.state === 'starting'}{m.voice_starting()}
+			{:else if listener.state === 'listening'}{listener.muted
+					? m.voice_answering()
+					: m.speech_listening()}
+			{:else if listener.state === 'stopping'}{m.voice_stopping()}
+			{:else if listener.stopped}{stopText[listener.stopped]()}{/if}
+		</span>
+		{#if now}<span class="now muted">{now}</span>{/if}
+	</div>
 	{#if listener.problem}
 		<p class="error" role="alert">{problemText[listener.problem]()}</p>
 	{/if}
@@ -138,18 +161,17 @@
 
 <section class="card" aria-labelledby="voice-heard">
 	<h2 id="voice-heard">{m.voice_test_heard()}</h2>
-	{#if listener.heard.phrases.length === 0 && !now}
+	{#if phrases.length === 0}
 		<p class="muted">{m.voice_test_heard_nothing()}</p>
 	{:else}
-		<ol>
-			{#each listener.heard.phrases as phrase, i (i)}<li>{phrase}</li>{/each}
-			{#if now}<li class="now muted">{now}</li>{/if}
+		<ol reversed>
+			{#each phrases as { text, i } (i)}<li>{text}</li>{/each}
 		</ol>
 	{/if}
 	<dl>
 		<div>
 			<dt>{m.voice_test_ready()}</dt>
-			<dd>
+			<dd class="figure">
 				{listener.readyMs === null
 					? '–'
 					: m.voice_test_seconds({ seconds: number(listener.readyMs / 1000, 1) })}
@@ -157,7 +179,9 @@
 		</div>
 		<div>
 			<dt>{m.voice_test_sent()}</dt>
-			<dd>{m.voice_test_megabytes({ size: number(listener.sentBytes / 1_000_000, 2) })}</dd>
+			<dd class="figure">
+				{m.voice_test_megabytes({ size: number(listener.sentBytes / 1_000_000, 2) })}
+			</dd>
 		</div>
 		<div>
 			<dt>{m.voice_test_opened_as()}</dt>
@@ -197,6 +221,11 @@
 	.state {
 		min-height: 1lh;
 		margin-block: 0.5rem;
+		overflow-wrap: anywhere;
+	}
+
+	button[aria-disabled='true'] {
+		opacity: 0.6;
 	}
 
 	ol {
