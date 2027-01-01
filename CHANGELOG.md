@@ -13,6 +13,7 @@ Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan
 Överst står vilket rum du är i, och namn med en pil visar åt vilket håll nästa rum ligger. Väggar stoppar dig, men möbler gör det inte.
 
 Spec: 7.21.
+
 ## 2027-01-01 — Added — Fråga varandra om en bostad
 
 Du kan fråga den andra i hushållet vad den tycker om en bostad, och svaret ges med ett tryck.
