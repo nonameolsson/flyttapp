@@ -13,6 +13,7 @@ Tryck på golvet för att gå dit, och dra i bilden för att se dig om. På dato
 Det fungerar likadant för den som har fått en länk till 3D-vyn.
 
 Spec: 7.21.
+
 ## 2027-01-01 — Added — Se vad som saknas innan ni söker
 
 På en bostad ni inte har sökt än står nu vilka papper som saknas eller är för gamla, och vems de är.
