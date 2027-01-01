@@ -9,7 +9,10 @@ import type { Database } from '#lib/supabase/database.types.ts';
  */
 
 type Row = Database['public']['Tables']['move_item']['Row'];
-export type MoveItem = Omit<Row, 'plan_id' | 'household_id'>;
+export type MoveItem = Omit<Row, 'plan_id' | 'household_id'> & {
+	/** The size of the piece of furniture it is about (issue #358), for the ad. */
+	furniture: { width_cm: number; depth_cm: number } | null;
+};
 
 export const LISTS = ['buy', 'part', 'tell'] as const;
 export type ListName = (typeof LISTS)[number];
@@ -188,6 +191,8 @@ const NOTHING = {
 	how: null,
 	assignee_id: null,
 	note: null,
+	furniture_id: null,
+	furniture: null,
 	done_at: null,
 	done_by: null
 };

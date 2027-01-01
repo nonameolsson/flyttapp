@@ -727,6 +727,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`parseListingForm()` and `listingFormValues()`) and in the edit page's `select`.
 - `src/routes/(app)/us/furniture/`: Vi > Era möbler, the household's furniture list (spec 7.21), the only
   place where furniture is added, changed or removed. `?home=<id>&plan=n` is the drawing it was opened from.
+  What becomes of a piece (issue #358) is `furniture.choice` (`src/lib/furniture-choice.ts`); `coming` follows it by
+  trigger, and so does its row on the shared lists (`move_item.furniture_id`, `private.list_furniture()`): never write
+  either from the app. Sold and the like is `isGone()`, also when its row is tidied away. What is not in the new home is left out of every drawing, its place kept.
 - `src/lib/furniture.ts`: "Does our furniture fit?" (spec 7.21): the scale a member
   sets with a line (`drawingWidthCm()`), positions as shares of the drawing, the
   forms. The page is `src/routes/(app)/listings/[id]/furniture/`: `PlanBoard.svelte`

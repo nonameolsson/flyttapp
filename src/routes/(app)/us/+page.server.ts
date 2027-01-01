@@ -1,3 +1,5 @@
+import { isGone, leftToDecide } from '#lib/furniture-choice.ts';
+import { loadCurrentMove } from '#lib/server/move-plan.ts';
 import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { SHIPPED } from '#lib/changelog/shipped.ts';
@@ -22,6 +24,8 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		checks,
 		links,
 		furniture,
+		listed,
+		current,
 		places,
 		queues,
 		preferences,
@@ -37,7 +41,12 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 			.select('id', { count: 'exact', head: true })
 			.is('revoked_at', null)
 			.gt('expires_at', new Date().toISOString()),
-		supabase.from('furniture').select('id'),
+		supabase.from('furniture').select('id, choice'),
+		supabase
+			.from('move_item')
+			.select('furniture_id, list, done_at')
+			.not('furniture_id', 'is', null),
+		loadCurrentMove(supabase, me),
 		supabase.from('place').select('id').eq('is_default', false),
 		supabase
 			.from('housing_queue')
@@ -60,6 +69,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 		checks,
 		links,
 		furniture,
+		listed,
 		places,
 		queues,
 		preferences,
@@ -77,13 +87,21 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 					today
 				)
 			: null;
+	const rows = new Map((listed.data ?? []).map((item) => [item.furniture_id, item]));
+	// What is sold or thrown out is no longer theirs.
+	const there = furniture.data?.filter(
+		({ id, choice }) =>
+			!isGone(choice, rows.get(id), Boolean(current?.move?.plan) && Boolean(listed.data))
+	);
 	return {
 		members: (members.data ?? []).map((p) => ({ id: p.id, name: p.display_name || p.email })),
 		waiting: (waiting.data ?? []).length,
 		readiness: readiness && papersLeft(readiness),
 		/** Links to the landlord summary that still open. */
 		links: links.error ? null : (links.count ?? 0),
-		furniture: furniture.data?.length ?? null,
+		furniture: there?.length ?? null,
+		/** How many pieces nobody has decided about, while there is a move. */
+		undecided: current?.move && there ? leftToDecide(there) : 0,
 		places: places.data?.length ?? null,
 		queues: queues.data,
 		today,
