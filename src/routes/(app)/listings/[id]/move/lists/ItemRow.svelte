@@ -33,7 +33,8 @@
 		onopen,
 		onchange,
 		onremove,
-		onanswered
+		onanswered,
+		onwrite
 	}: {
 		item: MoveItem;
 		/** The signed-in member first. */
@@ -47,12 +48,15 @@
 		onchange: (fields: ItemDetails & { name?: string }) => void;
 		onremove: () => void;
 		onanswered: () => void;
+		/** Leads to the ready message, on the row it is for. */
+		onwrite?: () => void;
 	} = $props();
 
 	type TextField = 'name' | 'room' | 'note' | 'link';
 	type NumberField = 'quantity' | 'price' | 'sold_for';
 
 	const buying = $derived(item.list === 'buy');
+	const telling = $derived(item.list === 'tell');
 	const nameOf = (id: string | null) =>
 		members.find((member) => member.id === id)?.name ?? m.member_unknown();
 
@@ -60,6 +64,8 @@
 	const facts = $derived(
 		item.done_at
 			? [
+					// Two members can have one each of the same.
+					telling && item.assignee_id && nameOf(item.assignee_id),
 					!buying && item.how === 'sell' && item.sold_for !== null
 						? m.lists_sold({ amount: kronor(item.sold_for) })
 						: null,
@@ -76,6 +82,11 @@
 				]
 	);
 
+	/** Says which of two with the same name. */
+	const spoken = $derived(
+		telling && item.assignee_id ? `${item.name} (${nameOf(item.assignee_id)})` : item.name
+	);
+
 	/** What is wrong, per field; the text stays as it was written. */
 	let errors = $state<Partial<Record<TextField | NumberField, string>>>({});
 	let copied = $state<boolean | null>(null);
@@ -90,7 +101,9 @@
 				: problem
 					? text
 						? m.lists_error_long({ max })
-						: m.lists_name_missing()
+						: telling
+							? m.lists_name_missing_tell()
+							: m.lists_name_missing()
 					: field === 'link' && text && !link
 						? m.lists_error_link()
 						: undefined;
@@ -203,9 +216,7 @@
 		type="button"
 		class="tick"
 		id="tick-{item.id}"
-		aria-label={item.done_at
-			? m.lists_untick({ name: item.name })
-			: m.lists_tick({ name: item.name })}
+		aria-label={item.done_at ? m.lists_untick({ name: spoken }) : m.lists_tick({ name: spoken })}
 		onclick={ontick}
 	>
 		<span class="box">
@@ -265,6 +276,13 @@
 
 		{#if open}
 			<div class="details">
+				{#if onwrite}
+					<div class="write">
+						<button type="button" class="secondary" onclick={onwrite}>
+							{m.lists_message_write()}
+						</button>
+					</div>
+				{/if}
 				{#if buying}
 					{@render choices(
 						m.lists_needed(),
@@ -272,7 +290,7 @@
 						item.needed,
 						(value) => onchange({ needed: value as MoveItem['needed'] })
 					)}
-				{:else}
+				{:else if !telling}
 					{@render choices(
 						m.lists_how(),
 						HOWS.map((value) => ({ value, label: hows[value]() })),
@@ -282,7 +300,7 @@
 				{/if}
 				{#if members.length > 1}
 					{@render choices(
-						buying ? m.lists_who_buy() : m.lists_who_part(),
+						buying ? m.lists_who_buy() : telling ? m.lists_who_tell() : m.lists_who_part(),
 						members.map(({ id, name }) => ({ value: id, label: name })),
 						item.assignee_id,
 						(value) => onchange({ assignee_id: value })
@@ -321,13 +339,15 @@
 							aria-describedby="note-hint-{item.id}{errors.note ? ` note-error-${item.id}` : ''}"
 							onchange={(event) => saveText('note', MAX_NOTE, event.currentTarget.value)}
 						></textarea>
-						<p class="muted small" id="note-hint-{item.id}">{m.lists_note_hint()}</p>
+						<p class="muted small" id="note-hint-{item.id}">
+							{telling ? m.lists_note_hint_tell() : m.lists_note_hint()}
+						</p>
 						{#if errors.note}
 							<p class="field-error" role="alert" id="note-error-{item.id}">{errors.note}</p>
 						{/if}
 					</div>
 				{/if}
-				{@render text('name', m.lists_name(), MAX_NAME)}
+				{@render text('name', telling ? m.lists_name_tell() : m.lists_name(), MAX_NAME)}
 				<div class="ways">
 					<button type="button" class="secondary" onclick={onopen}>{m.lists_close()}</button>
 					<button type="button" class="link" onclick={onremove}>{m.lists_remove()}</button>

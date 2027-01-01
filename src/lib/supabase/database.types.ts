@@ -1192,7 +1192,7 @@ export type Database = {
 			move_plan: {
 				Row: MovePlanRow;
 				Insert: { listing_id: string; move_in_on: string };
-				Update: { move_in_on?: string };
+				Update: { move_in_on?: string; new_address?: string | null };
 				Relationships: [
 					{
 						foreignKeyName: 'move_plan_listing_id_fkey';
@@ -1811,7 +1811,7 @@ export type Database = {
 					id: string;
 					plan_id: string;
 					household_id: string;
-					list: 'buy' | 'part';
+					list: 'buy' | 'part' | 'tell';
 					name: string;
 					quantity: number | null;
 					/** Kronor: at most this to buy, or what is asked for it. */
@@ -1831,7 +1831,7 @@ export type Database = {
 				Insert: {
 					id: string;
 					plan_id: string;
-					list: 'buy' | 'part';
+					list: 'buy' | 'part' | 'tell';
 					name: string;
 				} & MoveItemFields;
 				Update: { name?: string; done_at?: string | null } & MoveItemFields;
@@ -3377,6 +3377,8 @@ export type MovePlanRow = {
 	household_id: string;
 	listing_id: string;
 	move_in_on: string;
+	/** In full, as the household wrote it; null until then. */
+	new_address: string | null;
 	created_by: string | null;
 	created_at: string;
 	updated_at: string;

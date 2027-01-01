@@ -16,6 +16,7 @@
 	import { showAppBadge } from '#lib/notifications/app-badge.ts';
 	import { dropKeptInspections } from '#lib/inspection.ts';
 	import { dropKeptBoxes } from '#lib/moving-boxes.ts';
+	import { dropAddressMessages } from '#lib/address-message.ts';
 	import { dropKeptLists } from '#lib/move-lists.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropQueueVisits } from '#lib/queue-visits.ts';
@@ -72,6 +73,7 @@
 			dropKeptInspections(localStorage, left ? 'all' : 'old');
 			dropKeptBoxes(localStorage, left ? 'all' : 'old');
 			dropKeptLists(localStorage, left ? 'all' : 'old');
+			dropAddressMessages(localStorage, left ? 'all' : 'old');
 			void dropKeptPhotos(left ? 'all' : 'old').catch(() => {});
 		} catch {
 			// Storage off: nothing was kept.
