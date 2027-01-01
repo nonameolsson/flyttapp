@@ -24,3 +24,12 @@ it gets a tab of its own, and only then.
   the other one's plan is found on its page.
 - **Addresses did not change**, so notices already sent and labels already
   printed still work.
+
+Added 2027-01-01, after a design critique:
+
+- **The next task is ticked on the tab.** It used to lead to the plan for that,
+  three taps for one thing.
+- **The tab has a dot until it is opened**, as nobody asked for it. This is
+  remembered on the device, not on the account, so a second device shows it once.
+- **A started inspection is not a done one.** It is the household's proof of the
+  home's condition, so the row counts the rooms looked at.

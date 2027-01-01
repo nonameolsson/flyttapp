@@ -299,6 +299,21 @@ export function groupOf(
 	return isThisWeek(task.due_on, today) ? 'week' : 'later';
 }
 
+/**
+ * A day as it is said near today: "onsdag 6 januari" within a week, "20 januari"
+ * this year, and with its year otherwise. Today and tomorrow have words of their own.
+ */
+export function nearDate(day: string, today: string, language: Language): string {
+	const away = daysBetween(today, day);
+	return new Intl.DateTimeFormat(language === 'sv' ? 'sv-SE' : 'en-GB', {
+		...(away > 1 && away < 7 ? { weekday: 'long' } : {}),
+		day: 'numeric',
+		month: 'long',
+		...(day.slice(0, 4) === today.slice(0, 4) || (away > 1 && away < 7) ? {} : { year: 'numeric' }),
+		timeZone: 'UTC'
+	}).format(new Date(`${day}T12:00:00Z`));
+}
+
 const isThisWeek = (day: string, today: string) => daysBetween(today, day) < 7;
 
 function byDate(a: Dated, b: Dated): number {
@@ -373,7 +388,8 @@ export type PlanState = {
 	late: number;
 	/**
 	 * The open task whose date comes first, before the other member's own when
-	 * `me` is given. One without a date only when no dated one is left.
+	 * `me` is given. One without a date only when no dated one is left, except the
+	 * deposit: the home depends on it, so it comes right after what is late.
 	 */
 	next: { id: string; due_on: string | null } | null;
 	/** Everything is done, or two weeks have passed since the move. */
@@ -394,12 +410,18 @@ export function planState(
 		.sort(byDate);
 	const first = (list: typeof open) =>
 		list.find((task) => me === null || !task.assignee_id || task.assignee_id === me) ?? list[0];
-	const next = first(dated) ?? first(open);
+	const isLate = (task: (typeof open)[number]) => groupOf(task, moveIn, today) === 'late';
+	const ranked = [
+		...dated.filter(isLate),
+		...open.filter((task) => task.kind === 'contract' && !task.due_on),
+		...dated.filter((task) => !isLate(task))
+	];
+	const next = first(ranked) ?? first(open);
 	const settled = daysBetween(moveIn, today) >= SEARCH_QUESTION_DAYS;
 	return {
 		done: tasks.length - open.length,
 		total: tasks.length,
-		late: dated.filter((task) => groupOf(task, moveIn, today) === 'late').length,
+		late: dated.filter(isLate).length,
 		next: next ? { id: next.id, due_on: next.due_on } : null,
 		// The last boxes can take a month, and say nothing about the search.
 		over: (tasks.length > 0 && open.every((task) => task.kind === 'boxes')) || settled,

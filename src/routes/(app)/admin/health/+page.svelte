@@ -15,7 +15,8 @@
 		adapter_issues: m.admin_env_feature_adapter_issues,
 		travel_times: m.admin_env_feature_travel_times,
 		transit: m.admin_env_feature_transit,
-		ai: m.admin_env_feature_ai
+		ai: m.admin_env_feature_ai,
+		voice: m.admin_env_feature_voice
 	};
 
 	/** "7 * * * *" in words; anything but an hourly job as it is written. */

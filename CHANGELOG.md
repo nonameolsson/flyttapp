@@ -12,13 +12,21 @@ Köerna gäller nu er båda, och står med namn när de är den andras. Har du e
 
 Spec: 7.14, 9. Page: /us.
 
-## 2026-12-31 — Added — Fliken Flytten när kontraktet är skrivet
+## 2027-01-01 — Added — Fliken Flytten när kontraktet är skrivet
 
 När en bostad har status Kontrakt skrivet får appen en egen flik för flytten, först i raden.
 
-Överst står hur långt det är till inflyttningen och vad som är härnäst, med en knapp dit. Under det finns flyttplanen, flyttlådorna, möbleringen och bostaden, och från inflyttningsdagen även besiktningen, med hur det står till på varje rad. Fliken får en prick när du har något att göra i dag eller är sen med något, och en dag med en uppgift öppnas appen där en gång. Den finns kvar i 90 dagar efter flytten. Flyttplanen visas därför inte längre på På gång.
+Överst står hur långt det är till inflyttningen och vad som är härnäst, och du markerar det som klart direkt där. Under det finns flyttplanen, flyttlådorna, möbleringen och bostaden, och från inflyttningsdagen även besiktningen, med hur det står till på varje rad. Fliken får en prick tills du har öppnat den, och när du har något att göra i dag eller är sen med något. En dag med en uppgift öppnas appen där en gång. Den finns kvar i 90 dagar efter flytten, och flyttplanen visas därför inte längre på På gång.
 
 Spec: 7.19.
+
+## 2027-01-01 — Improved — Hitta visar det viktigaste först
+
+Hyra, rum och storlek står nu direkt under adressen på varje bostad, och listan börjar högre upp på telefonen.
+
+Tryck på Stänger snart för att se bostäderna vars sista ansökningsdag är inom en vecka. Under Filter och vikter kan du sätta högsta hyra, minst antal rum och minsta storlek, och i ordningen finns Billigast först. En bostad med fler eller färre rum än du söker säger det. Sökningen förstår också 2:a och 9k.
+
+Spec: 7.2. Page: /.
 
 ## 2026-12-31 — Added — Packa upp rum för rum
 

@@ -12,6 +12,7 @@ import {
 } from '#lib/move-plan.ts';
 import { todayIn } from '#lib/queues.ts';
 import { furnishingOf } from '#lib/plan-print.ts';
+import { failed, moveActions } from '#lib/server/move-actions.ts';
 import { loadFurnishingState } from '#lib/server/plan-print.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -127,12 +128,9 @@ function typedValues(form: FormData): Record<string, string> {
 	return values;
 }
 
-function failed(what: string, err: { message: string; code?: string }) {
-	console.error(`${what} failed`, err.code, err.message);
-	return fail(500, { actionError: true });
-}
-
 export const actions: Actions = {
+	...moveActions,
+
 	/** Makes the plan with its first tasks; only for a signed home. */
 	create: async ({ request, locals, params }) => {
 		const form = await request.formData();
@@ -199,19 +197,6 @@ export const actions: Actions = {
 		if (saveError) return failed('Changing the move-in date', saveError);
 		const dated = plan.move_task.filter((task) => task.due_on && !task.done_at).length;
 		return { rescheduled: { moved: dates.length, kept: dated - dates.length } };
-	},
-
-	/** Ticks a task, or takes the tick back. */
-	done: async ({ request, locals }) => {
-		const form = await request.formData();
-		const { data, error: saveError } = await locals.supabase
-			.from('move_task')
-			.update({ done_at: form.get('done') === 'yes' ? new Date().toISOString() : null })
-			.eq('id', formText(form, 'id'))
-			.select('id');
-		if (saveError) return failed('Ticking a moving task', saveError);
-		if (data.length === 0) return fail(404, { actionError: true });
-		return { ticked: true };
 	},
 
 	/** "I'll take it", for a task that is both members'. */
@@ -292,26 +277,5 @@ export const actions: Actions = {
 			.eq('listing_id', params.id);
 		if (deleteError) return failed('Removing a moving plan', deleteError);
 		redirect(303, resolve('/(app)/listings/[id]', { id: params.id }));
-	},
-
-	/** Whether the search is over: turns off the member's own alerts only on a yes. */
-	search: async ({ request, locals, params }) => {
-		const over = formText(await request.formData(), 'over');
-		if (over !== 'yes' && over !== 'no') return fail(400, { actionError: true });
-		const { data: plan } = await locals.supabase
-			.from('move_plan')
-			.select('id')
-			.eq('listing_id', params.id)
-			.maybeSingle();
-		if (!plan) return fail(404, { actionError: true });
-		const { error: saveError } = await locals.supabase
-			.from('user_preferences')
-			.update({
-				search_asked_plan_id: plan.id,
-				...(over === 'yes' ? { alerts_paused: true } : {})
-			})
-			.eq('user_id', locals.user!.id);
-		if (saveError) return failed('Saving whether the search is over', saveError);
-		return { searchOver: over === 'yes' };
 	}
 };

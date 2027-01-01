@@ -13,6 +13,7 @@
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
 	import { lateQueuesLabel } from '#lib/queues.ts';
+	import { tabSeen } from '#lib/move-plan/tab-seen.svelte.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { COMPARE_PARAM } from '#lib/listings/compare.ts';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
@@ -98,6 +99,9 @@
 			clearTimeout(late);
 		};
 	});
+
+	// A tab nobody asked for is marked until it is opened.
+	onMount(() => tabSeen.read(data.profile.id));
 
 	onMount(() => {
 		try {
@@ -591,9 +595,10 @@
 			{:else if tab === 'ongoing' && dueToday > 0 && page.route.id !== TAB_ROUTE.ongoing}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">{m.ongoing_due_today({ count: dueToday })}</span>
-			{:else if tab === 'move' && move && move.due + move.late > 0 && page.route.id !== TAB_ROUTE.move}
+			{:else if tab === 'move' && move && (move.due + move.late > 0 || tabSeen.isNew(move.id)) && page.route.id !== TAB_ROUTE.move}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">
+					{#if tabSeen.isNew(move.id)}{m.move_tab_new()}{/if}
 					{#if move.late > 0}{m.move_slip_late({ count: move.late })}{/if}
 					{#if move.due > 0}{m.ongoing_due_today({ count: move.due })}{/if}
 				</span>

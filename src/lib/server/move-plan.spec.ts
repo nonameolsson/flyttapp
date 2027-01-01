@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentMove, moveTab, planSlip, type SignedHome } from './move-plan.ts';
+import { currentMove, moveTab, type SignedHome } from './move-plan.ts';
 
 type Plan = NonNullable<SignedHome['plan']>;
 
@@ -84,8 +84,9 @@ describe('moveTab', () => {
 			task({ due_on: today, done_at: '2026-12-22T08:00:00Z' }),
 			task({ due_on: '2026-12-20' }),
 			task({ due_on: '2026-12-20', assignee_id: 'other' }),
-			// As soon as they can, not late.
-			task({ due_on: '2026-12-21', due_changed: false })
+			// As soon as they can: neither late nor today's, also on the day the plan is made.
+			task({ due_on: '2026-12-21', due_changed: false }),
+			task({ due_on: today, due_changed: false })
 		];
 		const planned = home('a', { plan: plan({ move_in_on: '2027-01-25', tasks }) });
 		expect(moveTab(planned, 'me', today)).toEqual({
@@ -95,33 +96,5 @@ describe('moveTab', () => {
 		});
 		expect(moveTab(home('a'), 'me', today)).toEqual({ id: 'a', due: 0, late: 0 });
 		expect(moveTab(null, 'me', today)).toBeNull();
-	});
-});
-
-describe('planSlip', () => {
-	const next = (...move_task: Plan['tasks']) =>
-		planSlip({ move_in_on: '2027-02-01', move_task }, home('a'), {
-			today,
-			language: 'sv',
-			reader: { me: 'me', names: { me: 'Alex', other: 'Sam' } }
-		});
-
-	it('says how far the plan has come and what is next', () => {
-		expect(next(task())).toMatchObject({
-			kind: 'plan',
-			done: 0,
-			total: 1,
-			next: { id: 't', title: 'Boka flyttfirma eller hyrbil', due_on: '2027-01-05', late: false }
-		});
-		expect(next(task({ due_on: '2026-12-01' })).next?.late).toBe(true);
-	});
-
-	it('says whose task is next, and prefers the reader’s own and shared ones', () => {
-		const theirs = task({ id: 'theirs', assignee_id: 'other', due_on: '2026-12-23' });
-		expect(next(theirs)).toMatchObject({ next: { who: { you: false, name: 'Sam' } } });
-		expect(next(theirs, task({ assignee_id: 'me' }))).toMatchObject({
-			next: { due_on: '2027-01-05', who: { you: true } }
-		});
-		expect(next(theirs, task())).toMatchObject({ next: { who: null, asap: false } });
 	});
 });
