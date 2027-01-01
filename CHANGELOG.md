@@ -11,6 +11,7 @@ Ni kan säga vilka möbler som följer med i flytten, och vilka ni säljer, ger 
 Välj vid varje möbel under Vi > Era möbler, och tryck på Resten följer med när ni är klara. Det ni ska bli av med hamnar på listan Bli av med, och visas inte längre på ritningarna. Ångrar ni er står möbeln kvar på sin plats. Ni kan också lägga till en möbel ni inte har än och prova den på ritningen. Den hamnar på listan Köpa.
 
 Spec: 7.19, 7.21, 8. Page: /us/furniture.
+
 ## 2027-01-01 — Improved — Introduktionen passar den som redan hittat bostad
 
 Den som är ny i appen säger först om ni letar bostad eller redan har hittat en.
