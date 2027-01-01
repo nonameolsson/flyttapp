@@ -48,7 +48,9 @@
 		wallFaces,
 		type HomeView
 	} from '#lib/plan-model.ts';
+	import type { HomeView as Around } from '#lib/outside.ts';
 	import { Outdoors } from '#lib/plan-outdoors.ts';
+	import { Surroundings } from '#lib/plan-surroundings.ts';
 	import { isBetween, isGlass } from '#lib/plan-sun.ts';
 	import { Painted } from '#lib/plan-painted.ts';
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
@@ -80,6 +82,7 @@
 		ratio,
 		pieces,
 		sunlight,
+		outside = null,
 		looks,
 		kitchen,
 		busy = null,
@@ -104,6 +107,11 @@
 		pieces: { piece: Furniture; place: Place }[];
 		/** The way towards the sun, how high it is and where north is (degrees); `plain` shows only north. */
 		sunlight: { x: number; z: number; elevation: number; north: number; plain: boolean } | null;
+		/**
+		 * What is really outside the windows, from how many stairs up it is seen and where north is;
+		 * without it the view is the one that the app draws for every home.
+		 */
+		outside?: { view: Around; floor: number; north: number } | null;
 		/** What each room's floor and walls are made of, in the rooms' order; null where that is not known. */
 		looks: Look[];
 		kitchen: Kitchen | null;
@@ -494,7 +502,6 @@
 		building.clear();
 		surfaces.clear();
 		sides = [];
-		scene.background = home && inside ? outdoors.around : null;
 		reshade();
 		if (!home) return;
 		const { floor, outside, top } = paints;
@@ -653,6 +660,34 @@
 			if (isRug(piece.name)) shadow.scale.setScalar(0);
 			under.add(shadow);
 		}
+	}
+
+	/** Built once for a home, and only when someone goes into a room; it takes a moment on a phone. */
+	let surroundings = $state.raw<Surroundings | null>(null);
+	const isIndoors = $derived(inside !== null);
+	const around = $derived(outside?.view ?? null);
+	$effect(() => {
+		if (!ready || !around || !isIndoors) return;
+		const built = new Surroundings(around);
+		surroundings = built;
+		return () => {
+			surroundings = null;
+			built.dispose();
+		};
+	});
+
+	/** What is outside is a picture of its own, and the home is drawn over it. */
+	function draw() {
+		if (!renderer) return;
+		scene.background = home && inside && !surroundings ? outdoors.around : null;
+		if (inside && surroundings && outside) {
+			const { scene: map, camera: eye } = surroundings.seenBy(camera, { ...outside, middle });
+			renderer.render(map, eye);
+			renderer.autoClear = false;
+			renderer.clearDepth();
+		}
+		renderer.render(scene, camera);
+		renderer.autoClear = true;
 	}
 
 	/** Metres on the ground per pixel in the middle of the picture. */
@@ -1000,6 +1035,8 @@
 			home,
 			inside,
 			sunlight,
+			outside,
+			surroundings,
 			looks,
 			kitchen,
 			pieces,
@@ -1016,7 +1053,7 @@
 		];
 		const frame = requestAnimationFrame(() => {
 			aim();
-			renderer?.render(scene, camera);
+			draw();
 			surfaces.letGo();
 			mark();
 		});
@@ -1301,6 +1338,7 @@
 					{},
 					{ locale }
 				)}
+			{:else if isView && inside && outside}{m.fit_3d_rough_map({}, { locale })}
 			{:else if isView}
 				<!-- From above the view is only small pictures in the windows, and two rows would hide the home. -->
 				<span class:roomy={view.where === null}>{m.fit_3d_rough_view({}, { locale })}</span>

@@ -10,13 +10,14 @@ import type { Flat } from '#lib/plan-model.ts';
 
 /**
  * What is outside the windows of the home in 3D (spec 7.21): a sky and trees that the app draws,
- * the same for every home, as no one knows the real view. It is drawn flat and a little blurred,
+ * the same for every home where the real view is not known. It is drawn flat and a little blurred,
  * so that nobody takes it for a photo. Only imported by `PlanModel.svelte`.
  */
 
 /** All the way around and from straight up to straight down; the horizon is in the middle. */
 const SIZE = { wide: 1024, high: 512 };
-const SKY = ['#7db4de', '#b4d6ec', '#eaf3f5'];
+/** From straight up down to the horizon. */
+export const SKY = ['#7db4de', '#b4d6ec', '#eaf3f5'];
 /** From the trees furthest away to the nearest: where their tops begin, and how large they are. */
 const TREES = [
 	{ colour: '#b9cfc4', top: 0.492, size: 8, apart: 16 },
@@ -25,7 +26,8 @@ const TREES = [
 ];
 const GRASS = ['#7fa576', '#a9c48d'];
 
-function draw() {
+/** All around: a sky with clouds, and the drawn trees under it unless what is really there is shown. */
+function draw(withTrees: boolean) {
 	const canvas = document.createElement('canvas');
 	const { wide, high } = SIZE;
 	[canvas.width, canvas.height] = [wide, high];
@@ -52,6 +54,11 @@ function draw() {
 		for (let part = 0; part < 6; part++)
 			blob(x + (part - 2.5) * 11, y - Math.sin((part / 5) * Math.PI) * 5, 13, 5);
 	}
+	if (!withTrees) {
+		pen.fillStyle = SKY[2];
+		pen.fillRect(0, high / 2, wide, high);
+		return canvas;
+	}
 	for (const { colour, top, size, apart } of TREES) {
 		pen.fillStyle = colour;
 		pen.fillRect(0, high * top, wide, high);
@@ -68,6 +75,16 @@ function draw() {
 	return canvas;
 }
 
+/** The view all the way around someone who stands in a room. */
+function allAround(canvas: HTMLCanvasElement) {
+	const texture = new CanvasTexture(canvas);
+	texture.mapping = EquirectangularReflectionMapping;
+	texture.colorSpace = SRGBColorSpace;
+	return texture;
+}
+/** Only a sky, over the real surroundings (`plan-surroundings.ts`). */
+export const skyAround = () => allAround(draw(false));
+
 const PLANE = new PlaneGeometry(1, 1);
 /** The part of the view that is seen in a window from above: trees with sky over them. */
 const CARD = { x: 0.1, y: 0.43, wide: 0.16, high: 0.22 };
@@ -79,13 +96,12 @@ export class Outdoors {
 	#paper: MeshBasicMaterial;
 
 	constructor() {
-		const canvas = draw();
-		this.around = new CanvasTexture(canvas);
-		this.around.mapping = EquirectangularReflectionMapping;
+		const canvas = draw(true);
+		this.around = allAround(canvas);
 		this.#card = new CanvasTexture(canvas);
 		this.#card.repeat.set(CARD.wide, CARD.high);
 		this.#card.offset.set(CARD.x, CARD.y);
-		for (const texture of [this.around, this.#card]) texture.colorSpace = SRGBColorSpace;
+		this.#card.colorSpace = SRGBColorSpace;
 		this.#paper = new MeshBasicMaterial({ map: this.#card, toneMapped: false });
 	}
 
