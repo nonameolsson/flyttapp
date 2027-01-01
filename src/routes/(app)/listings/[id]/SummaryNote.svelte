@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The AI summary (issue #55): one plain line about the home, which leads its
 	// group. What it found to ask about is in Questions.svelte.
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ShownSummary } from '#lib/listings/summary.ts';
 
@@ -9,7 +10,7 @@
 
 <div class="part">
 	<p class="summary-text">
-		<span class="box-label">{m.summary_label()}</span>
+		<span class="box-label"><AiMark />{m.summary_label()}</span>
 		{summary.text}
 	</p>
 </div>

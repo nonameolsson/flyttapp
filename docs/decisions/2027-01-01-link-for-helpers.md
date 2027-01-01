@@ -24,4 +24,7 @@ Issue #356.
   long strangers can see the page is the household's choice.
 - The link stands among the papers at the foot of the boxes' page, not beside the
   buttons used every day: it is made once or twice.
+- Flytten has a row for the link from 14 days before the move, while there are boxes
+  left to carry in, and for as long as a link works. Before that the foot of the boxes'
+  page is the way to it, so the row is not in the way of packing.
 - Left for the moving day screen (issue #360): when to come, and jobs to take on.

@@ -1,8 +1,10 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
+import { helperRow } from '#lib/helper-link.ts';
 import { planState } from '#lib/move-plan.ts';
 import { namesOf } from '#lib/move-next.ts';
 import { progress } from '#lib/inspection.ts';
+import { todayIn } from '#lib/queues.ts';
 import { moveActions } from '#lib/server/move-actions.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
 import { loadFurnishingState } from '#lib/server/plan-print.ts';
@@ -23,7 +25,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const { plan, available_from, id, title, address, type } = move;
 	const listing = { id, title, address, type };
-	const [members, preferences, newest, boxes, inspection, sources] = await Promise.all([
+	const [members, preferences, newest, boxes, inspection, sources, links] = await Promise.all([
 		supabase.from('profile').select('id, display_name, email'),
 		supabase.from('user_preferences').select('search_asked_plan_id').eq('user_id', me).single(),
 		supabase
@@ -43,10 +45,17 @@ export const load: PageServerLoad = async ({ locals }) => {
 		supabase
 			.from('listing_source')
 			.select('floor_plans:raw_payload->floorPlans')
-			.eq('listing_id', id)
+			.eq('listing_id', id),
+		plan
+			? supabase
+					.from('helper_link')
+					.select('expires_at')
+					.eq('plan_id', plan.id)
+					.is('revoked_at', null)
+			: { data: [], error: null }
 	]);
 	// Each only takes its own answer with it: the pages behind say what went wrong.
-	for (const { error: failed } of [members, preferences, newest, boxes, inspection, sources])
+	for (const { error: failed } of [members, preferences, newest, boxes, inspection, sources, links])
 		if (failed) console.error('Loading a part of Flytten failed', failed.code, failed.message);
 
 	return {
@@ -71,6 +80,17 @@ export const load: PageServerLoad = async ({ locals }) => {
 			in: boxes.data.filter((box) => box.in_at).length,
 			done: boxes.data.filter((box) => box.done_as).length
 		},
+		helpers:
+			links.data &&
+			helperRow(
+				links.data.map((link) => todayIn('Europe/Stockholm', new Date(link.expires_at))),
+				{
+					moveOn: plan?.move_in_on ?? null,
+					toCarry: boxes.data?.filter((box) => !box.in_at && !box.done_as).length ?? 0,
+					// As the database counts the days of a link.
+					today: todayIn('Europe/Stockholm')
+				}
+			),
 		/** Started is not done: how many of its rooms have been looked at. */
 		inspection: inspection.data && {
 			on: inspection.data.inspected_on,

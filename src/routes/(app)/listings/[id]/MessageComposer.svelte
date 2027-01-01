@@ -1,4 +1,7 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
+	import AiButtonLabel from '#lib/ai-work/AiButtonLabel.svelte';
+	import AiSlow from '#lib/ai-work/AiSlow.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
@@ -852,7 +855,9 @@
 	<!-- Right above the text it is about, and near the choice that changed it. -->
 	{#if lastStep}
 		<div class="text-undo" tabindex="-1" bind:this={slip}>
-			<span>{stepText[lastStep.reason].done()}</span>
+			<span>
+				{#if lastStep.reason === 'draft'}<AiMark />{/if}{stepText[lastStep.reason].done()}
+			</span>
 			<button type="button" class="link" onclick={takeBack}>
 				{stepText[lastStep.reason].undo()}
 			</button>
@@ -959,8 +964,13 @@
 					aria-disabled={drafting || tooLong}
 					aria-describedby={tooLong ? 'draft-too-long' : undefined}
 				>
-					{drafting ? m.message_ai_writing() : m.message_ai_write()}
+					<AiButtonLabel
+						working={drafting}
+						idle={m.message_ai_write()}
+						busy={m.message_ai_writing()}
+					/>
 				</button>
+				<AiSlow working={drafting} />
 				{#if tooLong}
 					<p class="muted small" id="draft-too-long">{m.message_ai_too_long()}</p>
 				{/if}

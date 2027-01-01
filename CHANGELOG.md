@@ -19,6 +19,11 @@ Spec: 7.8, 9.
 Öppnar du appen från hemskärmen på en iPhone ser du husnyckeln tills första sidan har kommit, i stället för en tom färg.
 
 Du behöver inte ta bort appen och lägga till den igen. Efter den här uppdateringen syns nyckeln från och med andra gången du öppnar appen. Kommer sidan genast hoppar appen över nyckeln.
+## 2027-01-01 — Improved — Du ser när AI arbetar
+
+När AI läser en planritning går ett ljus fram och tillbaka över ritningen, så att du ser att något händer.
+
+Överallt där AI hjälper till finns nu samma tecken, två små stjärnor. De blinkar medan AI arbetar och står stilla vid det som AI har gjort. Tar det längre tid än vanligt säger appen det. Du kan fortsätta med annat under tiden.
 
 Spec: 9.
 
@@ -60,7 +65,7 @@ Spec: 7.19.
 
 De som bär skriver lådans nummer i sin telefon och ser vilket rum den ska till, utan konto.
 
-Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något.
+Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, eller under Flytten när flytten närmar sig, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något.
 
 Vad som ligger i lådorna, adressen, era namn och datum visas aldrig. Länken slutar gälla av sig själv, och ni kan stänga av den eller förlänga den om flytten skjuts upp.
 
