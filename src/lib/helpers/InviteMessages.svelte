@@ -302,7 +302,6 @@
 	/* The whole message is seen before it is sent. */
 	textarea {
 		width: 100%;
-		max-height: 30rem;
 		field-sizing: content;
 	}
 
