@@ -766,6 +766,8 @@
 	/** Names inside a room: in each opening, at the height of the eyes. */
 	function placeWays(taken: Patch[]): Record<string, Mark> {
 		const placed: Record<string, Mark> = {};
+		// The way out is on the picture too, and large with large text.
+		const over = [{ x1: 0, x2: upWide + 12, y1: 0, y2: upHigh + 12 }, ...taken];
 		for (const way of names) {
 			const tag = nameTag(way.key);
 			const { door } = way;
@@ -777,10 +779,15 @@
 			// Above the buttons on the picture, never on them.
 			if (meets(patchAt(at, tag), buttons))
 				at = { ...at, top: ((buttons.y1 - tag.offsetHeight / 2 - 2) / height) * 100 };
+			// Further down in its opening when something else is there.
+			for (const other of [...over].sort((a, b) => a.y2 - b.y2)) {
+				if (!meets(patchAt(at, tag), other)) continue;
+				at = { ...at, top: ((other.y2 + tag.offsetHeight / 2 + 3) / height) * 100 };
+			}
 			const patch = patchAt(at, tag);
-			if (taken.some((other) => meets(patch, other))) continue;
+			if (patch.y2 > height || [...over, buttons].some((other) => meets(patch, other))) continue;
 			placed[way.key] = at;
-			taken.push(patch);
+			over.push(patch);
 		}
 		return placed;
 	}
@@ -816,9 +823,8 @@
 		if (!landing) return;
 		const to = landing;
 		landing = null;
-		void tick().then(() => (stageAt(to) ?? upButton)?.focus({ preventScroll: true }));
+		void tick().then(() => (stageAt(to) ?? canvas)?.focus({ preventScroll: true }));
 	}
-	let upButton = $state<HTMLButtonElement>();
 	let rough = $state<HTMLElement>();
 	let roughWide = $state(0);
 	let upWide = $state(0);
@@ -991,7 +997,8 @@
 		view.spot = to;
 		enter(roomUnder(home, to));
 		const end = poseOf();
-		if (end && !prefersReducedMotion.current) walk(way, from, end);
+		if (prefersReducedMotion.current) fade();
+		else if (end) walk(way, from, end);
 	}
 	/** A step ahead or back, for those who do not tap the floor. */
 	function stepBy(metres: number) {
@@ -1011,7 +1018,7 @@
 		const at = motion?.kind === 'fly' ? null : poseOf();
 		return at && within ? { x: at.x, z: at.z } : null;
 	}
-	/** How many steps in a row a wall has stopped. */
+	/** How many times in a row a wall has stopped the member. */
 	let blocked = $state(0);
 	/** Where the member has come to, for a screen reader. */
 	const said = $derived(
@@ -1047,8 +1054,8 @@
 	/** By a button on the picture, which the new view does not have. */
 	function step(to: number | null, via?: Spot) {
 		if (to === null) landing = `[data-name="room-${view.where}"]`;
-		// At once, so that the keyboard goes on working on the way there.
-		else void tick().then(() => upButton?.focus({ preventScroll: true }));
+		// At once, so that the keys go on working on the way there. The doors come after it.
+		else void tick().then(() => canvas?.focus({ preventScroll: true }));
 		visit(to, to !== null && within ? (seen?.heading ?? view.heading) : undefined, via);
 	}
 	// One chosen elsewhere on the page, as when it has just been put out, is seen from above.
@@ -1089,19 +1096,29 @@
 			return box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 		});
 	}
-	function tapFloor({ clientX, clientY }: MouseEvent) {
+	/** A tap on the floor walks there, and anywhere else turns the head that way. */
+	function tapAt({ clientX, clientY }: MouseEvent) {
 		if (!canvas || !within) return;
 		const { left, top } = canvas.getBoundingClientRect();
 		const [x, y] = [((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2];
 		ray.setFromCamera(new Vector2(x, y), camera);
 		const hit = ray.intersectObjects([building, fitted])[0]?.point;
-		if (hit && hit.y < 0.05) walkTo(hit);
+		if (hit && hit.y < 0.05) {
+			walkTo(hit);
+			return;
+		}
+		const { x: dx, y: dy, z: dz } = ray.ray.direction;
+		halt();
+		view.heading = Math.atan2(dx, -dz);
+		view.tilt = tiltWithin(Math.asin(dy) - LOOK);
+		if (prefersReducedMotion.current) fade();
+		else glideOn();
 	}
 	function choose(event: MouseEvent & { currentTarget: HTMLElement }) {
 		if (event.detail > 0 && (dragged || moving === 'fly')) return;
 		if (moving) {
-			// The names are put away, so there is only the floor to tap.
-			if (event.detail > 0) tapFloor(event);
+			// The names are put away, so there is only the home itself to tap.
+			if (event.detail > 0) tapAt(event);
 			return;
 		}
 		const button = (event.target as Element).closest<HTMLElement>('button');
@@ -1114,7 +1131,7 @@
 		else if (near) step(near.to, near.door);
 		else if (button || selected !== null) selected = button?.dataset.piece ?? null;
 		// The first tap beside a chosen piece only lets go of it.
-		else tapFloor(event);
+		else tapAt(event);
 	}
 	/** Held keys, by the key's place on the keyboard, and what each does. */
 	type Key = 'ahead' | 'back' | 'left' | 'right' | 'turnLeft' | 'turnRight' | 'up' | 'down';
@@ -1146,6 +1163,8 @@
 		];
 	};
 	let speed = [0, 0, 0, 0];
+	/** That a wall is in the way is said once for each press of a key. */
+	let isTold = false;
 	let lastStep: number | null = null;
 	function move([along, aside, around, up]: number[], by: typeof PACE) {
 		if (around) view.heading += around * by.turn;
@@ -1163,6 +1182,11 @@
 			const far = pace / steps;
 			at = slide(home, at, (dx * along - dz * aside) * far, (dz * along + dx * aside) * far);
 		}
+		const isPressed = wish().some((way, i) => way && i < 2);
+		if (isPressed && pace && Math.hypot(at.x - from.x, at.z - from.z) < pace * 0.1) {
+			if (!isTold) blocked++;
+			isTold = true;
+		} else if (isPressed && pace) blocked = 0;
 		if (at === from) return;
 		view.spot = at;
 		enter(roomUnder(home, at));
@@ -1187,13 +1211,18 @@
 		again();
 	}
 	function keyDown(event: KeyboardEvent) {
-		if (event.metaKey || event.ctrlKey || event.altKey) return;
+		if (event.metaKey || event.ctrlKey || event.altKey) {
+			// A Mac does not say that a key was let go of while Cmd is held.
+			dropKeys();
+			return;
+		}
 		let key = KEYS[event.code];
 		if (event.shiftKey && key === 'ahead') key = 'up';
 		if (event.shiftKey && key === 'back') key = 'down';
 		// From above the home can be turned, and up and down scroll the page.
 		if (!key || (!within && !key.startsWith('turn'))) return;
 		event.preventDefault();
+		if (!event.repeat) isTold = false;
 		held[event.code] = key;
 		if (!prefersReducedMotion.current) {
 			again();
@@ -1448,7 +1477,6 @@
 			<button
 				type="button"
 				class="secondary up"
-				bind:this={upButton}
 				bind:clientWidth={upWide}
 				bind:clientHeight={upHigh}
 				onclick={() => step(null)}
@@ -1508,7 +1536,10 @@
 			{/if}
 		</div>
 	</div>
-	<p class="visually-hidden" role="status">{said}</p>
+	<!-- New each time, or the same words are not said again at the next wall. -->
+	<p class="visually-hidden" role="status">
+		{#key blocked}<span>{said}</span>{/key}
+	</p>
 	<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 	<p class="walk-keys" id="walk-keys">{m.fit_3d_walk_keys({}, { locale })}</p>
 {/if}
@@ -1541,8 +1572,7 @@
 
 	/* They come back where they belong once the member has arrived. */
 	.stage.moving :is(.room, .piece) {
-		opacity: 0;
-		pointer-events: none;
+		visibility: hidden;
 	}
 
 	canvas:focus-visible {

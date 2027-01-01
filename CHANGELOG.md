@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 När du byter rum i 3D går du genom dörren i stället för att hoppa dit.
 
-Tryck på golvet för att gå dit, och dra i bilden för att se dig om. På datorn kan du också gå med piltangenterna eller W, A, S och D. Väggar stoppar dig, men möbler gör det inte.
+Tryck på golvet för att gå dit, eller på en vägg för att titta dit. Du kan också dra i bilden för att se dig om. På datorn kan du också gå med piltangenterna eller W, A, S och D. Väggar stoppar dig, men möbler gör det inte.
 
 Det fungerar likadant för den som har fått en länk till 3D-vyn.
 
