@@ -461,6 +461,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `done_as` (`private.stamp_moving_done()`; `shownDone()` repeats its rules), and
   `add_boxes_task()` adds the plan's task `boxes` (called by the app, never by a trigger) and
   `private.follow_moving_boxes()` ticks it.
+- `src/lib/moving-stage.ts`: what Flytten leads with around the move (`moveStage()`), how many boxes
+  a home usually fills and which box unpacking shows (`nextToUnpack()`; the box that shows is pinned in
+  `unpackAt`). On the boxes' page `packRoom` is the room being packed and `fresh` the box just made for it.
+  `src/lib/screen-on.ts` keeps the screen on; call it in an `$effect` and return what it returns.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

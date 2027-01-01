@@ -31,7 +31,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			.limit(1)
 			.maybeSingle(),
 		plan
-			? supabase.from('moving_box').select('in_at, done_as').eq('plan_id', plan.id)
+			? supabase.from('moving_box').select('out_at, in_at, done_as').eq('plan_id', plan.id)
 			: { data: [], error: null },
 		supabase.from('move_in_inspection').select('inspected_on').eq('listing_id', id).maybeSingle(),
 		supabase
@@ -66,6 +66,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			planState(plan.tasks, plan.move_in_on, today).over,
 		boxes: boxes.data && {
 			count: boxes.data.length,
+			out: boxes.data.filter((box) => box.out_at).length,
 			in: boxes.data.filter((box) => box.in_at).length,
 			done: boxes.data.filter((box) => box.done_as).length
 		},

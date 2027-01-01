@@ -37,6 +37,7 @@
 		letter,
 		ticks,
 		unpack,
+		fresh,
 		before,
 		fromPlan,
 		photos,
@@ -68,6 +69,8 @@
 			stamp: (done: Done) => string;
 			ondone: (as: DoneAs | null) => void;
 		} | null;
+		/** Just made here, to be packed now. */
+		fresh: boolean;
 		/** The room of the box before this one, for one tap. */
 		before: { room: string; number: number } | null;
 		/** They are the floor plan's. */
@@ -89,9 +92,15 @@
 	 * While the box is being packed, the room and what is in it come first. Decided
 	 * as the card opens, so that nothing moves under the thumb.
 	 */
-	const packed = untrack(() =>
-		Boolean(box.room || box.contents.trim() || box.ticks.out || box.done || unpack?.asked)
+	const packed = untrack(
+		() =>
+			!fresh &&
+			Boolean(box.room || box.contents.trim() || box.ticks.out || box.done || unpack?.asked)
 	);
+	/** The room is the one being packed: what goes in the box is all there is to say. */
+	const contentsFirst = untrack(() => Boolean((fresh && box.room) || unpack?.asked));
+	/** Whoever opens the box wants to know what is in it and say what became of it. */
+	const unpacks = untrack(() => Boolean(unpack?.asked));
 	/** What becomes of it is asked once it has come, or when unpacking led here. */
 	let asksDone = $derived(Boolean(unpack && (box.ticks.in || box.done || unpack.asked)));
 
@@ -228,27 +237,7 @@
 	{/if}
 {/snippet}
 
-<article class="sheet">
-	<div class="line">
-		<h2 id="box-title" tabindex="-1">
-			{beforeNumber}<span class="number">{box.number}</span>{afterNumber}
-		</h2>
-		<span class="state small muted">
-			{#if box.unsaved}
-				<span class="badge muted">{m.viewing_not_saved()}</span>
-			{:else}
-				{changedBy}
-			{/if}
-		</span>
-	</div>
-	{#if box.problem === 'full'}
-		<p class="error small" role="alert">{problemText.full()}</p>
-	{:else if sync.failed && box.updatedAt === null}
-		<p class="warning small">{m.boxes_number_unsure()}</p>
-	{/if}
-
-	{#if packed}{@render moving()}{/if}
-
+{#snippet roomField()}
 	<div class="field">
 		<label for="box-room" class="room-line">
 			{m.boxes_room()}
@@ -317,7 +306,9 @@
 			</p>
 		{/if}
 	</div>
+{/snippet}
 
+{#snippet contentsField()}
 	<div class="field">
 		<label for="box-contents">{m.boxes_contents()}</label>
 		<textarea
@@ -370,7 +361,9 @@
 			</p>
 		{/if}
 	</div>
+{/snippet}
 
+{#snippet marksField()}
 	<div class="marks" role="group" aria-label={m.boxes_marks()}>
 		{#each BOX_MARKS as mark (mark)}
 			<button
@@ -383,9 +376,9 @@
 			</button>
 		{/each}
 	</div>
+{/snippet}
 
-	{#if !packed}{@render moving()}{/if}
-
+{#snippet damageField()}
 	{#if asksDone || box.damage}
 		<div class="field">
 			<label for="box-damage">{m.boxes_damage()}</label>
@@ -418,7 +411,9 @@
 			{/if}
 		</div>
 	{/if}
+{/snippet}
 
+{#snippet photosField()}
 	<section class="field" aria-labelledby="box-photos">
 		<h3 id="box-photos">{m.boxes_photos()}</h3>
 		<PhotoGrid {photos} latest {onopen} />
@@ -442,6 +437,57 @@
 		</div>
 		<p class="small muted">{m.boxes_photo_hint()}</p>
 	</section>
+{/snippet}
+
+<article class="sheet">
+	<div class="line">
+		<div>
+			{#if fresh}<p class="small" id="box-write">{m.boxes_write()}</p>{/if}
+			<h2
+				id="box-title"
+				class:fresh
+				tabindex="-1"
+				aria-describedby={fresh ? 'box-write' : undefined}
+			>
+				{beforeNumber}<span class="number">{box.number}</span>{afterNumber}
+				{#if fresh && letter}<span class="number" aria-hidden="true">{letter}</span>{/if}
+			</h2>
+		</div>
+		<span class="state small muted">
+			{#if box.unsaved}
+				<span class="badge muted">{m.viewing_not_saved()}</span>
+			{:else}
+				{changedBy}
+			{/if}
+		</span>
+	</div>
+	{#if box.problem === 'full'}
+		<p class="error small" role="alert">{problemText.full()}</p>
+	{:else if sync.failed && box.updatedAt === null}
+		<p class="warning small">{m.boxes_number_unsure()}</p>
+	{/if}
+
+	{#if unpacks}
+		{@render contentsField()}
+		{@render moving()}
+		{@render damageField()}
+		{@render photosField()}
+		{@render marksField()}
+		{@render roomField()}
+	{:else}
+		{#if packed}{@render moving()}{/if}
+		{#if contentsFirst}
+			{@render contentsField()}
+			{@render roomField()}
+		{:else}
+			{@render roomField()}
+			{@render contentsField()}
+		{/if}
+		{@render marksField()}
+		{#if !packed}{@render moving()}{/if}
+		{@render damageField()}
+		{@render photosField()}
+	{/if}
 
 	<div class="foot">
 		<a class="tap" href={label} target="_blank" rel="external" onclick={onlabel}>
@@ -481,6 +527,11 @@
 		font-weight: 700;
 		line-height: 1.1;
 		color: var(--color-carbon);
+	}
+
+	.fresh .number {
+		font-size: 3rem;
+		line-height: 1;
 	}
 
 	h3 {

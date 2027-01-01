@@ -8,9 +8,12 @@
 	import { hasKeptInspection } from '#lib/inspection.ts';
 	import { freshOnReturn } from '#lib/instant/back-on-screen.ts';
 	import { listingName, unbroken } from '#lib/listings/labels.ts';
-	import { hasKeptBoxes } from '#lib/moving-boxes.ts';
+	import { boxesEndKey, hasKeptBoxes } from '#lib/moving-boxes.ts';
+	import { isEnd, type End } from '#lib/moving-day.ts';
+	import { endToTick, moveStage } from '#lib/moving-stage.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import ProgressBar from '#lib/ProgressBar.svelte';
 	import { daysBetween, formatQueueDate } from '#lib/queues.ts';
 	import type { PageProps } from './$types';
 
@@ -41,9 +44,13 @@
 	/** What was written without a connection waits until its page is opened again. */
 	let unsentBoxes = $state(false);
 	let unsentInspection = $state(false);
+	/** The home this phone last ticked boxes for. */
+	let lastEnd = $state<End | null>(null);
 	onMount(() => {
 		try {
 			unsentBoxes = hasKeptBoxes(localStorage, data.userId, id);
+			const end = localStorage.getItem(boxesEndKey(data.userId, id));
+			if (isEnd(end)) lastEnd = end;
 			unsentInspection = hasKeptInspection(localStorage, data.userId, id);
 		} catch {
 			// Storage off: nothing was kept.
@@ -81,9 +88,19 @@
 		return { href: inPlan, label: m.move_tab_show_task() };
 	});
 
+	/** From the evening before the move the boxes come first, and the plan's next thing under them. */
+	let stage = $derived(data.plan ? moveStage(data.moveInOn, data.today, data.boxes) : null);
+	let stageUrl = $derived(
+		stage === 'day' && data.boxes
+			? `${boxesUrl}?day=${endToTick(data.boxes, lastEnd)}`
+			: stage === 'unpack'
+				? `${boxesUrl}?unpack`
+				: boxesUrl
+	);
+
 	let boxes = $derived.by((): AnswerRow | null => {
 		if (!data.plan) return null;
-		const row = { href: boxesUrl, label: m.boxes_title() };
+		const row = { href: stageUrl, label: m.boxes_title() };
 		if (unsentBoxes) return { ...row, answer: m.move_tab_unsent(), late: true };
 		if (!data.boxes) return { ...row, answer: '' };
 		const { count, in: inside, done } = data.boxes;
@@ -181,6 +198,47 @@
 		<p>{m.move_search_body()}</p>
 		<a class="button" href="{planUrl}#search-title">{m.move_answer()}</a>
 	</section>
+{:else if stage && data.boxes}
+	{@const { count, out, in: inside, done } = data.boxes}
+	<section class="card next" aria-labelledby="next-title">
+		{#if stage === 'eve'}
+			<p class="box-label">{m.move_tab_tomorrow()}</p>
+			<h2 id="next-title">{m.move_tab_day()}</h2>
+			<p>{m.move_tab_eve_text()}</p>
+		{:else if stage === 'day'}
+			<p class="box-label">
+				{data.moveInOn === data.today ? m.move_tab_today() : m.move_tab_next()}
+			</p>
+			<h2 id="next-title">{m.move_tab_day()}</h2>
+			<ProgressBar done={inside} total={count} />
+			<p>
+				{out < count
+					? m.move_tab_day_text({ done: inside, count, left: count - out })
+					: m.move_tab_day_text_out({ done: inside, count })}
+			</p>
+		{:else}
+			<p class="box-label">{m.move_tab_next()}</p>
+			<h2 id="next-title">{m.boxes_unpack_title()}</h2>
+			<ProgressBar {done} total={count} />
+			<p>{m.boxes_unpack_so_far({ done, count })}</p>
+		{/if}
+		<a class="button" href={stageUrl}>
+			{stage === 'eve'
+				? m.move_tab_open_boxes()
+				: stage === 'day'
+					? m.boxes_day_title()
+					: m.boxes_unpack_title()}
+		</a>
+		{#if next && nextStep}
+			<p class="also">
+				{m.move_tab_also()}
+				<a class="tap" href={nextStep.href}>{next.title}</a>
+				{#if next.due_on && next.late}
+					<span class="due late">{m.move_tab_due_late({ date: date(next.due_on) })}</span>
+				{/if}
+			</p>
+		{/if}
+	</section>
 {:else if next && nextStep}
 	<section class="card next" aria-labelledby="next-title">
 		<p class="box-label">{nextLabel}</p>
@@ -192,6 +250,13 @@
 					: next.asap
 						? m.move_due_asap()
 						: m.move_due({ date: date(next.due_on) })}
+			</p>
+		{/if}
+		{#if next.kind === 'packing' && data.boxes && data.boxes.count > 0}
+			<p>
+				{data.boxes.count === 1
+					? m.move_tab_boxes_one()
+					: m.move_tab_boxes({ count: data.boxes.count })}
 			</p>
 		{/if}
 		<p class="ways">
@@ -249,6 +314,14 @@
 		align-items: center;
 		gap: 0 1rem;
 		margin: 0;
+	}
+
+	.next :global(.bar) {
+		margin-bottom: 0.35rem;
+	}
+
+	.next .also {
+		margin: 0.6rem 0 0;
 	}
 
 	.due.late {
