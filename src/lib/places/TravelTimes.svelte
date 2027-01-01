@@ -47,6 +47,7 @@
 	let rows = $derived(
 		travel.enabled ? travel.rows : travel.rows.filter((row) => !row.place.is_default)
 	);
+	let anyOwn = $derived(travel.rows.some((row) => !row.place.is_default));
 	/** The member's own way of travelling, once the commute counts for them. */
 	let mine = $derived(commute.weight_commute > 0 ? commute.commute_mode : null);
 	let counted = $derived(
@@ -103,11 +104,17 @@
 {#if !travel.hasPosition}
 	<p class="muted small">{m.travel_no_position()}</p>
 {:else if travel.rows.length === 0}
-	<p class="muted small">
-		{m.travel_no_places()}
-		<a class="tap" href={resolve('/(app)/search/places')}>{m.travel_places_link()}</a>
+	<p class="small">
+		<a class="tap" href={resolve('/(app)/search/places')}>{m.us_places_none()}</a>
 	</p>
 {:else if travel.enabled || (travel.transitEnabled && rows.length > 0)}
+	{#if !anyOwn}
+		<p>
+			<a class={compact ? 'tap' : 'button secondary'} href={resolve('/(app)/search/places')}>
+				{m.us_places_none()}
+			</a>
+		</p>
+	{/if}
 	<div class="travel-scroll">
 		<table class="travel-table" class:compact>
 			<thead>
@@ -173,9 +180,13 @@
 	{#if pending}
 		<p class="muted small credit">{m.travel_pending()}</p>
 	{/if}
-	<p class="small credit">
-		<a class="tap" href={resolve('/(app)/search/places')}>{m.travel_edit_link()}</a>
-	</p>
+	{#if anyOwn}
+		<p class="small credit">
+			<a class="tap" href={resolve('/(app)/search/places')}>
+				{m.travel_edit_link()}
+			</a>
+		</p>
+	{/if}
 	{#if !compact}
 		<p class="muted small credit">
 			{[

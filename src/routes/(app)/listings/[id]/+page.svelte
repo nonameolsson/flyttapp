@@ -70,6 +70,7 @@
 	import { textLanguage } from '#lib/listings/language.ts';
 	import { countedFrom, followUpDay, timeToFollowUp } from '#lib/follow-up.ts';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
+	import { rowOffers } from '#lib/listings/offers.ts';
 	import { pageRows } from '#lib/listings/page-rows.ts';
 	import { decisionIsDue } from '#lib/listings/ongoing.ts';
 	import { ownQuestions } from '#lib/listings/questions.ts';
@@ -452,7 +453,7 @@
 	/** Under Travel times: the two longest of the trips that the row Location counts, else of them all. */
 	let travelAnswer = $derived.by(() => {
 		const rows = travelRows;
-		if (rows.length === 0) return m.travel_no_places();
+		if (rows.length === 0) return m.us_places_none();
 		const counted = commuteText(commute, data.preferences.commute_mode, 2);
 		if (counted) return counted;
 		// The commute's own mode first: bus and train times are only for own places.
@@ -584,15 +585,6 @@
 		]
 			.filter(Boolean)
 			.join(' ')
-	);
-
-	/** How many drawings there are, or what they say about the furniture: the row's answer. */
-	let planAnswer = $derived(
-		data.furnitureRoom && 'left' in data.furnitureRoom
-			? roomText(data.furnitureRoom.left)
-			: drawings.length === 1
-				? m.floor_plan_answer_one()
-				: m.floor_plan_answer_many({ n: drawings.length })
 	);
 
 	// A drawing's shape is fetched once the page is at rest, so its row opens at
@@ -2012,7 +2004,32 @@
 	let ratingSaved = $derived(Boolean(form && 'ratingSaved' in form && form.ratingSaved));
 
 	// Each row's answer: what decides, in a line or two, and what needs a look below it in red.
+	// What the rows offer until the household has added it (spec 7.2).
+	let offers = $derived(
+		rowOffers({
+			status,
+			removed: listing.removed_at !== null,
+			hasPlan: listing.floorPlans.length > 0,
+			hasFurniture: data.hasFurniture,
+			hasPosition: listing.lat !== null,
+			travelOn: data.travelOn,
+			hasOwnPlace: data.travelNow.some(({ place }) => !place.is_default),
+			moveInOn: data.moveInOn,
+			today: todayIn(timeZone)
+		})
+	);
+	/** How many drawings there are, or what they say about the furniture: the row's answer. */
+	let planAnswer = $derived(
+		data.furnitureRoom && 'left' in data.furnitureRoom
+			? roomText(data.furnitureRoom.left)
+			: offers.furniture
+				? m.plan_offer()
+				: drawings.length === 1
+					? m.floor_plan_answer_one()
+					: m.floor_plan_answer_many({ n: drawings.length })
+	);
 	let homeAnswer = $derived.by(() => {
+		if (offers.furniture) return m.row_home_offer();
 		const toAsk =
 			askCount === 0
 				? null
@@ -2034,7 +2051,14 @@
 	let placeAnswer = $derived(
 		listing.lat === null
 			? m.listing_no_position()
-			: (travelRows.length > 0 && commuteText(commute, data.preferences.commute_mode, 1)) ||
+			: offers.travel
+				? [
+						result.distanceKm === null ? listing.area : distanceText(result.distanceKm),
+						m.us_places_none()
+					]
+						.filter(Boolean)
+						.join('. ')
+				: (travelRows.length > 0 && commuteText(commute, data.preferences.commute_mode, 1)) ||
 					[listing.area, result.distanceKm === null ? null : distanceText(result.distanceKm)]
 						.filter(Boolean)
 						.join(' · ')
@@ -2646,6 +2670,18 @@
 				</p>
 			{:else if data.furnitureFailed}
 				<p>{m.room_failed()}</p>
+			{:else if !data.hasFurniture}
+				<p>{m.room_no_furniture()}</p>
+				<p>
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with a query -->
+					<a
+						class={['button', { secondary: !offers.furniture }]}
+						href="{resolve('/(app)/us/furniture')}?home={listing.id}"
+					>
+						{m.furniture_go()}
+					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				</p>
 			{/if}
 			{#each drawings as drawing, i (drawing)}
 				{@const known = drawn[drawing]}
@@ -2693,15 +2729,6 @@
 						{/if}
 					{/each}
 				</ul>
-			{/if}
-			{#if !data.hasFurniture}
-				<p>
-					{m.room_no_furniture()}
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, with a query -->
-					<a class="tap" href="{resolve('/(app)/us/furniture')}?home={listing.id}">
-						{m.furniture_go()}
-					</a>
-				</p>
 			{/if}
 			<p>
 				<a
@@ -4467,7 +4494,14 @@
 					title={m.listing_group_home()}
 					icon="home"
 					answer={homeAnswer}
-					bind:open={folds.home}
+					bind:open={
+						() => folds.home,
+						(open) => {
+							folds.home = open;
+							// What the row offered is then in sight.
+							if (open && offers.furniture) folds.plan = true;
+						}
+					}
 				>
 					{@render homeParts()}
 				</Fold>
@@ -4477,7 +4511,13 @@
 					title={m.listing_group_place()}
 					icon="pin"
 					answer={placeAnswer}
-					bind:open={folds.place}
+					bind:open={
+						() => folds.place,
+						(open) => {
+							folds.place = open;
+							if (open && offers.travel) folds.travel = true;
+						}
+					}
 					alert={noise}
 				>
 					{@render placeParts()}
