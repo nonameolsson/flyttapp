@@ -33,6 +33,7 @@
 		changeStatus,
 		submitWait,
 		undoTold,
+		undoWait,
 		waitChanges,
 		withChanges,
 		type StatusTold
@@ -212,20 +213,24 @@
 
 	// A saved home marked as applied for, with the way to take it back.
 	let told = $state.raw<StatusTold | null>(null);
+	/** "We keep waiting" in the same slip: what it says, and what an undo puts back. */
+	let waited = $state.raw<{ id: string; name: string; text: string; before: string | null } | null>(
+		null
+	);
 	let held = $state(false);
 	/** The heading of the list the home was in. */
 	let toldFrom = 'saved-title';
 	let said = $state('');
 	let slipHeight = $state(0);
 	$effect(() => {
-		if (!told) return;
+		if (!told && !waited) return;
 		// The slip for a failed save stands above this one (FailureSlip.svelte).
 		document.documentElement.style.setProperty('--undo-slip-space', `${slipHeight + 8}px`);
 		return () => document.documentElement.style.removeProperty('--undo-slip-space');
 	});
 	$effect(() => {
-		if (!told || held) return;
-		const timer = setTimeout(() => (told = null), 8000);
+		if ((!told && !waited) || held) return;
+		const timer = setTimeout(() => (told = waited = null), 8000);
 		return () => clearTimeout(timer);
 	});
 	const toldText = ({ id, name, step }: StatusTold) =>
@@ -252,6 +257,7 @@
 					onchanged: (change) => {
 						held = false;
 						told = change;
+						waited = null;
 						said = toldText(change);
 						toldFrom = heading;
 						void refocus(headingOf(heading));
@@ -366,7 +372,11 @@
 		if (home.status === 'applied') {
 			const date = ago(home.changedAt);
 			const sent = (home.byQueue ? m.ongoing_registered : m.ongoing_applied)({ date });
-			return [sent + byWhom(home), gone].filter(Boolean).join(' · ');
+			const wrote =
+				home.letterAt && Date.parse(home.letterAt) > Date.parse(home.changedAt) + 60_000
+					? m.ongoing_wrote({ date: ago(home.letterAt) })
+					: '';
+			return [sent + byWhom(home), wrote, gone].filter(Boolean).join(' · ');
 		}
 		if (home.status === 'viewing_booked' && home.viewingAt)
 			return `${seenText(home)} · ${m.ongoing_said_yes()}`;
@@ -492,6 +502,7 @@
 					<div class="row-actions">{@render mark(home, 'applied', 'saved-title')}</div>
 				{:else if silent(home)}
 					<!-- Nothing heard for a while: ask again, let it go, or wait some more. -->
+					<p class="asks">{m.follow_up_title()}</p>
 					<div class="row-actions">
 						<a class="tap" href="{resolve('/(app)/listings/[id]', { id: home.id })}#follow-up">
 							{m.ongoing_write_again()}<span class="visually-hidden">: {listingName(home)}</span>
@@ -505,10 +516,21 @@
 								{ id: home.id, name: listingName(home) },
 								{
 									onstart: () => {
+										held = false;
+										told = null;
 										said = waitSaid(home);
+										waited = {
+											id: home.id,
+											name: listingName(home),
+											text: said,
+											before: home.keptWaitingAt
+										};
 										void refocus(headingOf('waiting-title'));
 									},
-									onfailed: () => (said = '')
+									onfailed: () => {
+										said = '';
+										if (waited?.id === home.id) waited = null;
+									}
 								}
 							)}
 						>
@@ -705,8 +727,9 @@
 	{/if}
 {/if}
 
-{#if told}
+{#if told || waited}
 	{@const change = told}
+	{@const wait = waited}
 	<!-- It waits while it is pointed at or focused. The status line above reads it out. -->
 	<div
 		class="undo-slip"
@@ -717,13 +740,22 @@
 		onfocusin={() => (held = true)}
 		onfocusout={() => (held = false)}
 	>
-		<span class="undo-text">{toldText(change)}</span>
+		<span class="undo-text">{change ? toldText(change) : wait?.text}</span>
 		<form
 			method="POST"
-			action="?/undoStatus"
+			action={change ? '?/undoStatus' : '?/wait'}
 			use:enhance={(input) => {
 				// Kept: the slip, and what it is about, is gone once it is pressed.
 				const undone = change;
+				const waiting = wait;
+				if (!undone && waiting)
+					return undoWait(waiting, () => {
+						waited = null;
+						held = false;
+						said = m.feed_status_undone({ name: waiting.name });
+						void refocus(headingOf('waiting-title'));
+					})(input);
+				if (!undone) return;
 				return undoTold(undone, () => {
 					told = null;
 					held = false;
@@ -732,6 +764,10 @@
 				})(input);
 			}}
 		>
+			{#if wait && !change}
+				<input type="hidden" name="id" value={wait.id} />
+				<input type="hidden" name="before" value={wait.before ?? ''} />
+			{/if}
 			<button type="submit" class="link">{m.feed_undo()}</button>
 		</form>
 		<button
@@ -739,7 +775,7 @@
 			class="link close"
 			aria-label={m.feed_notice_close()}
 			onclick={() => {
-				told = null;
+				told = waited = null;
 				held = false;
 				void refocus(() => title);
 			}}
@@ -957,6 +993,10 @@
 		display: inline-flex;
 		align-items: center;
 		min-height: 2.75rem;
+	}
+
+	.asks {
+		margin: 0 0 0 3.75rem;
 	}
 
 	.row-actions {

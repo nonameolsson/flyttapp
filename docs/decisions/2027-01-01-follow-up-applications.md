@@ -12,6 +12,10 @@ Date: 2027-01-01. Status: 🟡 Default. Affects: §7.3, §7.6, §7.7.
   household had written again.
 - **Waiting is an answer too.** It is saved on the home for the whole
   household (`listing.kept_waiting_at`), so one member's answer also quiets the
-  other's reminder.
+  other's reminder. It says when the question comes back, and has an undo.
+- **Three answers on the home's page**, after a Laws of UX audit: write again,
+  what the landlord answered, or wait. "It came to nothing" stands right below
+  them, among the steps, and is not repeated on the card. På gång has no steps,
+  so it is an answer there.
 - **In the morning**, when the landlord can be reached, as for an offer.
 - **Never for a home let by queue time**, where silence is how it works.

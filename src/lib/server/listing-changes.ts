@@ -27,8 +27,17 @@ export async function saveStatus(
 }
 
 /** The household keeps waiting for the landlord's answer: the question comes back later (spec 7.7). */
-export async function keepWaiting(supabase: Client, listingId: string): Promise<boolean> {
-	const { error } = await supabase.rpc('keep_waiting', { p_listing: listingId });
+export async function keepWaiting(
+	supabase: Client,
+	listingId: string,
+	form: FormData
+): Promise<boolean> {
+	// An undo says what was there before: a time, or nothing.
+	const before = form.get('before');
+	const { error } = await supabase.rpc('keep_waiting', {
+		p_listing: listingId,
+		...(typeof before === 'string' && { p_at: before || null })
+	});
 	if (error) console.error('Saving that they keep waiting failed', error.code, error.message);
 	return !error;
 }

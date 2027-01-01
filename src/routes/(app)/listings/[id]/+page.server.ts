@@ -395,8 +395,8 @@ export const actions: Actions = {
 	},
 
 	/** They keep waiting for the landlord's answer (spec 7.7). */
-	wait: async ({ locals, params }) =>
-		(await keepWaiting(locals.supabase, params.id))
+	wait: async ({ request, locals, params }) =>
+		(await keepWaiting(locals.supabase, params.id, await request.formData()))
 			? { waitSaved: true }
 			: fail(500, { waitError: true }),
 

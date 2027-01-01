@@ -131,6 +131,18 @@ select id, b from public.listing, unnest(array[E'Skickat meddelande:\n\nHej!', '
 	where address = 'Larmgatan 3';
 select public.keep_waiting(id) from public.listing where address = 'Larmgatan 3';
 reset role;
+-- An undo puts back what was there, and nothing after now is kept.
+set role authenticated;
+select public.keep_waiting(id, null) from public.listing where address = 'Larmgatan 3';
+select test.assert(
+	(select count(*) from public.listing where address = 'Larmgatan 3' and kept_waiting_at is null) = 1,
+	'an undo takes the waiting back');
+select public.keep_waiting(id, now() + interval '9 days') from public.listing
+	where address = 'Larmgatan 3';
+select test.assert(
+	(select count(*) from public.listing where address = 'Larmgatan 3' and kept_waiting_at <= now()) = 1,
+	'a time to come counts as now');
+reset role;
 -- The other note is the later one.
 update public.listing_note set created_at = now() + interval '1 minute' where body = 'Ring på måndag';
 create table test.larm as

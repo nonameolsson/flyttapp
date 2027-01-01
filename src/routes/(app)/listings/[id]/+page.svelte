@@ -28,6 +28,7 @@
 	import QueueAsk from './QueueAsk.svelte';
 	import QueuePlace from './QueuePlace.svelte';
 	import {
+		formatAgo,
 		answerState,
 		contractLabel,
 		earliestAnswerDay,
@@ -96,6 +97,7 @@
 		statusStep,
 		submitWait,
 		undoStatus,
+		undoWait,
 		waitChanges,
 		type StatusStep
 	} from '#lib/listings/listing-changes.ts';
@@ -1238,6 +1240,9 @@
 			? followUpDay(application, followUpDays, timeZone)
 			: null
 	);
+	const agoOf = (value: string) => formatAgo(value, timeZone);
+	const asksAgainText = (day: string) =>
+		m.follow_up_next({ date: shortDate(day).replace(/\.$/, '') });
 	/** The letter sent since the application, to ask how it goes. */
 	let wroteAgain = $derived.by(() => {
 		const from = Date.parse(application.appliedAt) + 60_000;
@@ -1345,7 +1350,9 @@
 	// with its undo, as on the feed (spec 7.3).
 	type Notice =
 		| { kind: 'status'; status: ListingStatusName; from: 'tag' | 'steps' | 'ask' }
-		| { kind: 'hidden' };
+		| { kind: 'hidden' }
+		/** They keep waiting; `before` is what an undo puts back. */
+		| { kind: 'wait'; before: string | null };
 	let notice = $state<Notice | null>(null);
 	/** The change the slip can undo, and the status it replaced. */
 	let undoable: { step: StatusStep; before: typeof current.status } | null = null;
@@ -1602,6 +1609,14 @@
 	}
 
 	const undoSubmit: SubmitFunction = (input) => {
+		if (notice?.kind === 'wait') {
+			const answer = undoWait(
+				{ id: listing.id, before: notice.before },
+				() => (notice = null)
+			)(input);
+			void refocus(() => nowCard?.querySelector('h2'));
+			return answer;
+		}
 		if (notice?.kind !== 'status' || !undoable) return hideSubmit(false)(input);
 		const { step, before } = undoable;
 		const fromSteps = notice.from === 'steps';
@@ -2152,6 +2167,7 @@
 			<MessageComposer
 				bind:this={composer}
 				{timeZone}
+				asksAfterwards={!byQueue}
 				listingId={listing.id}
 				onresume={() => (messageOpen = folds.application = true)}
 				context={{
@@ -3326,6 +3342,9 @@
 							date: shortDate(sent.changed_at),
 							who: memberName(sent.changed_by)
 						})}
+						{#if followsUp && !wroteAgain}{m.follow_up_ago({
+								ago: agoOf(sent.changed_at)
+							})}{/if}
 					</p>
 				{/if}
 				{#if wroteAgain}
@@ -3334,11 +3353,12 @@
 							date: shortDate(wroteAgain.created_at),
 							who: memberName(wroteAgain.author_id)
 						})}
+						{#if followsUp}{m.follow_up_ago({ ago: agoOf(wroteAgain.created_at) })}{/if}
 					</p>
 				{/if}
 				{#if asksAgain}
 					<p class="muted small">
-						{m.follow_up_next({ date: shortDate(asksAgain).replace(/\.$/, '') })}
+						{asksAgainText(asksAgain)}
 					</p>
 				{/if}
 				{#if byQueue && listing.closes_at}<p class="muted small">{m.queue_apply_next()}</p>{/if}
@@ -3349,15 +3369,20 @@
 					{/if}
 					{@render nextButton(followsUp)}
 					{#if followsUp}
-						<button type="button" class="link" onclick={() => void answerWith('rejected')}>
-							{m.ongoing_came_to_nothing()}
-						</button>
 						<form
 							method="POST"
 							action="?/wait"
 							use:enhance={submitWait(
 								{ id: listing.id, name: listingName(listing) },
-								{ onstart: () => void refocus(() => nowCard?.querySelector('h2')) }
+								{
+									onstart: () => {
+										notice = { kind: 'wait', before: application.keptWaitingAt };
+										void refocus(() => nowCard?.querySelector('h2'));
+									},
+									onfailed: () => {
+										if (notice?.kind === 'wait') notice = null;
+									}
+								}
 							)}
 						>
 							<button type="submit" class="link">{m.follow_up_wait()}</button>
@@ -4340,6 +4365,8 @@
 		<span class="undo-text">
 			{#if notice.kind === 'hidden'}
 				{m.listing_hidden_notice()}
+			{:else if notice.kind === 'wait'}
+				{asksAgain ? asksAgainText(asksAgain) : ''}
 			{:else}
 				{notice.status === 'new'
 					? m.feed_saved_undone()
@@ -4349,9 +4376,16 @@
 		</span>
 		<form
 			method="POST"
-			action={notice.kind === 'status' ? '?/undoStatus' : '?/unhide'}
+			action={notice.kind === 'status'
+				? '?/undoStatus'
+				: notice.kind === 'wait'
+					? '?/wait'
+					: '?/unhide'}
 			use:enhance={undoSubmit}
 		>
+			{#if notice.kind === 'wait'}
+				<input type="hidden" name="before" value={notice.before ?? ''} />
+			{/if}
 			<button type="submit" class="link">{m.feed_undo()}</button>
 		</form>
 		{#if notice.kind === 'hidden'}
@@ -4581,6 +4615,10 @@
 
 	.now-actions > form {
 		margin: 0;
+	}
+
+	.now-actions > form button {
+		min-height: 2.75rem;
 	}
 
 	/* The main step takes the card's width; the others share the row under it. */

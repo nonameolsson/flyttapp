@@ -21,6 +21,8 @@ export type NoticeListing = {
 	available_from: string | null;
 	closes_at: string | null;
 	removed_at: string | null;
+	/** When a member last said that they keep waiting for the landlord. */
+	kept_waiting_at: string | null;
 	listing_status: {
 		status: ListingStatusName;
 		viewing_at: string | null;
@@ -153,6 +155,12 @@ export function noticeView(
 			// A day taken away leaves nothing to remind of.
 			answered = status !== 'offered' || !currentStatus(listing.listing_status)?.answer_by;
 		}
+	} else if (kind === 'follow_up' && listing) {
+		// Answered by any other status, and by saying that they keep waiting.
+		answered =
+			status !== 'applied' ||
+			(listing.kept_waiting_at !== null &&
+				Date.parse(listing.kept_waiting_at) > Date.parse(item.created_at));
 	} else if (kind === 'listing_change' && listing && item.change) {
 		answered = changeOver(item.change, listing, status, timeZone, now);
 	}

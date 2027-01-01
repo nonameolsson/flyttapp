@@ -77,6 +77,7 @@
 		remembered = { templateId: null, language: null },
 		draft,
 		timeZone,
+		asksAfterwards = false,
 		onresume,
 		onstatus
 	}: {
@@ -99,6 +100,8 @@
 		/** The AI draft (issue #22): whether AI is on, and the household's saved summary fields to start from. */
 		draft: { available: boolean; options: SummaryOptions };
 		timeZone: string;
+		/** The app asks whether the landlord has answered, counted from a saved letter (spec 7.7). */
+		asksAfterwards?: boolean;
 		/** Called when the member's own text was brought back, so the page can open the fold. */
 		onresume?: () => void;
 		/** Called when saving the message also changes the status. */
@@ -451,8 +454,10 @@
 
 	/** The chosen link goes to a summary in another language than the letter. */
 	let linkMismatch = $derived(link && link.language !== chosen.language ? link.language : null);
-	/** The chosen link stops working soon, perhaps before the landlord reads the message. */
-	let linkEnding = $derived(link && expiresSoon(link.expires_at) ? link.expires_at : null);
+	/** The link in the text stops working soon, perhaps before the landlord reads the message. */
+	let linkEnding = $derived(
+		link && body.includes(link.url) && expiresSoon(link.expires_at) ? link.expires_at : null
+	);
 
 	/** The new link that took the place of one about to end, said until another is chosen. */
 	let renewed = $state<string | null>(null);
@@ -1070,7 +1075,11 @@
 	{#if offered}
 		<form method="POST" action="?/sent" class="sent" bind:this={sentForm} use:enhance={submitSent}>
 			<h3>{m.message_sent_title()}</h3>
-			<p class="small">{m.message_sent_hint()}</p>
+			<p class="small">
+				{status === 'applied' && asksAfterwards
+					? m.message_sent_hint_again()
+					: m.message_sent_hint()}
+			</p>
 			<input type="hidden" name="body" value={body} />
 			{#if shouldMarkApplied(status)}
 				<label class="checkbox">

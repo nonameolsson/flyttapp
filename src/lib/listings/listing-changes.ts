@@ -57,6 +57,19 @@ export function submitWait(
 	};
 }
 
+/** The slip's undo of "we keep waiting": `before` is what stood there, and is sent as a field. */
+export function undoWait(
+	home: { id: string; before: string | null },
+	onstart: () => void
+): SubmitFunction {
+	return waitChanges.submit({
+		key: home.id,
+		change: () => () => home.before,
+		onstart,
+		failed: () => m.feed_undo_failed()
+	});
+}
+
 /** A home's position, as a member removes a wrong looked-up one or takes it back (spec 7.8). */
 export type ListingPosition = {
 	lat: number | null;

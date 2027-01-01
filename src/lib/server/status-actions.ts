@@ -28,10 +28,12 @@ export const statusActions = {
 	},
 
 	/** They keep waiting for the landlord's answer (spec 7.7). */
-	wait: async ({ request, locals }: RequestEvent) =>
-		(await keepWaiting(locals.supabase, formText(await request.formData(), 'id')))
+	wait: async ({ request, locals }: RequestEvent) => {
+		const form = await request.formData();
+		return (await keepWaiting(locals.supabase, formText(form, 'id'), form))
 			? { waitSaved: true }
-			: fail(500, { actionError: true }),
+			: fail(500, { actionError: true });
+	},
 
 	/** Takes back the member's own latest status change (spec 7.3). */
 	undoStatus: async ({ request, locals }: RequestEvent) => {

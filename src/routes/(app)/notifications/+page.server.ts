@@ -16,7 +16,7 @@ export const load: PageServerLoad = async ({ locals, depends }) => {
 				`id, kind, listing_id, title, body, url, created_at, read_at, opened_at,
 				listing (title, type, address, area, rent_sek, rooms, size_m2, available_from, closes_at, removed_at,
 					listing_status (status, viewing_at, answer_by, changed_at),
-					listing_hidden (hidden_at)),
+					listing_hidden (hidden_at), kept_waiting_at),
 				change:listing_change (field, new_value)`
 			)
 			.order('created_at', { ascending: false })

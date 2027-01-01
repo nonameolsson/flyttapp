@@ -25,14 +25,15 @@ comment on column public.listing.kept_waiting_at is
 	'When a member last said that they keep waiting for the landlord''s answer (spec 7.7).';
 
 -- Members cannot edit fetched listings, so it has its own way in.
-create function public.keep_waiting(p_listing uuid)
+create function public.keep_waiting(p_listing uuid, p_at timestamptz default now())
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
 begin
-	update public.listing set kept_waiting_at = now()
+	-- An undo sends what was there before: an earlier time, or none.
+	update public.listing set kept_waiting_at = case when p_at > now() then now() else p_at end
 		where id = p_listing and household_id = private.current_household_id();
 	if not found then
 		raise exception 'listing_not_found';
@@ -40,8 +41,8 @@ begin
 end;
 $$;
 
-revoke all on function public.keep_waiting(uuid) from public, anon;
-grant execute on function public.keep_waiting(uuid) to authenticated;
+revoke all on function public.keep_waiting(uuid, timestamptz) from public, anon;
+grant execute on function public.keep_waiting(uuid, timestamptz) to authenticated;
 
 alter table public.reminder
 	drop constraint reminder_kind_check,

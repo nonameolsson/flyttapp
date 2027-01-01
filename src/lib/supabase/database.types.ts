@@ -2319,9 +2319,9 @@ export type Database = {
 				Args: { p_listing: string; p_day: string };
 				Returns: undefined;
 			};
-			/** The household keeps waiting for the landlord's answer (spec 7.7). */
+			/** The household keeps waiting for the landlord's answer (spec 7.7); an undo sends the time before, or null. */
 			keep_waiting: {
-				Args: { p_listing: string };
+				Args: { p_listing: string; p_at?: string | null };
 				Returns: undefined;
 			};
 			/** Sets or clears the way a home's balcony or windows face (spec 7.18). */
