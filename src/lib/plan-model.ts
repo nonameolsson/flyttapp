@@ -823,22 +823,29 @@ export function leavesOf({ front, ...box }: Wardrobe): Flat[] {
 /**
  * The way to look when stepping into a room: the one with the most openings in view, and else
  * along its longest side. `wide` is how far to each side is seen, per metre ahead.
+ * Whoever comes `through` a door goes on as they walked in, if that shows another opening.
  */
 export function firstHeading(
 	room: Flat,
 	openings: { x: number; z: number }[] = [],
 	wide = 1,
-	isHidden: (eye: Eye, opening: { x: number; z: number }) => boolean = () => false
+	isHidden: (eye: Eye, opening: { x: number; z: number }) => boolean = () => false,
+	through: { x: number; z: number } | null = null
 ): number {
+	const onward = through && openings.filter(({ x, z }) => x !== through.x || z !== through.z);
+	const into = through && {
+		x: (room.x1 + room.x2) / 2 - through.x,
+		z: (room.z1 + room.z2) / 2 - through.z
+	};
 	const along = room.x2 - room.x1 > room.z2 - room.z1 ? Math.PI / 2 : 0;
-	let [best, most] = [along, -1];
+	let [best, most] = [along, -Infinity];
 	// The buttons turn by as much.
 	for (let step = 0; step < 12; step++) {
 		const heading = along + (step * Math.PI) / 6;
 		const eye = eyeIn(room, heading);
 		const [dx, dz] = [Math.sin(heading), -Math.cos(heading)];
 		let [seen, centred] = [0, 0];
-		for (const opening of openings) {
+		for (const opening of onward ?? openings) {
 			const [x, z] = [opening.x - eye.x, opening.z - eye.z];
 			const ahead = x * dx + z * dz;
 			// 0 in the middle of the picture and 1 at its edge, where a name has no room.
@@ -848,7 +855,13 @@ export function firstHeading(
 			centred += 1 - aside;
 		}
 		// Of ways that show as many, one along the room, and then the one that shows them best.
-		const score = seen * 100 + (seen && step % 6 === 0 ? 10 : 0) + centred;
+		let score = seen * 100 + (seen && step % 6 === 0 ? 10 : 0) + centred;
+		if (into) {
+			const turn = Math.acos(
+				Math.min(1, Math.max(-1, (into.x * dx + into.z * dz) / (Math.hypot(into.x, into.z) || 1)))
+			);
+			score = (seen ? 10 : 0) + centred - turn * 2;
+		}
 		if (score > most) [best, most] = [heading, score];
 	}
 	return best;

@@ -61,6 +61,7 @@
 		standing as standingAt,
 		standNear,
 		tiltWithin,
+		turnFrom,
 		walkMs,
 		type Pose,
 		type Spot
@@ -209,7 +210,8 @@
 		});
 	});
 
-	type Mark = { left: number; top: number; near: number };
+	/** `edge` is the side to turn to for a door that is not in the picture. */
+	type Mark = { left: number; top: number; near: number; edge?: 'left' | 'right' };
 	/** Where the names and the buttons are on the picture, as it was last drawn. */
 	let marks = $state<{ names: Record<string, Mark>; pieces: Record<string, Mark> }>({
 		names: {},
@@ -763,19 +765,18 @@
 		[...(home?.walls ?? []), ...(home?.wardrobes ?? [])].some((box) =>
 			hides(box, wallM, eye, door)
 		);
-	/** Names inside a room: in each opening, at the height of the eyes. */
+	/** How much wider a name is with an arrow. */
+	const ARROW_PX = 14;
+	/** Names inside a room: in each opening, at the height of the eyes, or at the picture's side. */
 	function placeWays(taken: Patch[]): Record<string, Mark> {
 		const placed: Record<string, Mark> = {};
 		// The way out is on the picture too, and large with large text.
 		const over = [{ x1: 0, x2: upWide + 12, y1: 0, y2: upHigh + 12 }, ...taken];
-		for (const way of names) {
+		const aside: { way: Name; turn: number }[] = [];
+		const put = (way: Name, seen: Mark, wide = 0) => {
 			const tag = nameTag(way.key);
-			const { door } = way;
-			if (!tag || !door) continue;
-			if (isHidden(camera.position, door)) continue;
-			const seen = markAt(door.x, LEVEL_M, door.z);
-			if (!seen) continue;
-			let at = keptIn(seen, tag.offsetWidth + 4, tag.offsetHeight + 4);
+			if (!tag) return;
+			let at = keptIn(seen, tag.offsetWidth + wide + 4, tag.offsetHeight + 4);
 			// Above the buttons on the picture, never on them.
 			if (meets(patchAt(at, tag), buttons))
 				at = { ...at, top: ((buttons.y1 - tag.offsetHeight / 2 - 2) / height) * 100 };
@@ -785,9 +786,29 @@
 				at = { ...at, top: ((other.y2 + tag.offsetHeight / 2 + 3) / height) * 100 };
 			}
 			const patch = patchAt(at, tag);
-			if (patch.y2 > height || [...over, buttons].some((other) => meets(patch, other))) continue;
+			if (patch.y2 > height || [...over, buttons].some((other) => meets(patch, other))) return;
 			placed[way.key] = at;
 			over.push(patch);
+		};
+		for (const way of names) {
+			const { door } = way;
+			if (!door) continue;
+			const seen = isHidden(camera.position, door) ? null : markAt(door.x, LEVEL_M, door.z);
+			if (seen) put(way, seen);
+			else {
+				const { x, z } = camera.position;
+				aside.push({ way, turn: turnFrom(view.heading, Math.atan2(door.x - x, z - door.z)) });
+			}
+		}
+		// The nearest door on each side that is out of the picture, so that there is always a way on.
+		aside.sort((a, b) => Math.abs(a.turn) - Math.abs(b.turn));
+		for (const edge of ['left', 'right'] as const) {
+			const next = aside.find(({ turn }) => (edge === 'left' ? turn < 0 : turn >= 0));
+			if (!next) continue;
+			const isThere = marks.names[next.way.key]?.edge;
+			const left = edge === 'left' ? 0 : 100;
+			// The arrow is not in the name's width until it is shown.
+			put(next.way, { left, top: 42, near: 0, edge }, isThere ? 0 : ARROW_PX);
 		}
 		return placed;
 	}
@@ -933,21 +954,22 @@
 	});
 
 	/** The way to look on stepping into a room, so that there is a way on to tap. */
-	function headingIn(room: number) {
+	function headingIn(room: number, via?: Spot) {
 		if (!home?.floors[room]) return view.above;
 		const aspect = width / height || 1;
 		return firstHeading(
 			clearOf(home.floors[room], home.wardrobes),
 			home.ways.filter(({ rooms }) => rooms.includes(room)),
 			Math.tan((fovInside(aspect) * Math.PI) / 360) * aspect,
-			isHidden
+			isHidden,
+			via
 		);
 	}
-	function go(to: number | null, heading?: number, via?: Spot) {
+	function go(to: number | null, via?: Spot) {
 		const [from, was] = [seen, view.where];
 		if (was === null) view.above = view.heading;
 		view.where = to;
-		view.heading = heading ?? (to === null ? view.above : headingIn(to));
+		view.heading = to === null ? view.above : headingIn(to, via);
 		view.spot = null;
 		view.tilt = 0;
 		const end = poseOf();
@@ -1041,10 +1063,9 @@
 	const isChosen = ({ piece }: { piece: Furniture }) => piece.id === selected;
 	/**
 	 * What is chosen is always in view: going to another room lets go of it.
-	 * Through a door the member keeps looking the same way.
 	 */
-	export function visit(to: number | null, heading?: number, via?: Spot) {
-		go(to, heading, via);
+	export function visit(to: number | null, via?: Spot) {
+		go(to, via);
 		letGo();
 	}
 	function letGo() {
@@ -1056,7 +1077,7 @@
 		if (to === null) landing = `[data-name="room-${view.where}"]`;
 		// At once, so that the keys go on working on the way there. The doors come after it.
 		else void tick().then(() => canvas?.focus({ preventScroll: true }));
-		visit(to, to !== null && within ? (seen?.heading ?? view.heading) : undefined, via);
+		visit(to, via);
 	}
 	// One chosen elsewhere on the page, as when it has just been put out, is seen from above.
 	$effect(() => {
@@ -1431,6 +1452,11 @@
 					aria-describedby={mark && view.where === null ? `measured-${key}` : undefined}
 				>
 					<span>
+						{#if at?.edge}
+							<svg class="arrow" viewBox="0 0 8 12" aria-hidden="true">
+								<path d={at.edge === 'left' ? 'M6 2L2 6l4 4' : 'M2 2l4 4-4 4'} />
+							</svg>
+						{/if}
 						{name}
 						{#if mark && view.where === null}
 							<!-- No more than this: a larger name has no space on the floor. -->
@@ -1450,6 +1476,7 @@
 			bind:clientWidth={roughWide}
 			style:top={isUnder ? `calc(0.75rem + ${upHigh}px)` : null}
 		>
+			{#if view.where !== null && rooms[view.where]}<strong>{rooms[view.where].name}</strong>{/if}
 			{#if busy}<AiMark working />{/if}{(busy === 'looks'
 				? m.fit_look_coming
 				: busy === 'windows'
@@ -1641,6 +1668,16 @@
 		text-transform: none;
 	}
 
+	.arrow {
+		width: 8px;
+		height: 12px;
+		margin-inline-end: 4px;
+		vertical-align: -1px;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2;
+	}
+
 	/* Nothing is known of how it looks. */
 	.room.unknown span {
 		border-style: dashed;
@@ -1781,6 +1818,13 @@
 		/* The home is what is to be seen, also with large text. */
 		font-size: min(0.875rem, 21px);
 		pointer-events: none;
+	}
+
+	/* Where the member is. */
+	.rough strong {
+		display: block;
+		font-size: min(1.1rem, 24px);
+		text-align: right;
 	}
 
 	/* Smaller than the text asks for rather than on two rows, which would hide the home. */
