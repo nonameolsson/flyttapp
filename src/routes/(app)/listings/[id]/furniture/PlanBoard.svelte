@@ -21,6 +21,8 @@
 	import ClearedPlan from './ClearedPlan.svelte';
 	import { measuredText, sizeText, type CorrectedPlan } from '#lib/plan-measure.ts';
 	import { hasBack, shapeOf } from '#lib/plan-model.ts';
+	import type { Mark, Way as Step } from '#lib/plan-openings.ts';
+	import type { Thing } from './openings.svelte.ts';
 	import type { WayOn } from './way-in.svelte.ts';
 
 	/**
@@ -48,6 +50,10 @@
 		reading = false,
 		found = false,
 		cleared = null,
+		mirrored = false,
+		things = null,
+		thing = $bindable(null),
+		marks = [],
 		model,
 		still = false,
 		slim = false,
@@ -61,7 +67,10 @@
 		turns,
 		tools,
 		onmove,
-		onroom
+		onroom,
+		onthing,
+		onstep,
+		canstep
 	}: {
 		src: string;
 		alt: string;
@@ -95,6 +104,17 @@
 		found?: boolean;
 		/** Furniture that is drawn on it already and is hidden; `src` is the app's own address for the drawing. */
 		cleared?: { src: string; drawn: Room[] } | null;
+		/**
+		 * The drawing is shown left to right, which all that is put on it is already. Its text then
+		 * reads backwards, so the rooms' names are shown in place of their sizes.
+		 */
+		mirrored?: boolean;
+		/** Windows, doors and the balcony while they are corrected; the furniture is put aside. */
+		things?: Thing[] | null;
+		/** Which of them is chosen, by its id. */
+		thing?: string | null;
+		/** What the household has corrected, and what is no longer true, over the landlord's picture. */
+		marks?: Mark[];
 		/** Shown in the drawing's place: the home in 3D. Things are moved on the drawing only. */
 		model?: Snippet;
 		/** Nothing in the drawing's place takes keys. */
@@ -123,6 +143,12 @@
 		/** Under the drawing, or beside it on a wide screen, after the buttons that move things. */
 		tools: Snippet;
 		onroom?: (index: number, room: Room) => void;
+		/** Goes to the wall nearest `to`. */
+		onthing?: (id: string, to: Point, done: boolean) => void;
+		/** One press on an arrow: along its wall, or to the next one. */
+		onstep?: (id: string, way: Step, cm: number, done: boolean) => void;
+		/** Whether an arrow leads anywhere. */
+		canstep?: (id: string, way: Step, cm: number) => boolean;
 	} = $props();
 
 	let board = $state<HTMLElement>();
@@ -146,6 +172,41 @@
 	);
 	/** A finger needs this much to hit a small piece. */
 	const TOUCH_PX = 44;
+	/** Windows and doors that lie close to each other reach less far. */
+	const REACH_PX = 32;
+	/** How thick a window or a door is drawn, and its frame. */
+	const THICK_PX = 8;
+	const FRAME_PX = 2;
+	const CROSS_PX = 14;
+	/** Each window, door and balcony with its size, and how far a finger may miss it. */
+	const marked = $derived.by(() => {
+		if (!things || !ratio) return [];
+		const shape = ratio;
+		const all = things.map((one) => {
+			const { x1, y1, x2, y2 } = one.box;
+			const least = one.kind === 'balcony' ? 0 : THICK_PX;
+			return {
+				one,
+				x: ((x1 + x2) / 2) * boardPx,
+				y: ((y1 + y2) / 2 / shape) * boardPx,
+				w: Math.max(least, Math.abs(x2 - x1) * boardPx),
+				h: Math.max(least, (Math.abs(y2 - y1) * boardPx) / shape)
+			};
+		});
+		return all.map((it) => {
+			const gaps = all
+				.filter((other) => other !== it && other.one.kind !== 'balcony')
+				.map((other) =>
+					Math.max(
+						Math.abs(other.x - it.x) - (other.w + it.w) / 2,
+						Math.abs(other.y - it.y) - (other.h + it.h) / 2
+					)
+				);
+			const far = Math.min(TOUCH_PX, Math.max(REACH_PX, THICK_PX + Math.min(...gaps)));
+			const reach = (size: number) => Math.min(0, (size - far) / 2) - FRAME_PX;
+			return { ...it, across: reach(it.w), down: reach(it.h) };
+		});
+	});
 
 	/** Reads the drawing's shape, also when it had loaded before the page woke up. */
 	function shape(photo: HTMLImageElement) {
@@ -426,7 +487,32 @@
 			: '';
 	const isMeasured = (i: number) => Boolean(measured[i] && measuredText(measured[i]));
 	/** A room's size as it stands on the drawing: a tick says that it is measured. */
-	const sizeLabel = (area: Room, i: number) => `${isMeasured(i) ? '✓ ' : ''}${sizeOf(area, i)}`;
+	const sizeLabel = (area: Room, i: number) =>
+		`${isMeasured(i) ? '✓ ' : ''}${mirrored || isMovedTo(i) ? area.name : sizeOf(area, i)}`;
+	/** The drawing has another name, or none, where a balcony has been moved to. */
+	const isMovedTo = (i: number) => marks.some(({ room }) => room === i);
+	/** What the marks on the drawing mean: only those that are there. */
+	const key = $derived.by(() => {
+		const has = (
+			kind: Mark['kind'],
+			of: { kind: Mark['kind']; gone?: boolean; left?: boolean }[]
+		) => of.some((one) => one.kind === kind && !one.gone && !one.left);
+		const rows = things
+			? [
+					has('window', things) && { sign: 'window', text: m.opening_key_window() },
+					has('door', things) && { sign: 'door', text: m.opening_key_door() },
+					things.some(({ left }) => left) && { sign: 'left', text: m.opening_key_left() }
+				]
+			: [
+					has('window', marks) && { sign: 'window', text: m.opening_key_window_yours() },
+					has('door', marks) && { sign: 'door', text: m.opening_key_door_yours() },
+					has('balcony', marks) && { sign: 'balcony', text: m.opening_key_balcony_yours() }
+				];
+		return [
+			...rows,
+			marks.some(({ gone }) => gone) && { sign: 'gone', text: m.opening_key_gone() }
+		].filter((row) => row !== false);
+	});
 	const cornerOf = (of: Room, corner: 0 | 1): Point =>
 		corner === 0 ? { x: of.x1, y: of.y1 } : { x: of.x2, y: of.y2 };
 	const chosenRoom = $derived(correcting && room !== null ? (rooms[room] ?? null) : null);
@@ -458,6 +544,11 @@
 		put: (to: Point, done?: boolean) => void;
 		/** What a screen reader hears after a move. */
 		now: () => string;
+		/** What the next tap does, when it is not said by its name. */
+		aimed?: string;
+		/** In place of a small step in any direction. */
+		step?: (way: Step, cm: number, done: boolean) => void;
+		can?: (way: Step) => boolean;
 	};
 	const whereIs = ({ x, y }: Point) =>
 		drawingCm && ratio
@@ -542,6 +633,21 @@
 				now: () => `${m.fit_room_label({ name, size: sizeOf(area) })}. ${whereIs(at)}`
 			};
 		}
+		const opening = things?.find(({ id }) => id === thing);
+		if (opening) {
+			const { id, label, moves, aimed, at } = opening;
+			return {
+				key: id,
+				caption: moves,
+				name: label,
+				aimed,
+				at,
+				put: (to, done = true) => onthing?.(id, to, done),
+				step: (way, cm, done) => onstep?.(id, way, cm, done),
+				can: (way) => canstep?.(id, way, ARROW_CM) ?? true,
+				now: () => `${label}. ${whereIs(at)}`
+			};
+		}
 		if (!chosenPiece) return null;
 		const { piece, place } = chosenPiece;
 		return {
@@ -584,6 +690,10 @@
 	]);
 	function nudge([x, y]: [number, number], done = true) {
 		if (!held || !ratio) return;
+		if (held.step) {
+			held.step([x, y], ARROW_CM, done);
+			return tell();
+		}
 		const by = drawingCm ? ARROW_CM / drawingCm : ARROW_SHARE;
 		held.put(onDrawing({ x: held.at.x + x * by, y: held.at.y + y * by * ratio }), done);
 		tell();
@@ -613,6 +723,7 @@
 	function release() {
 		selected = null;
 		if (correcting) pickRoom(null);
+		thing = null;
 	}
 	const releases = (node: HTMLElement) => {
 		const onclick = (event: MouseEvent) => {
@@ -758,8 +869,15 @@
 	/** What the next tap on the drawing moves; choosing something else ends it. */
 	let aim = $state<string | null>(null);
 	/** A piece is moved by a drag, and by the rest only when that is asked for. */
-	const moves = $derived(more || measuring || correcting);
+	const moves = $derived(more || measuring || correcting || things !== null);
 	const aiming = $derived(moves && held !== null && aim === held.key);
+	/** The next tap says where what is chosen goes; the keyboard's place goes to the arrows. */
+	export async function startAim() {
+		await tick();
+		aim = held?.key ?? null;
+		aimButton?.focus({ preventScroll: true });
+		if (view && view.getBoundingClientRect().top < 0) view.scrollIntoView({ block: 'start' });
+	}
 	let moveBox = $state<HTMLElement>();
 	let aimButton = $state<HTMLButtonElement>();
 	function putAt(event: MouseEvent) {
@@ -777,17 +895,28 @@
 	}
 </script>
 
+{#snippet cross()}
+	<svg viewBox="0 0 10 10" preserveAspectRatio="none">
+		{#each ['halo', 'ink'] as layer (layer)}
+			<path class={layer} d="M0 0L10 10M10 0L0 10" />
+		{/each}
+	</svg>
+{/snippet}
+
 {#snippet mover()}
 	{#if ratio && held && !settled && !model && !way && moves}
 		<div class="move" bind:this={moveBox} role="group" aria-label={m.fit_move({ name: held.name })}>
 			<!-- A piece has its name in the card around them. -->
-			{#if held.caption}<p>{m.fit_move({ name: held.caption })}</p>{/if}
+			{#if held.caption}
+				<p>{held.step ? held.caption : m.fit_move({ name: held.caption })}</p>
+			{/if}
 			<div class="ways">
 				{#each WAYS as { way, label, turn } (turn)}
 					<button
 						type="button"
 						class="secondary way"
 						aria-label={label}
+						aria-disabled={held.can && !held.can(way) ? true : undefined}
 						onpointerdown={(event) => {
 							if (event.button === 0) hold(way);
 						}}
@@ -816,7 +945,9 @@
 					{m.fit_aim()}
 				</button>
 			</div>
-			<p class="hint" role="status">{aiming ? m.fit_aim_how({ name: held.name }) : ''}</p>
+			<p class="hint" role="status">
+				{aiming ? (held.aimed ?? m.fit_aim_how({ name: held.name })) : ''}
+			</p>
 		</div>
 	{/if}
 {/snippet}
@@ -862,6 +993,7 @@
 						</p>{/if}
 					{#key attempt}
 						<img
+							class:mirrored
 							{src}
 							{alt}
 							draggable="false"
@@ -877,7 +1009,7 @@
 						{/key}
 					{/if}
 					{#if ratio && cleared && !measuring && !correcting}
-						<ClearedPlan {...cleared} {rooms} />
+						<ClearedPlan {...cleared} {rooms} {mirrored} />
 					{/if}
 					{#if ratio && measuring}
 						<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1092,6 +1224,71 @@
 							{/if}
 						{/each}
 					{/if}
+					{#if ratio && !measuring && !correcting}
+						<!-- The landlord's picture stays as it was: what is not true on it is crossed out. -->
+						{#each marks as { kind, box, gone }, i (i)}
+							{@const least = gone ? CROSS_PX : THICK_PX}
+							<span
+								class="mark {kind}"
+								class:gone
+								aria-hidden="true"
+								style:left="{((box.x1 + box.x2) / 2) * 100}%"
+								style:top="{((box.y1 + box.y2) / 2) * 100}%"
+								style:width="{gone && kind !== 'balcony'
+									? CROSS_PX
+									: Math.max(least, Math.abs(box.x2 - box.x1) * boardPx)}px"
+								style:height="{gone && kind !== 'balcony'
+									? CROSS_PX
+									: Math.max(least, (Math.abs(box.y2 - box.y1) * boardPx) / ratio)}px"
+							>
+								{#if gone}{@render cross()}{/if}
+							</span>
+						{/each}
+					{/if}
+					{#if ratio && drawingCm && things}
+						{#each marked as { one, w, h, across, down } (one.id)}
+							{@const { id, kind, label, at, box, left, n } = one}
+							<button
+								type="button"
+								class="thing {kind}"
+								class:selected={thing === id}
+								class:left
+								data-thing={id}
+								style:left="{((box.x1 + box.x2) / 2) * 100}%"
+								style:top="{((box.y1 + box.y2) / 2) * 100}%"
+								style:width="{w}px"
+								style:height="{h}px"
+								style:--reach-x="{across}px"
+								style:--reach-y="{down}px"
+								aria-label={label}
+								aria-pressed={thing === id}
+								aria-describedby="fit-keys"
+								onclick={() => (thing = id)}
+								onpointerdown={(event) => {
+									// A finger scrolls over them until it has chosen one.
+									if (event.pointerType !== 'mouse' && thing !== id) return;
+									thing = id;
+									drag(
+										() => at,
+										(to, done) => onthing?.(id, to, done)
+									)(event);
+								}}
+								onkeydown={(event) => {
+									const way = ARROWS[event.key];
+									if (!way) return;
+									event.preventDefault();
+									thing = id;
+									onstep?.(id, way, ARROW_CM * (event.shiftKey ? 5 : 1), true);
+									tell();
+								}}
+							>
+								{#if n}<span class="n">{n}</span>{/if}
+								{#if kind === 'balcony' && w >= nameWidth(label)}<span class="name">
+										{label}
+									</span>{/if}
+							</button>
+						{/each}
+					{/if}
 					{#if ratio && way && !measuring && !correcting}
 						<!-- The page says the same in words. -->
 						<svg class="way" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -1144,6 +1341,18 @@
 					{/if}
 				</div>
 			</div>
+			{#if ratio && drawingCm && !measuring && !correcting && !way && key.length > 0}
+				<ul class="key">
+					{#each key as { sign, text } (sign)}
+						<li>
+							<span class="sign {sign}" aria-hidden="true">
+								{#if sign === 'gone'}{@render cross()}{/if}
+							</span>
+							{text}
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			{#if ratio}
 				<div class="under">
 					<button type="button" class="link tap" aria-pressed={enlarged} onclick={enlarge}>
@@ -1158,11 +1367,15 @@
 		{@render answer?.()}
 		<!-- A piece's arrows are in its own card. -->
 		{@render turns?.(ratio && !settled && !way ? gapText : '', mover)}
-		{#if measuring || correcting}{@render mover()}{/if}
-		{#if ratio && !settled && !(model && still) && (measuring || correcting || pieces.length > 0)}
+		{#if measuring || correcting || things}{@render mover()}{/if}
+		{#if ratio && !settled && !(model && still) && (measuring || correcting || things || pieces.length > 0)}
 			<!-- Seen where there is a mouse, and so most likely a keyboard. -->
 			<p class="keys muted" class:visually-hidden={way !== null} id="fit-keys">
-				{measuring || correcting ? m.fit_line_keys() : model ? m.fit_3d_keys() : m.fit_piece_keys()}
+				{measuring || correcting || things
+					? m.fit_line_keys()
+					: model
+						? m.fit_3d_keys()
+						: m.fit_piece_keys()}
 			</p>
 		{/if}
 		{@render tools()}
@@ -1445,6 +1658,10 @@
 		-webkit-touch-callout: none;
 	}
 
+	img.mirrored {
+		transform: scaleX(-1);
+	}
+
 	/* Its shape is not known yet, so it would show squeezed. */
 	.loading:not(.over) ~ img {
 		visibility: hidden;
@@ -1546,6 +1763,7 @@
 	}
 
 	.end,
+	.thing,
 	.piece {
 		position: absolute;
 		min-height: 0;
@@ -1555,11 +1773,13 @@
 
 	/* Until a piece is chosen, a finger on it scrolls the page. */
 	.end,
+	.thing.selected,
 	.piece.selected {
 		touch-action: none;
 	}
 
 	.end:active,
+	.thing:active,
 	.piece:active {
 		cursor: grabbing;
 	}
@@ -1621,6 +1841,167 @@
 	.room .name {
 		place-self: start;
 		text-align: left;
+	}
+
+	/* As on a drawing: a window is a filled bar in the wall, and a door an opening in it. */
+	.thing {
+		z-index: 2;
+		border: 2px solid var(--color-drawing-room);
+		border-radius: 0;
+		background: var(--color-drawing);
+		transform: translate(-50%, -50%);
+	}
+
+	.thing.window {
+		background: var(--color-drawing-room);
+	}
+
+	.thing.balcony {
+		z-index: 1;
+		border-style: dashed;
+		background: color-mix(in srgb, var(--color-drawing-room) 12%, transparent);
+	}
+
+	/* On no wall: drawn where it was read, as what is missing. */
+	.thing.left {
+		border-color: var(--color-drawing-line);
+		border-style: dashed;
+		background: color-mix(in srgb, var(--color-drawing-line) 25%, var(--color-drawing));
+	}
+
+	.thing .n {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		min-width: 1.15rem;
+		padding: 0 0.2rem;
+		border-radius: 1rem;
+		background: var(--color-drawing-line);
+		color: var(--color-drawing);
+		font-size: 0.75rem;
+		font-weight: 700;
+		line-height: 1.15rem;
+		text-align: center;
+		transform: translate(-50%, -50%);
+	}
+
+	.thing .name {
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		color: var(--color-drawing-room-text);
+	}
+
+	/* As the things above, but only to look at. */
+	.mark {
+		position: absolute;
+		border: 2px solid var(--color-drawing-room);
+		background: var(--color-drawing);
+		transform: translate(-50%, -50%);
+		pointer-events: none;
+	}
+
+	.mark.window,
+	.sign.window {
+		background: var(--color-drawing-room);
+	}
+
+	.mark.balcony,
+	.sign.balcony {
+		border-style: dashed;
+		background: color-mix(in srgb, var(--color-drawing-room) 12%, transparent);
+	}
+
+	.mark.gone {
+		border: 0;
+		background: none;
+	}
+
+	/* What is drawn there is still seen, as what it was. */
+	.mark.balcony.gone {
+		background: color-mix(in srgb, var(--color-drawing) 65%, transparent);
+	}
+
+	.mark svg,
+	.sign svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+	}
+
+	.mark path,
+	.sign path {
+		fill: none;
+		stroke: var(--color-drawing);
+		stroke-width: 5px;
+		vector-effect: non-scaling-stroke;
+	}
+
+	:is(.mark, .sign) path.ink {
+		stroke: var(--color-drawing-room);
+		stroke-width: 2px;
+	}
+
+	.key {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.15rem 1rem;
+		margin: 0;
+		padding: 0;
+		font-size: 0.875rem;
+		list-style: none;
+	}
+
+	.key li {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
+	/* On a piece of the drawing's own paper, so that it looks the same in the dark. */
+	.sign {
+		position: relative;
+		flex: none;
+		width: 1.25rem;
+		height: 0.5rem;
+		border: 2px solid var(--color-drawing-room);
+		background: var(--color-drawing);
+		outline: 2px solid var(--color-drawing);
+	}
+
+	.sign.balcony {
+		height: 0.75rem;
+		background: color-mix(in srgb, var(--color-drawing-room) 12%, var(--color-drawing));
+	}
+
+	.sign.left {
+		border: 2px dashed var(--color-drawing-line);
+		background: color-mix(in srgb, var(--color-drawing-line) 25%, var(--color-drawing));
+	}
+
+	.sign.gone {
+		width: 0.75rem;
+		height: 0.75rem;
+		border: 0;
+	}
+
+	.thing::before {
+		content: '';
+		position: absolute;
+		inset: var(--reach-y) var(--reach-x);
+	}
+
+	.thing.selected {
+		z-index: 3;
+		outline: 3px solid var(--color-light);
+		box-shadow: 0 0 0 5px var(--color-shell);
+	}
+
+	.thing.balcony.selected {
+		z-index: 1;
+		background: color-mix(in srgb, var(--color-light) 45%, transparent);
 	}
 
 	.size {
@@ -1751,6 +2132,7 @@
 	}
 
 	.piece:focus-visible,
+	.thing:focus-visible,
 	.room:focus-visible,
 	.corner:focus-visible,
 	.end:focus-visible {
@@ -1881,7 +2263,7 @@
 	/* Over everything on the drawing while the next tap says where. */
 	.target {
 		position: absolute;
-		z-index: 3;
+		z-index: 4;
 		inset: 0;
 		width: 100%;
 		min-height: 0;
@@ -1912,6 +2294,11 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
+	}
+
+	.ways [aria-disabled='true'] {
+		opacity: 0.35;
+		cursor: default;
 	}
 
 	.ways [aria-pressed='true'] {

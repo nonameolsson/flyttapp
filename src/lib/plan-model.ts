@@ -34,6 +34,8 @@ export type HomeModel = {
 	ways: { x: number; z: number; rooms: [number, number] }[];
 	/** Each door that is in a wall: its place in the list of doors, and the rooms before and after it. */
 	passages: Passage[];
+	/** Each window that has a place in a wall: its place in the list of windows. */
+	panes: Pane[];
 	bounds: Flat;
 };
 
@@ -42,6 +44,14 @@ export type Passage = Flat & {
 	door: number;
 	/** Null where it leads out of the home. */
 	rooms: [number | null, number | null];
+};
+
+export type Pane = Flat & {
+	across: 'x' | 'z';
+	window: number;
+	/** The room it lights, and the balcony or patio it looks out on, if any. */
+	room: number;
+	to: number | null;
 };
 
 export type Light = Flat & {
@@ -57,7 +67,7 @@ export type Line = { x1: number; y1: number; x2: number; y2: number };
 /** An outer wall, which the drawing's rooms say nothing about. */
 const OUTER_M = 0.15;
 /** Rooms further apart than this have something else between them. */
-const WALL_MAX_M = 0.5;
+export const WALL_MAX_M = 0.5;
 /** Rooms closer than this are open to each other: AI lets their sides meet where there is no wall. */
 const OPEN_M = 0.02;
 /** As wide as every door is taken to be until a member has measured it. */
@@ -73,10 +83,17 @@ const DOOR_REACH_M = 0.6;
 
 const OUTSIDE = /balkong|uteplats|altan|terrass|loggia|veranda|balcony|patio|terrace/i;
 /** A glazed balcony has walls up to its roof. */
-const GLAZED = /inglas|glazed/i;
+const GLAZED = /inglas|glasad|glasver|glazed/i;
+/** Rooms of glass that are called something else. */
+const GLASS_ROOM = /uterum|vinterträdgård|conservatory|sun ?room/i;
 
+/** A glazed balcony or an "uterum": daylight comes through it to the rooms behind it. */
+export const isGlazed = (name: string) =>
+	GLASS_ROOM.test(name) || (OUTSIDE.test(name) && GLAZED.test(name));
 /** A balcony or a patio, which is open to the air. */
-export const isOutside = (name: string) => OUTSIDE.test(name) && !GLAZED.test(name);
+export const isOutside = (name: string) => OUTSIDE.test(name) && !isGlazed(name);
+/** Any of them: what stands outside the home's outer wall. */
+export const isBalcony = (name: string) => isOutside(name) || isGlazed(name);
 const WET = /\b(bad|wc|dusch|toalett|tvätt|bath|shower|toilet)/i;
 /** A bathroom, a toilet or a laundry, whose floor and walls differ from the rest of the home. */
 export const isWetRoom = (name: string) => WET.test(name);
@@ -486,7 +503,7 @@ export function homeModel(
 	const floors = rooms.map((room) => ({
 		...inMetres(room),
 		outside: isOutside(room.name),
-		glazed: OUTSIDE.test(room.name) && GLAZED.test(room.name)
+		glazed: isGlazed(room.name)
 	}));
 	const { wardrobes, ground } = closetsOf(closets.map(inMetres), floors);
 	const at = doors.map(({ x, y }) => ({ x: x * wide, z: y * high }));
@@ -518,12 +535,14 @@ export function homeModel(
 			: [];
 	});
 	const holes = passages.map(({ across, x1, x2, z1, z2 }) => ({ across, x1, x2, z1, z2 }));
-	const panes = glass.flatMap((line) => {
+	const shown = glass.flatMap((line, window) => {
 		const [w, d] = [Math.abs(line.x2 - line.x1) * wide, Math.abs(line.y2 - line.y1) * high];
 		const middle = { x: ((line.x1 + line.x2) / 2) * wide, z: ((line.y1 + line.y2) / 2) * high };
 		const hole = opening(middle, open, [], Math.max(w, d), w > d ? 'z' : 'x');
-		return (hole && lightOf(hole, areas, floors, false)) ?? [];
+		const light = hole && lightOf(hole, areas, floors, false);
+		return light ? [{ light, window }] : [];
 	});
+	const panes = shown.map(({ light }) => light);
 
 	// Every edge cuts the ground into cells, and each cell is one thing all over.
 	const all = [...areas, ...solid, ...holes, ...panes];
@@ -576,6 +595,10 @@ export function homeModel(
 		doors: openings,
 		ways: waysBetween(open, holes),
 		passages,
+		panes: shown.map(({ light: { across, x1, x2, z1, z2, into, to }, window }) => ({
+			...{ across, x1, x2, z1, z2, window, to },
+			room: into[0].room
+		})),
 		bounds: { x1: xs[0], x2: xs[xs.length - 1], z1: zs[0], z2: zs[zs.length - 1] }
 	};
 }

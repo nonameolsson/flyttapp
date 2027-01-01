@@ -10,6 +10,7 @@
 	import { SUN_DAYS, SUN_TIME_ZONE } from '#lib/sun.ts';
 	import { facingLabel, monthLabel } from '#lib/surroundings/labels.ts';
 	import type { HomeSun } from './home-sun.svelte.ts';
+	import PlanInput from './PlanInput.svelte';
 
 	/**
 	 * The row under the home in 3D that has the sun on while it is open (spec 7.21): when it
@@ -176,7 +177,7 @@
 						use:enhance={save}
 						onsubmitcapture={() => (failed = false)}
 					>
-						<input type="hidden" name="plan" value={plan} />
+						<PlanInput {plan} />
 						<input type="hidden" name="north" value="" />
 						<button type="submit" class="link tap">{m.sun_north_ai()}</button>
 					</form>

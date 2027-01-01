@@ -223,6 +223,7 @@
 				>
 					{#if !failed}
 						<img
+							class:mirrored={plan.mirrored}
 							src={plan.picture}
 							alt={name}
 							referrerpolicy="no-referrer"
@@ -230,7 +231,7 @@
 							onerror={missing}
 						/>
 						{#if plan.drawn.length > 0}
-							<ClearedPlan src={clearedSrc} drawn={plan.drawn} {rooms} />
+							<ClearedPlan src={clearedSrc} drawn={plan.drawn} {rooms} mirrored={plan.mirrored} />
 						{/if}
 					{/if}
 					<svg viewBox="0 0 {drawingCm} {drawingCm / ratio}" aria-hidden="true">
@@ -272,6 +273,7 @@
 			{#if likely && frame}{@render waiting(likely, frame)}{/if}
 			<img
 				class:waits={likely !== null}
+				class:mirrored={plan.mirrored}
 				src={plan.picture}
 				alt={name}
 				referrerpolicy="no-referrer"
@@ -300,6 +302,11 @@
 {/snippet}
 
 <style>
+	/* Drawn the wrong way round, so it is shown left to right (spec 7.21). */
+	.mirrored {
+		transform: scaleX(-1);
+	}
+
 	.view {
 		/* The same for every drawing on the page, or they would not be at the same scale. */
 		--high: max(16rem, 62svh);

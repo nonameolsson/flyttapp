@@ -127,7 +127,7 @@ select test.assert(
 	'only the named fields');
 select test.assert(
 	(select array_agg(k order by k) from jsonb_object_keys(:'payload'::jsonb -> 'model') k)
-		= array['doors', 'furniture', 'materials', 'materials_read', 'measures', 'rooms', 'scale', 'wardrobes', 'windows'],
+		= array['doors', 'furniture', 'materials', 'materials_read', 'measures', 'mirrored', 'rooms', 'scale', 'wardrobes', 'windows'],
 	'only the named fields of the home');
 select test.assert(
 	:'payload'::jsonb -> 'model' -> 'rooms' = '[{"name": "Kök", "x1": 0.1, "y1": 0.1, "x2": 0.5, "y2": 0.5}]'

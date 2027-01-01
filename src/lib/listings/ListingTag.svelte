@@ -27,7 +27,6 @@
 		offerDayText,
 		formatUntil,
 		listingName,
-		sourceText,
 		typeLabel,
 		unbroken
 	} from '#lib/listings/labels.ts';
@@ -59,8 +58,8 @@
 		view: FeedView;
 		timeZone: string;
 		now: Date;
-		/** Which date the tag names: when the source posted it, or when the app found it. */
-		dateBy?: 'posted' | 'found';
+		/** Says when the app found it, in a list ordered by that. */
+		foundOn?: boolean;
 		/** The member's alert threshold, which makes a match "strong". */
 		alertThreshold: number;
 		/**
@@ -68,7 +67,7 @@
 		 * the stamp only says it on new ones there.
 		 */
 		matchOnlyNew?: boolean;
-		/** The chat's tag: no photo, no posting dates and no source badges. */
+		/** The chat's tag: no photo, no dates. */
 		compact?: boolean;
 		/** Only what the map's sheet does not already say: the actions, stamps, cost and breakdown. */
 		rest?: boolean;
@@ -101,7 +100,7 @@
 		view,
 		timeZone,
 		now,
-		dateBy = 'posted',
+		foundOn = false,
 		alertThreshold,
 		matchOnlyNew = false,
 		compact = false,
@@ -263,45 +262,33 @@
 		onshow: (shown) => (swiping = shown)
 	});
 
-	function postedAt(sources: { posted_at: string | null }[], fallback: string): string {
-		return (
-			sources
-				.map((s) => s.posted_at)
-				.filter((v): v is string => !!v)
-				.sort()[0] ?? fallback
-		);
-	}
 	const comingDay = (value: string) => unbroken(formatComingDay(value, timeZone, now));
 	const factorNames = (factors: Parameters<typeof scoreReasons>[0][number]['factor'][]) =>
 		joinList(factors.map((factor) => factorLabel[factor]().toLocaleLowerCase()));
 	const recentDay = (value: string) => unbroken(formatDay(value, timeZone, now));
-	/** Its dates and where it was found. A dot stays with what it follows when the line breaks. */
-	let dateLine = $derived(
-		[
-			dateBy === 'found'
-				? m.listing_found({ date: recentDay(listing.first_seen_at) })
-				: m.listing_posted({
-						date: recentDay(postedAt(listing.sources, listing.first_seen_at))
-					}),
+	/**
+	 * The dates that decide whether it can be theirs. When it was posted, where, and that
+	 * a let has no end date are on its own page. A dot stays with what it follows.
+	 */
+	let dateLine = $derived.by(() => {
+		const line = [
+			foundOn ? m.listing_found({ date: recentDay(listing.first_seen_at) }) : null,
 			// A let with an end says its whole period; the start is in it.
 			listing.contract_type === 'second_hand' && listing.available_to
 				? letPeriod(listing.available_from, listing.available_to, timeZone, now)
 				: listing.available_from
 					? m.listing_available_short({ date: comingDay(listing.available_from) })
 					: null,
-			listing.contract_type === 'second_hand' && !listing.available_to
-				? m.listing_let_no_end()
-				: null,
 			closes === 'later' && listing.closes_at
 				? (letting === 'queue' ? m.listing_register : m.listing_closes)({
 						date: comingDay(listing.closes_at)
 					})
-				: null,
-			listing.sources.map((source) => sourceText(source.source)).join(', ')
+				: null
 		]
 			.filter(Boolean)
-			.join('\u00a0· ')
-	);
+			.join('\u00a0· ');
+		return line && line[0].toLocaleUpperCase(getLocale()) + line.slice(1);
+	});
 </script>
 
 {#snippet stamps()}
@@ -417,18 +404,13 @@
 {/snippet}
 
 {#snippet costs()}
-	{#if cost || listing.incomeRatio}
+	{#if cost}
 		<p class="coupon-cost">
-			{#if cost}
-				<span title={m.cost_card_hint()}>
-					{cost.incomplete
-						? m.cost_card_short_at_least({ total: formatNumber(cost.total) })
-						: m.cost_card_short({ total: formatNumber(cost.total) })}
-				</span>
-			{/if}
-			{#if listing.incomeRatio}
-				<span>{m.income_ratio_short({ times: formatNumber(listing.incomeRatio) })}</span>
-			{/if}
+			<span title={m.cost_card_hint()}>
+				{cost.incomplete
+					? m.cost_card_short_at_least({ total: formatNumber(cost.total) })
+					: m.cost_card_short({ total: formatNumber(cost.total) })}
+			</span>
 		</p>
 	{/if}
 {/snippet}
@@ -742,10 +724,6 @@
 				{#if listing.summary && !compact}
 					<!-- The AI summary, shortened (issue #55); the whole is on the listing's page. -->
 					<p class="coupon-summary">{listing.summary.text}</p>
-					{#if listing.summary.flags > 0}
-						<!-- Outside the text, which is cut after two lines. -->
-						<p class="coupon-meta">{m.summary_feed_flags({ count: listing.summary.flags })}</p>
-					{/if}
 				{/if}
 				{#if view === 'saved' && listing.rating && !compact}
 					<!-- The household's rating after a viewing (spec 7.15). -->
@@ -757,7 +735,7 @@
 						<p class="coupon-rating muted">{m.rating_mark_one()}</p>
 					{/if}
 				{/if}
-				{#if !compact}
+				{#if !compact && dateLine}
 					<p class="coupon-meta coupon-dates">{dateLine}</p>
 				{/if}
 				{@render breakdown()}

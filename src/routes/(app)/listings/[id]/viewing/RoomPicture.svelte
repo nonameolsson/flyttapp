@@ -6,12 +6,15 @@
 
 	let {
 		picture,
+		mirrored,
 		ratio,
 		room,
 		door,
 		active
 	}: {
 		picture: string;
+		/** It is shown left to right, as on the furniture page. */
+		mirrored: boolean;
 		/** The drawing's width over its height. */
 		ratio: number;
 		room: Room;
@@ -45,7 +48,7 @@
 	};
 </script>
 
-<svg viewBox="{box.x} {box.y} {box.size} {box.size}" aria-hidden="true">
+<svg class:mirrored viewBox="{box.x} {box.y} {box.size} {box.size}" aria-hidden="true">
 	<image href={picture} width={ratio} height="1" preserveAspectRatio="none" />
 	{#if door}
 		<circle cx={door.x * ratio} cy={door.y} r={box.size * 0.13} />
@@ -73,6 +76,10 @@
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius);
 		background: var(--color-drawing);
+	}
+
+	.mirrored {
+		transform: scaleX(-1);
 	}
 
 	rect {

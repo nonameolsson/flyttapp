@@ -5,8 +5,13 @@
 	import { browser } from '$app/env';
 	import { getContext, onMount, setContext, tick, type Snippet } from 'svelte';
 
+	import type { RowIconName } from '#lib/row-icons.ts';
+	import RowIcon from '#lib/RowIcon.svelte';
+
 	type Props = {
 		title: string;
+		/** What one of the page's own rows is about; its chevron then stands at the far end. */
+		icon?: RowIconName;
 		/** How many there are, beside the name. */
 		count?: number;
 		answer?: string | Snippet | null;
@@ -22,6 +27,7 @@
 
 	let {
 		title,
+		icon,
 		count = 0,
 		answer = null,
 		alert = null,
@@ -75,7 +81,7 @@
 </script>
 
 <details
-	class={['part', 'fold', { 'page-row': row }, extra]}
+	class={['part', 'fold', { 'page-row': row, 'with-icon': icon }, extra]}
 	{id}
 	data-fold={uid}
 	data-at-once={atOnce || undefined}
@@ -83,6 +89,7 @@
 	bind:this={element}
 >
 	<summary>
+		{#if icon}<span class="pictured"><RowIcon name={icon} /></span>{/if}
 		<svelte:element this={row ? 'h2' : 'h3'} class="name">
 			{title}
 			{#if count > 0}<span class="count">{count}</span>{/if}
@@ -102,10 +109,10 @@
 </details>
 
 <style>
-	/* The whole row opens it: the name beside the chevron, the answer under the name. */
+	/* The whole row opens it: the name, the answer under it, and the chevron at the far end. */
 	summary {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0.1rem 0.6rem;
 		min-height: 2.75rem;
@@ -129,6 +136,27 @@
 		font-size: 1.2rem;
 	}
 
+	summary::before {
+		grid-area: 1 / -2 / span 3;
+	}
+
+	.with-icon > summary {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
+
+	.pictured {
+		display: flex;
+		grid-area: 1 / 1 / span 3;
+		align-self: center;
+		margin-right: 0.3rem;
+	}
+
+	.name,
+	.answer-room,
+	.answer.alert {
+		grid-column: -3;
+	}
+
 	/* What is in a row runs from edge to edge, as the rows do. */
 	.page-row > .detail {
 		margin: 0 -1rem -0.75rem;
@@ -146,7 +174,6 @@
 
 	/* The answer leaves as the detail grows, so the rows below never jump up. */
 	.answer-room {
-		grid-column: 2;
 		display: grid;
 		grid-template-rows: minmax(0, 1fr);
 		transition:
@@ -187,7 +214,6 @@
 
 	/* Never cut and never folded away: it is there because it matters. */
 	.answer.alert {
-		grid-column: 2;
 		display: block;
 		font-weight: 700;
 		color: var(--color-error);
@@ -207,6 +233,13 @@
 			-webkit-line-clamp: 6;
 			line-clamp: 6;
 			hyphens: auto;
+		}
+	}
+
+	/* Much enlarged text on a phone: the words need the room. */
+	@container fold (max-width: 13rem) {
+		.pictured {
+			display: none;
 		}
 	}
 
