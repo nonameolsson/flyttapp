@@ -11,6 +11,7 @@ Rum, fönster, dörrar och balkong rättas nu tillsammans, och ni kan lägga til
 Under Rätta ritningen trycker ni på det som är fel och drar det rätt, och sparar allt med en knapp. Lägg till balkong ställer en balkong utanför dörren ut. Sedan drar ni den till rätt vägg eller väljer väggen i en lista. Flyttar ni en vägg följer fönstren i den med. Även ändringar av rum går att ångra.
 
 Spec: 7.21.
+
 ## 2027-01-01 — Fixed — Qasa och Boio är pausade
 
 Appen hämtar inga nya bostäder från Qasa och Boio just nu, och säger det där ni väljer källor.
