@@ -1,10 +1,10 @@
-import { redirect } from '@sveltejs/kit';
+import { json, redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { sequence } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
-import { isPublicPath } from '#lib/auth.ts';
+import { asksForData, isPublicPath } from '#lib/auth.ts';
 import { startupLinks } from '#lib/install/startup-images.ts';
 import { PRINT_COOKIE, printCookie } from '#lib/plan-print.ts';
 import { helperPathFor, signInPath } from '#lib/server/helper-link.ts';
@@ -65,6 +65,8 @@ const handleAuthGuard: Handle = async ({ event, resolve }) => {
 					: {}
 			});
 		}
+		if (!event.isDataRequest && asksForData(event.request))
+			return json({ problem: 'signed_out' }, { status: 401 });
 		// Something shared to the app, or a home a link leads to, is still there
 		// after signing in (spec 5, 7.3). Pages fetched ahead are not asked for.
 		if (event.request.method === 'GET' && !event.isDataRequest) {

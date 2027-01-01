@@ -189,7 +189,7 @@ components:
 Name: Flyttapp
 Colors: primary: walnut-shell #3a2a22; secondary: wine-carbon #7a2e3a; tertiary: lamp-amber #e0a43c; neutral: on-shell #fbf3e6; primary: terracotta #b04a2b; secondary: stamp-green #3f6e2f (+10 more in the sidecar)
 Fonts: Barlow Condensed (display, headline, title, brand, label); Barlow (body); Courier Prime (carbon-large, carbon)
-Type sizes: display 2rem, headline 1.2rem, headline-small 0.95rem, title 1.2rem, brand 1.25rem, tab 1.05rem, body 1rem, body-small 0.875rem, meta 0.85rem, action 0.9rem, count 0.8rem, label 0.75rem, carbon-large 1.9rem, carbon 1rem; the public page (`/welcome`) alone has a larger scale (`public-*` above)
+Type sizes: display 2rem, headline 1.2rem, headline-small 0.95rem, title 1.2rem, brand 1.25rem, tab 1.05rem, body 1rem, body-small 0.875rem, meta 0.85rem, action 0.9rem, count 0.8rem, label 0.75rem, carbon-large 1.9rem, carbon 1rem; what is next on moving day alone is larger, read at arm's length: time 2.5rem, what 1.75rem; the public page (`/welcome`) alone has a larger scale (`public-*` above)
 Spacing: xs 0.25rem, sm 0.5rem, md 0.75rem, lg 1rem
 Radius: sm 3px
 North Star: "The Key Ring"

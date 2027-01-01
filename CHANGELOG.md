@@ -11,6 +11,21 @@ Rum, fönster, dörrar och balkong rättas nu tillsammans, och ni kan lägga til
 Under Rätta ritningen trycker ni på det som är fel och drar det rätt, och sparar allt med en knapp. Lägg till balkong ställer en balkong utanför dörren ut, och ni drar den till rätt vägg eller väljer väggen i en lista. Slutar ritningen precis vid väggen blir det tomt papper runt den, så att balkongen får plats. Flyttar ni en vägg följer fönstren i den med. Även ändringar av rum går att ångra.
 
 Spec: 7.21.
+## 2027-01-01 — Added — Flyttdagen på en skärm
+
+Flyttdagens tider, adresser och telefonnummer finns på en sida, som också öppnas utan täckning.
+
+Det som gäller just nu står överst i stor text, med knappar för att ringa, öppna kartan och bocka av. Förbered sidan från Flytten: skriv när ni får nycklarna, när ni börjar bära och vem ni ska kunna ringa. Portkoderna sparas bara i din telefon och skickas aldrig. Öppna sidan en gång på varje telefon kvällen innan, så finns den där även utan täckning. Uppgifter i flyttplanen kan nu också ha ett klockslag.
+
+Spec: 7.19, 8, 10.
+
+## 2027-01-01 — Fixed — Inget försvinner när du har blivit utloggad
+
+Det du bockar av, skriver eller fotar sparas i telefonen om du har blivit utloggad, och skickas när du har loggat in igen.
+
+Förut kunde det se sparat ut men försvinna. Det gäller flyttlådorna, listorna, besiktningen och visningen.
+
+Spec: 7.15, 7.19.
 
 ## 2027-01-01 — Fixed — Qasa och Boio är pausade
 

@@ -68,6 +68,7 @@
 		| 'kind'
 		| 'title'
 		| 'due_on'
+		| 'at_time'
 		| 'due_changed'
 		| 'assignee_id'
 		| 'home_of'
@@ -119,6 +120,7 @@
 	/** Offered for a signed home, and kept for one already inspected. */
 	const inspectable = $derived(data.signed || data.inspected);
 	const boxesUrl = $derived(resolve('/(app)/listings/[id]/move/boxes', { id: data.listing.id }));
+	const dayUrl = $derived(resolve('/(app)/listings/[id]/move/day', { id: data.listing.id }));
 	const listsUrl = $derived(resolve('/(app)/listings/[id]/move/lists', { id: data.listing.id }));
 	const boxesLink = $derived(
 		data.boxCount === 0
@@ -257,8 +259,17 @@
 
 	const date = (day: string) => formatQueueDate(day, language);
 
-	/** When a task is to be done, said as near as it is. */
+	/** When a task is to be done, with its time when it has one. */
 	function dueText(task: Task): string {
+		const day = dayText(task);
+		const time = task.at_time?.slice(0, 5);
+		return time && !task.done_at && !isResting(task, data.today) && !isFollowUp(task, data.today)
+			? m.move_due_at({ day, time })
+			: day;
+	}
+
+	/** Its day, said as near as it is. */
+	function dayText(task: Task): string {
 		const again = task.follow_up_on;
 		if (again && !task.done_at && isResting(task, data.today))
 			return m.move_due_waiting({ date: nearDate(again, data.today, language) });
@@ -313,6 +324,8 @@
 		packing: () => m.move_hint_packing(),
 		mail: () => m.move_hint_mail(),
 		furnishing: () => m.move_hint_furnishing(),
+		prepare: () => m.move_hint_prepare(),
+		handover: () => m.move_hint_handover(),
 		photos: () => m.move_hint_photos(),
 		keys: () => m.move_hint_keys(),
 		boxes: () => m.move_hint_boxes()
@@ -912,6 +925,10 @@
 				{#if task.note}<p class="note">{task.note}</p>{/if}
 				{#if task.kind === 'photos' && inspectable}
 					<p><a class="tap" href={inspectionUrl}>{m.inspection_link()} →</a></p>
+				{/if}
+				{#if task.kind === 'prepare' || task.kind === 'handover'}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `dayUrl` -->
+					<p><a class="tap" href={dayUrl}>{m.day_title()} →</a></p>
 				{/if}
 				{#if task.kind === 'sorting' && !task.done_at}
 					<p class="ways-on">

@@ -501,6 +501,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `done_as` (`private.stamp_moving_done()`; `shownDone()` repeats its rules), and
   `add_boxes_task()` adds the plan's task `boxes` (called by the app, never by a trigger) and
   `private.follow_moving_boxes()` ticks it.
+- `src/lib/day-screen.ts`: moving day on one screen (issue #360, spec 7.19; pure), `src/routes/(app)/listings/[id]/move/day/`:
+  the times (`dayEntries()`: tasks with a date and the invite's parts, no list of its own), what leads (`nextUp()`: the clock, never
+  the ticks alone), what is left to prepare and what the phone keeps. `src/lib/server/day-screen.ts` loads it, `day-sync.svelte.ts`
+  beside the page sends the ticks. `+page.svelte` and `NoPage.svelte` both show `DayPage.svelte`, so it takes all it needs as props.
+  Door codes are only in `DayOwn` in localStorage: never give `DoorCode.svelte` a name, a form or a request (a test checks it).
+  A queue that sends to a `+server.ts` asks with `accept: application/json`, which gets a 401 when signed out (`asksForData()` in `src/lib/auth.ts`); without it SvelteKit answers 200.
 - `src/lib/moving-stage.ts`: what Flytten leads with around the move (`moveStage()`), how many boxes
   a home usually fills and which box unpacking shows (`nextToUnpack()`; the box that shows is pinned in
   `unpackAt`). On the boxes' page `packRoom` is the room being packed and `fresh` the box just made for it.

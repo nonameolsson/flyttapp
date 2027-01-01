@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPublicPath, safeRedirectPath } from './auth';
+import { asksForData, isPublicPath, safeRedirectPath } from './auth';
 
 describe('isPublicPath', () => {
 	it('allows the sign-in pages', () => {
@@ -42,5 +42,16 @@ describe('safeRedirectPath', () => {
 		expect(safeRedirectPath('//example.com')).toBe('/');
 		expect(safeRedirectPath('/\\example.com')).toBe('/');
 		expect(safeRedirectPath(null)).toBe('/');
+	});
+});
+
+describe('asksForData', () => {
+	const asks = (headers: Record<string, string>) =>
+		asksForData(new Request('https://example.com/x', { method: 'POST', headers }));
+	it('knows a queue from a form and a page', () => {
+		expect(asks({ accept: 'application/json' })).toBe(true);
+		expect(asks({ accept: 'application/json', 'x-sveltekit-action': 'true' })).toBe(false);
+		expect(asks({ accept: 'text/html,*/*' })).toBe(false);
+		expect(asks({})).toBe(false);
 	});
 });
