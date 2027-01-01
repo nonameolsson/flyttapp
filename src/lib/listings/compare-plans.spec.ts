@@ -43,6 +43,7 @@ const plan = (more: Partial<PlanToCompare> = {}): PlanToCompare => ({
 	measures: [],
 	tilted: false,
 	ratio: 1,
+	mirrored: false,
 	drawn: [],
 	places: {},
 	...more

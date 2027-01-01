@@ -293,6 +293,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   where it was left, `TabIcon.svelte` holds the icons of the tab bar at
   the bottom. The layout is CSS (`.app-header`, `.tab-bar` in `src/app.css`);
   anything that floats at the bottom of the screen uses `bottom: var(--dock)`.
+  `tab-stack.ts` keeps only the open tab's pages in the browser's history, from an entry called
+  the base (`openAtBase()` and `layBehind()` in the (app) layout), so that the swipe back follows the
+  arrow: change tab only through `openTab()`. A page pushed without a tap is skipped by an iPhone's swipe.
+  A task that comes up from below with Cancel is named in `isTask()` (`top-bar.ts`).
+  `last-place.ts` is where the member was when the phone closed the app; the service worker starts there.
 - `src/lib/install/startup-images.ts`: the installed app's splash screen (spec 9):
   the iPhone screen sizes (also those of Display Zoom's Larger Text) with four pictures
   each in `static/startup` (light and dark, upright and sideways); `hooks.server.ts` puts the links in `src/app.html`. A new iPhone size is a line there and a run of
@@ -304,7 +309,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `NoPage.svelte`, prerendered and in both languages, shown at the address that did not come (so `paths.relative` is off in
   `vite.config.ts`). `late-page.ts` holds the
   time limit and keeps the late page, which `/slow` opens when it comes; an
-  address that must be asked for only once goes in `mayBeSlow()`.
+  address that must be asked for only once goes in `mayBeSlow()`. `start-page.ts` is the house key
+  an iPhone's home screen app shows until its first page has come (`isStarting()`), one string of HTML
+  in the service worker, drawn as `static/startup` is: change both together.
 - `src/lib/motion/`: the open tab's mark sliding to the next tab
   (`tab-mark.ts`, `{@attach travellingMark}` on every row of tabs), page transitions (which way a navigation moves; the
   view transition itself starts in the (app) layout's `onNavigate`), stamps
@@ -621,6 +628,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`docs/ios-shortcut.md`: sign them again on a Mac after a change); it calls
   `/api/autofill` with a member's key (`autofill_key`, `autofill_data()`). Set up on
   `src/routes/(app)/finances/autofill/`. `OPEN_FORMS` names landlords with an open form.
+- `src/lib/ai-work/`: how the app shows AI (spec 9, AI at work), the same for every AI feature:
+  `AiMark.svelte` on the button that asks (`working` while it does) and, still, beside what AI
+  made; `AiButtonLabel.svelte` is a button's two texts, which keep its width;
+  `AiWorking.svelte` where the answer will come, when no button was pressed (`long` when it takes
+  most of a minute); `AiSlow.svelte` under the button. Both say when the wait is long. Never a percentage. The light over a floor plan is
+  `reading` on `PlanBoard.svelte`.
 - `src/lib/messages.ts`: application message templates and their placeholders
   (spec 7.6), filled in on the listing page (`MessageComposer.svelte`), and the
   changed letter kept in localStorage for a week (`dropKeptMessages()` at sign-out).
@@ -737,6 +750,13 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   pure), `src/lib/server/furniture-estimate.ts` loads it for the feed and the listing page, and
   `src/lib/room-text.ts` words it: never that something fits. `src/lib/server/plan-ahead.ts` reads plans in the
   hourly run (`pending_plan_readings()`, stage `plan_readings`) and looks up the shape (`ratio`) of older drawings.
+  Windows, doors and the balcony are corrected (issue #399) in `openings.svelte.ts` beside the page (the draft; `OpeningTools.svelte`
+  under the picture, `things` on `PlanBoard.svelte`) with the rules in `src/lib/plan-openings.ts` (pure: what goes to which wall,
+  `movedBalcony()`, `leftOut()`, `withOwn()` lays them over the reading), saved in `plan_correction` by `save_plan_openings()`, which also
+  moves the doors' `plan_door` rows. Every change to the draft goes through `#change()`, which makes it undoable; `src/lib/kept-openings.ts` keeps it in
+  sessionStorage (`dropKeptOpenings()` at sign-out), and `marksOf()` is what the drawing shows of a saved correction. A mirrored plan is only `plan_correction.mirrored`: everything is saved as the landlord's drawing has it,
+  turned when it is loaded and back when it is saved (`src/lib/plan-mirror.ts`). Whoever loads something with a place on a plan turns it
+  too, a form that saves one has `PlanInput.svelte`, and whatever shows the picture flips it.
   The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
   `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
   far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps
@@ -803,6 +823,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   compares it with `src/routes`). `ahead.ts` fetches the tabs, the open tab's
   sections and the homes on screen, with `WARM_HEADER`: a `load` that makes
   something costly must not do so for such a request (see `listings/[id]`).
+  `glimpse.ts` and `HomeGlimpse.svelte` are what shows of a tapped home until its page has come, read from
+  the open page's `listings`, `homes`, `notifications` or `columns`: a new list of homes is found there only
+  under those names. `awaited.svelte.ts` holds that page's question when it fails or is late, so that the error page does
+  not replace the list. The glimpse has a history entry of its own (the way back closes it), which the
+  (app) layout's `arrive()` steps off before it opens the page.
 - `src/lib/pull/`: pull down to refresh the feed (spec 7.2), only in the installed
   app. `pull.ts` is the arithmetic, `PullToRefresh.svelte` the touch and the tag.
   It calls `reloadPage()` (`src/lib/instant/instant.ts`), which asks the server

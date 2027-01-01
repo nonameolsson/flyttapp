@@ -9,14 +9,17 @@
 	import { dropKeptReplies } from '#lib/listings/reply.ts';
 	import { dropKeptMessages } from '#lib/messages.ts';
 	import { forgetNearMe } from '#lib/map/near-me.svelte.ts';
+	import { forgetLastPlace } from '#lib/nav/last-place.ts';
 	import { forgetOpened } from '#lib/nav/opened-from.ts';
 	import { forgetTabPlaces } from '#lib/nav/tab-places.ts';
+	import { forgetBase } from '#lib/nav/tab-stack.ts';
 	import { showAppBadge } from '#lib/notifications/app-badge.ts';
 	import { dropKeptInspections } from '#lib/inspection.ts';
 	import { dropKeptBoxes } from '#lib/moving-boxes.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { dropKeptLayouts } from '#lib/kept-layout.ts';
+	import { dropKeptOpenings } from '#lib/kept-openings.ts';
 	import { dropPhotoMarks } from '#lib/photo-marks.ts';
 	import { dropTemplateDrafts } from '#lib/template-draft.ts';
 	import { SENTENCE_KEY } from '#lib/kept-sentence.ts';
@@ -39,6 +42,8 @@
 	onMount(() => {
 		forgetOpened();
 		forgetTabPlaces();
+		forgetBase();
+		forgetLastPlace();
 		forgetNearMe();
 		// So does the number on the app's icon.
 		void showAppBadge(0);
@@ -54,6 +59,7 @@
 			);
 			if (left) forgetChangelogSeen();
 			if (left) dropKeptLayouts(sessionStorage);
+			if (left) dropKeptOpenings(sessionStorage);
 			if (left) sessionStorage.removeItem(SENTENCE_KEY);
 			// The same goes for a listing or a message template being added.
 			dropTemplateDrafts(localStorage, left ? 'all' : 'old');

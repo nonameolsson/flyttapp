@@ -1,4 +1,6 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
+	import AiWorking from '#lib/ai-work/AiWorking.svelte';
 	import { enhance } from '$app/forms';
 	import { formatTime } from '#lib/listings/labels.ts';
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
@@ -8,6 +10,7 @@
 	import { SUN_DAYS, SUN_TIME_ZONE } from '#lib/sun.ts';
 	import { facingLabel, monthLabel } from '#lib/surroundings/labels.ts';
 	import type { HomeSun } from './home-sun.svelte.ts';
+	import PlanInput from './PlanInput.svelte';
 
 	/**
 	 * The row under the home in 3D that has the sun on while it is open (spec 7.21): when it
@@ -119,7 +122,7 @@
 			{/if}
 			<div role="status">
 				{#if windows === 'busy'}
-					<p class="muted">{m.sun_windows_busy()}</p>
+					<div class="muted"><AiWorking text={m.sun_windows_busy()} /></div>
 				{:else if windows === 'unread'}
 					<p class="muted">{m.sun_windows_unread()}</p>
 				{:else if windows === 'none'}
@@ -151,7 +154,7 @@
 				</p>
 			{/if}
 			<p class="small">
-				{sun.north?.by === 'member'
+				{#if sun.north?.by === 'drawing'}<AiMark />{/if}{sun.north?.by === 'member'
 					? m.sun_north_yours()
 					: sun.north?.by === 'drawing'
 						? m.sun_north_drawing()
@@ -174,7 +177,7 @@
 						use:enhance={save}
 						onsubmitcapture={() => (failed = false)}
 					>
-						<input type="hidden" name="plan" value={plan} />
+						<PlanInput {plan} />
 						<input type="hidden" name="north" value="" />
 						<button type="submit" class="link tap">{m.sun_north_ai()}</button>
 					</form>

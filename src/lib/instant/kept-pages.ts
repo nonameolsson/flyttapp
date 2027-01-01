@@ -146,6 +146,11 @@ type Options = {
 	now?: () => number;
 	/** Called once a change has reached the server, when everything kept was dropped. */
 	onchanged?: () => void;
+	/** Asks for a page the member may be waiting for, and hands over an answer that is here already. */
+	awaited?: {
+		answer(key: string, ask: () => Promise<Response>): Promise<Response>;
+		taken(key: string): Response | null;
+	};
 };
 
 export class KeptPages {
@@ -162,8 +167,10 @@ export class KeptPages {
 	#origin: string;
 	#now: () => number;
 	#onchanged: () => void;
+	#awaited: Options['awaited'];
 
-	constructor({ fetch, origin, now = Date.now, onchanged = () => {} }: Options) {
+	constructor({ fetch, origin, now = Date.now, onchanged = () => {}, awaited }: Options) {
+		this.#awaited = awaited;
 		this.#fetch = fetch;
 		this.#origin = origin;
 		this.#now = now;
@@ -211,11 +218,15 @@ export class KeptPages {
 		const key = method === 'GET' ? dataKey(url) : null;
 		if (key === null) return this.#fetch(input, init);
 
+		const taken = this.#awaited?.taken(key);
+		if (taken) return taken;
+
 		if (!this.has(key)) {
 			// A check still waiting stays: it is about the page on screen, and this
 			// may be another link to it being hovered.
 			const changes = this.#changes;
-			const response = await this.#fetch(input, init);
+			const ask = () => this.#fetch(input, init);
+			const response = await (this.#awaited?.answer(key, ask) ?? ask());
 			// Read beside the page, which shows streamed parts as they arrive.
 			void this.#read(response.clone())
 				.then((answer) => this.#keep(key, answer, changes))

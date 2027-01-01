@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiWorking from '#lib/ai-work/AiWorking.svelte';
 	import { enhance } from '$app/forms';
 	import type { SubmitFunction } from '$app/forms';
 	import { resolve } from '$app/paths';
@@ -2361,7 +2362,9 @@
 	{#if applicationFirst}<div class="part row-strip">{@render strip()}</div>{/if}
 	{#await data.summary}
 		{#if listing.description && applicationFirst}
-			<p class="part muted small" role="status">{m.summary_loading()}</p>
+			<div class="part muted small" role="status">
+				<AiWorking text={m.summary_loading()} lines={2} />
+			</div>
 		{/if}
 	{:then summary}
 		{#if summary && applicationFirst}<SummaryNote {summary} />{/if}
@@ -4026,7 +4029,9 @@
 			<!-- What the home is like, before the rows: a new home is judged on it. -->
 			{#await data.summary}
 				{#if listing.description}
-					<p class="part muted small" role="status">{m.summary_loading()}</p>
+					<div class="part muted small" role="status">
+						<AiWorking text={m.summary_loading()} lines={2} />
+					</div>
 				{/if}
 			{:then summary}
 				{#if summary}<SummaryNote {summary} />{/if}

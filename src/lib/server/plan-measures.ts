@@ -15,6 +15,7 @@ import {
 	type MeasureChange,
 	type OtherMeasure
 } from '#lib/plan-measure.ts';
+import { ownOpenings } from '#lib/plan-openings.ts';
 import { savedReading } from '#lib/plan-reading.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
 
@@ -168,15 +169,20 @@ export type MeasuredPlan = Pick<FloorPlan, 'url' | 'picture'> & {
 	/** The line a member saved, else the scale AI read. */
 	line: PlanScale | null;
 	pieces: { piece: Furniture; place: Place }[];
-	/** As AI read them, and the one a member said is the front door. */
+	/** As a member corrected them, else as AI read them, and the one said to be the front door. */
 	doors: Point[];
 	front: Point | null;
 	wardrobes: Room[];
+	/**
+	 * The drawing is shown left to right. Everything here is still as on the landlord's, so only
+	 * the pictures are turned.
+	 */
+	mirrored: boolean;
 };
 
 /** What is saved about the home's floor plans; `measuredPlans()` puts it together. */
 export async function loadPlanRows(supabase: Client, listingId: string) {
-	const [scales, readings, corrected, places, fronts] = await Promise.all([
+	const [scales, readings, corrected, places, fronts, corrections] = await Promise.all([
 		supabase
 			.from('plan_scale')
 			.select('plan_url, ax, ay, bx, by, length_cm')
@@ -191,28 +197,41 @@ export async function loadPlanRows(supabase: Client, listingId: string) {
 			.from('plan_door')
 			.select('plan_url, x, y')
 			.eq('listing_id', listingId)
-			.eq('is_front', true)
+			.eq('is_front', true),
+		supabase
+			.from('plan_correction')
+			.select('plan_url, windows, doors, mirrored')
+			.eq('listing_id', listingId)
 	]);
-	for (const { error } of [scales, readings, corrected, places, fronts])
+	for (const { error } of [scales, readings, corrected, places, fronts, corrections])
 		if (error) console.error('Loading a floor plan to measure failed', error.code, error.message);
 	return {
 		scales: scales.data,
 		readings: readings.data,
 		corrected: corrected.data,
 		places: places.data,
-		fronts: fronts.data
+		fronts: fronts.data,
+		corrections: corrections.data
 	};
 }
 
 /** The home's floor plans with rooms, scale and furniture. Without them rooms are named by hand. */
 export function measuredPlans(
 	plans: FloorPlan[],
-	{ scales, readings, corrected, places, fronts }: Awaited<ReturnType<typeof loadPlanRows>>
+	{
+		scales,
+		readings,
+		corrected,
+		places,
+		fronts,
+		corrections
+	}: Awaited<ReturnType<typeof loadPlanRows>>
 ): MeasuredPlan[] {
 	return plans.map(({ url, picture }) => {
 		const ofPlan = <Row extends { plan_url: string }>(rows: Row[] | null) =>
 			rows?.find((row) => row.plan_url === url);
 		const reading = savedReading(ofPlan(readings)?.reading);
+		const correction = ofPlan(corrections);
 		return {
 			url,
 			picture,
@@ -222,9 +241,10 @@ export function measuredPlans(
 			pieces: (places ?? []).flatMap(({ plan_url, furniture, x, y, turn }) =>
 				plan_url === url && furniture ? [{ piece: furniture, place: { x, y, turn } }] : []
 			),
-			doors: reading?.doors ?? [],
+			doors: ownOpenings(correction).doors ?? reading?.doors ?? [],
 			front: ofPlan(fronts) ?? null,
-			wardrobes: reading?.wardrobes ?? []
+			wardrobes: reading?.wardrobes ?? [],
+			mirrored: correction?.mirrored ?? false
 		};
 	});
 }

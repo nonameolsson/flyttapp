@@ -3,6 +3,7 @@
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { HomeSun } from './home-sun.svelte.ts';
+	import PlanInput from './PlanInput.svelte';
 
 	/** Under the drawing with the arrow: north is turned and saved, or left as it was (spec 7.21). */
 	let {
@@ -47,7 +48,7 @@
 	</label>
 	<p class="faces">{sun.facesText}</p>
 	{#if failed}<p class="error" role="alert">{m.sun_north_failed()}</p>{/if}
-	<input type="hidden" name="plan" value={plan} />
+	<PlanInput {plan} />
 	<input type="hidden" name="north" value={sun.turning ?? 0} />
 	<div class="bar buttons">
 		<button type="submit">{m.sun_north_save()}</button>

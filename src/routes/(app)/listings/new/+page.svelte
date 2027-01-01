@@ -1,9 +1,10 @@
 <script lang="ts">
+	import AiMark from '#lib/ai-work/AiMark.svelte';
 	import { onMount, tick, untrack } from 'svelte';
 	import { PUBLIC_IOS_SHORTCUT_URL } from '$app/env/public';
 	import { resolve } from '$app/paths';
 	import { enhance } from '$app/forms';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Os } from '#lib/device.ts';
@@ -40,6 +41,7 @@
 		withoutReading,
 		type ListingDraft
 	} from '#lib/listings/new-draft.ts';
+	import { draftKept } from '#lib/listings/draft-kept.svelte.ts';
 	import { StandingPosition } from '#lib/listings/position.svelte.ts';
 	import ListingFields from '#lib/listings/ListingFields.svelte';
 	import StandingHere from '#lib/listings/StandingHere.svelte';
@@ -206,6 +208,14 @@
 
 	// The draft of a listing that is not saved yet (new-draft.ts).
 	let drafting = false;
+
+	// Left without saving: what is kept is said on the page the member comes to.
+	beforeNavigate(({ willUnload, to }) => {
+		if (willUnload || !drafting || to?.url.pathname === page.url.pathname) return;
+		keepDraft();
+		if (readDraft()) draftKept.say();
+	});
+	afterNavigate(draftKept.close);
 
 	function readDraft(): ListingDraft | null {
 		try {
@@ -793,7 +803,7 @@
 			aria-disabled={busy !== null || undefined}
 			onclick={pasteAndRead}
 		>
-			{!found && (boxText.trim() === '' || busy !== null)
+			{#if data.ai}<AiMark />{/if}{!found && (boxText.trim() === '' || busy !== null)
 				? m.new_listing_paste_clipboard()
 				: m.new_listing_paste_another()}
 		</button>
@@ -919,7 +929,7 @@
 						aria-disabled={busy !== null || undefined}
 						onclick={() => busy === null && cameraInput?.click()}
 					>
-						{m.new_listing_photo_button()}
+						<AiMark />{m.new_listing_photo_button()}
 					</button>
 					<!-- One button for both, so its place and the keyboard's stay the same. -->
 					<button
@@ -932,7 +942,8 @@
 							else if (busy === null) libraryInput?.click();
 						}}
 					>
-						{busy === 'photo' ? m.new_listing_photo_cancel() : m.new_listing_photo_choose()}
+						{#if busy === 'photo'}{m.new_listing_photo_cancel()}{:else}<AiMark
+							/>{m.new_listing_photo_choose()}{/if}
 					</button>
 				</div>
 				<!-- The status takes the note's place, so nothing below moves. -->
@@ -943,7 +954,7 @@
 						</p>
 					{/if}
 					<p role="status" class="photo-status">
-						{#if busy === 'photo'}{slow
+						{#if busy === 'photo'}<AiMark working />{slow
 								? m.new_listing_photo_slow()
 								: m.new_listing_photo_busy()}{/if}
 					</p>
@@ -1043,7 +1054,9 @@
 						class:secondary={found}
 						aria-disabled={busy !== null || undefined}
 					>
-						{found ? m.new_listing_paste_again() : m.new_listing_paste_button()}
+						{#if data.ai}<AiMark />{/if}{found
+							? m.new_listing_paste_again()
+							: m.new_listing_paste_button()}
 					</button>
 				{/if}
 				{#if undoable && busy === null}
@@ -1069,6 +1082,9 @@
 					!readingUndone &&
 					readStatus !== ''}
 			>
+				{#if data.ai && readStatus && (busy === 'parse' || (!readingUndone && read?.by === 'ai'))}
+					<AiMark working={busy === 'parse'} />
+				{/if}
 				{readStatus}
 			</p>
 			{@render troubleAt('read')}
@@ -1246,6 +1262,11 @@
 							} catch {
 								// Storage off: nothing was kept.
 							}
+							// In the form's place: the way back from the home leads past it.
+							// eslint-disable-next-line svelte/no-navigation-without-resolve -- the server's own redirect
+							await goto(result.location, { replace: true, refreshAll: true });
+							busy = null;
+							return;
 						}
 						// On success the page moves to the new listing; on a refusal the
 						// form shows why. Either way the fields keep what was typed.

@@ -37,6 +37,7 @@ as $$
 		'plans', (
 			select coalesce(jsonb_agg(jsonb_build_object(
 				'ratio', s.ratio,
+				'mirrored', coalesce(co.mirrored, false),
 				-- Only the door that a member has said is the front one, not a guess.
 				'front', (
 					select jsonb_build_object('x', d.x, 'y', d.y)
@@ -73,6 +74,9 @@ as $$
 			left join public.plan_reading pr
 				on pr.listing_id = mp.listing_id and pr.plan_url = plan.url
 					and pr.household_id = mp.household_id
+			left join public.plan_correction co
+				on co.listing_id = mp.listing_id and co.plan_url = plan.url
+					and co.household_id = mp.household_id
 			left join public.plan_scale s
 				on s.listing_id = mp.listing_id and s.plan_url = plan.url
 					and s.household_id = mp.household_id

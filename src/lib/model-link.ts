@@ -1,8 +1,18 @@
 /** A home in 3D shared by link (spec 7.21, issue #350). Pure, so it is tested. */
 import { formText } from '#lib/form.ts';
-import { parseRooms, roomCm, type Furniture, type Place } from '#lib/furniture.ts';
+import { parseRooms, roomCm, type Furniture, type Place, type Room } from '#lib/furniture.ts';
 import { looksOf, parseMaterials } from '#lib/plan-materials.ts';
 import { ceilingOf, correctPlan } from '#lib/plan-measure.ts';
+import {
+	mirrorBox,
+	mirrorLine,
+	mirrorMaterials,
+	mirrorMeasure,
+	mirrorPlace,
+	mirrorPoint,
+	mirrorScale,
+	turnIf
+} from '#lib/plan-mirror.ts';
 import { homeModel } from '#lib/plan-model.ts';
 import { SHORTLIST_DAYS, SHORTLIST_LIMITS } from '#lib/shortlist.ts';
 import type { Language, SharedModelHome } from '#lib/supabase/database.types.ts';
@@ -52,23 +62,30 @@ export function parseModelLinkForm(
  * to show, as when the rooms have been taken away since the link was made.
  */
 export function sharedHome(model: SharedModelHome | null, ratio: number, locale: Language) {
-	const drawn = parseRooms(model?.rooms) ?? [];
+	const turn = turnIf(model?.mirrored ?? false);
+	const boxes = (rooms: Room[] | null) => (rooms ?? []).map((room) => turn(room, mirrorBox));
+	const drawn = boxes(parseRooms(model?.rooms));
 	if (!model || drawn.length === 0) return null;
 	// What is measured in the home corrects the drawing, as in the app.
-	const measures = model.measures.map((measure) => ({ ...measure, plan_url: '' }));
-	const { rooms, drawingCm } = correctPlan(drawn, measures, model.scale, ratio);
+	const measures = model.measures.map((measure) => ({
+		...turn(measure, mirrorMeasure),
+		plan_url: ''
+	}));
+	const { rooms, drawingCm } = correctPlan(drawn, measures, turn(model.scale, mirrorScale), ratio);
 	if (!drawingCm) return null;
-	const [own, read] = [parseMaterials(model.materials), parseMaterials(model.materials_read)];
+	const [own, read] = [model.materials, model.materials_read].map((saved) =>
+		turn(parseMaterials(saved), mirrorMaterials)
+	);
 	const metres = (cm: number) =>
 		(cm / 100).toLocaleString(locale === 'sv' ? 'sv-SE' : 'en-GB', {
 			minimumFractionDigits: 1,
 			maximumFractionDigits: 1
 		});
 	const pieces: { piece: Furniture; place: Place }[] = model.furniture.map(
-		({ name, width_cm, depth_cm, height_cm, x, y, turn }, i) => ({
+		({ name, width_cm, depth_cm, height_cm, x, y, turn: way }, i) => ({
 			// Only to tell them apart on the page.
 			piece: { id: String(i), name, width_cm, depth_cm, height_cm },
-			place: { x, y, turn }
+			place: turn({ x, y, turn: way }, mirrorPlace)
 		})
 	);
 	return {
@@ -80,11 +97,11 @@ export function sharedHome(model: SharedModelHome | null, ratio: number, locale:
 		}),
 		home: homeModel(
 			rooms,
-			model.doors,
+			model.doors.map((door) => turn(door, mirrorPoint)),
 			drawingCm,
 			ratio,
-			parseRooms(model.wardrobes) ?? [],
-			model.windows
+			boxes(parseRooms(model.wardrobes)),
+			model.windows.map((line) => turn(line, mirrorLine))
 		),
 		hasDoors: model.doors.length > 0,
 		drawingCm,

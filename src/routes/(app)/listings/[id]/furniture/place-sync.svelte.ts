@@ -12,11 +12,12 @@ const LANDED_MS = 15_000;
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const syncs = new Map<string, PlaceSync>();
 
-export function placeSync(url: string, plan: string): PlaceSync {
-	const key = `${url} ${plan}`;
+export function placeSync(url: string, plan: string, mirrored: boolean): PlaceSync {
+	// A mirrored drawing has other places, so what was sent for the other way round is not its own.
+	const key = `${url} ${plan} ${mirrored}`;
 	const known = syncs.get(key);
 	if (known) return known;
-	const sync = new PlaceSync(url, plan);
+	const sync = new PlaceSync(url, plan, mirrored);
 	// On the server the module is shared by everyone.
 	if (browser) syncs.set(key, sync);
 	return sync;
@@ -51,12 +52,14 @@ export class PlaceSync {
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#url: string;
 	#plan: string;
+	#mirrored: boolean;
 	/** What the open page does when a piece is gone; null once it is left. */
 	#page: { ongone: () => void } | null = null;
 
-	constructor(url: string, plan: string) {
+	constructor(url: string, plan: string, mirrored: boolean) {
 		this.#url = url;
 		this.#plan = plan;
+		this.#mirrored = mirrored;
 	}
 
 	/** The page is open again: the moves that what it loaded may not know of. */
@@ -103,7 +106,12 @@ export class PlaceSync {
 			const status = await fetch(this.#url, {
 				method: 'PUT',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ plan: this.#plan, furniture, place }),
+				body: JSON.stringify({
+					plan: this.#plan,
+					furniture,
+					place,
+					mirrored: this.#mirrored
+				}),
 				signal: AbortSignal.timeout(TIMEOUT_MS)
 			}).then(
 				(response) => (response.redirected ? 401 : response.status),

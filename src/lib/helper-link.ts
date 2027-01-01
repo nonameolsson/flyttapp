@@ -2,6 +2,7 @@
 import { formText } from '#lib/form.ts';
 import { parseRooms, roomAt, type Point, type Room } from '#lib/furniture.ts';
 import { addDays } from '#lib/move-plan.ts';
+import { mirrorBox, mirrorPoint, turnIf } from '#lib/plan-mirror.ts';
 import { roomNamed, tapeLabel } from '#lib/moving-day.ts';
 import { daysBetween, isDay } from '#lib/queues.ts';
 import type { HelperPayload, Language } from '#lib/supabase/database.types.ts';
@@ -211,8 +212,18 @@ function sketchOf(
 
 /** What the page shows: every room that something goes to, by letter and then by name. */
 export function helperPage(payload: HelperPayload, locale: Language): HelperPage {
-	const drawn = payload.plans.map((plan) => parseRooms(plan.rooms) ?? []);
-	const plans = namedRooms(drawn).map((rooms, i) => ({ ...payload.plans[i], rooms }));
+	const drawn = payload.plans.map(({ rooms, mirrored }) =>
+		(parseRooms(rooms) ?? []).map((room) => turnIf(mirrored)(room, mirrorBox))
+	);
+	const plans = namedRooms(drawn).map((rooms, i) => {
+		const { ratio, mirrored, front, furniture } = payload.plans[i];
+		return {
+			ratio,
+			rooms,
+			front: turnIf(mirrored)(front, mirrorPoint),
+			furniture: furniture.map((piece) => turnIf(mirrored)(piece, mirrorPoint))
+		};
+	});
 	const byName = new Map<string, HelperRoom>();
 	const room = (name: string): HelperRoom => {
 		const known = byName.get(key(name));

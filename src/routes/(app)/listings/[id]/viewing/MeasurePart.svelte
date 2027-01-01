@@ -87,7 +87,7 @@
 		doubt: Doubt | null;
 		/** On no drawing, so a member can take it off the list. */
 		own: boolean;
-		drawn: { picture: string; ratio: number; room: Room; door?: Point } | null;
+		drawn: { picture: string; mirrored: boolean; ratio: number; room: Room; door?: Point } | null;
 	};
 
 	/** Each drawing's width over its height: from its reading, so that the page is whole from the
@@ -188,7 +188,7 @@
 				done: fit ? measuredText(fit.measured[at]) : '',
 				doubt: fit?.doubts[at] ?? null,
 				own: false,
-				drawn: ratio ? { picture: plan.picture, ratio, room } : null
+				drawn: ratio ? { picture: plan.picture, mirrored: plan.mirrored, ratio, room } : null
 			}));
 			const next = fit && ratio ? measureNext(fit, pieces, ratio) : null;
 			const scale = fit?.byMeasure ? scaleText(percentLonger(fit)) : '';
@@ -214,7 +214,13 @@
 							done: isMeasured ? m.measure_done() : '',
 							doubt: null,
 							own: false,
-							drawn: { picture: plan.picture, ratio, room: aroundDoor(at, rooms, ratio), door: at }
+							drawn: {
+								picture: plan.picture,
+								mirrored: plan.mirrored,
+								ratio,
+								room: aroundDoor(at, rooms, ratio),
+								door: at
+							}
 						};
 					});
 			return { plan, number: i + 1, rows, next, scale, loose, doors };
@@ -795,7 +801,7 @@
 				{/if}
 				<details>
 					<summary>{m.measure_drawing_show()}</summary>
-					<img src={plan.picture} alt={m.floor_plan_title()} />
+					<img class:mirrored={plan.mirrored} src={plan.picture} alt={m.floor_plan_title()} />
 				</details>
 			{:else}
 				<p>{m.measure_no_rooms()}</p>
@@ -939,6 +945,10 @@
 
 	.waits {
 		visibility: hidden;
+	}
+
+	img.mirrored {
+		transform: scaleX(-1);
 	}
 
 	/* As large as the room's picture (RoomPicture.svelte). */
