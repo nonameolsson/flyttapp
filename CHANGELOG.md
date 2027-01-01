@@ -12,6 +12,16 @@ När en bostad har status Kontrakt skrivet får appen en egen flik för flytten,
 
 Spec: 7.19.
 
+## 2027-01-01 — Added — Länk till dem som hjälper er flytta
+
+De som bär skriver lådans nummer i sin telefon och ser vilket rum den ska till, utan konto.
+
+Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, välj språk och hur länge länken ska gälla, och skicka den. Hjälparen ser också en enkel skiss över rummen, om ni har en planritning, och var varje möbel ska stå, och kan skanna etiketterna med telefonens kamera. Sidan håller sig uppdaterad om ni ändrar något.
+
+Vad som ligger i lådorna, adressen, era namn och datum visas aldrig. Länken slutar gälla av sig själv, och ni kan stänga av den eller förlänga den om flytten skjuts upp.
+
+Spec: 7.19.
+
 ## 2027-01-01 — Improved — Hitta visar det viktigaste först
 
 Hyra, rum och storlek står nu direkt under adressen på varje bostad, och listan börjar högre upp på telefonen.
