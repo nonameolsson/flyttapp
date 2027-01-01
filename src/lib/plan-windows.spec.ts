@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { Point, Room } from '#lib/furniture.ts';
 import { homeModel, type Line } from './plan-model.ts';
-import { awayOf, frameOf, isFarSide, sillBoard, splitWalls } from './plan-windows.ts';
+import {
+	awayOf,
+	cutAt,
+	frameOf,
+	handleOf,
+	isFarSide,
+	leafOf,
+	sillBoard,
+	splitWalls
+} from './plan-windows.ts';
 
 // A drawing 10 m wide and 10 m high: two rooms beside each other, and a balcony above the left one.
 const tenth = <T extends object>(value: T) =>
@@ -104,5 +113,26 @@ describe('a window', () => {
 	it('has its sill in the room', () => {
 		expect(sillBoard(hole, -1, 0.9).z2).toBeGreaterThan(0.15);
 		expect(sillBoard(hole, 1, 0.9).z1).toBeLessThan(0);
+	});
+
+	it('is cut with its wall, and keeps its sides and its lower edge', () => {
+		const parts = cutAt(frameOf(hole, 0.9, 2.1), 1.1);
+		expect(parts).toHaveLength(4);
+		expect(Math.max(...parts.map(({ to }) => to))).toBe(1.1);
+	});
+});
+
+describe('a closed door', () => {
+	const hole = { across: 'x', x1: 0, x2: 0.15, z1: 1, z2: 1.9 } as const;
+
+	it('fills its opening, with a handle on both sides', () => {
+		const leaf = leafOf(hole);
+		expect(leaf).toMatchObject({ z1: 1, z2: 1.9 });
+		expect(leaf.x1).toBeGreaterThan(0);
+		expect(leaf.x2).toBeLessThan(0.15);
+		const handle = handleOf(leaf);
+		expect(handle.x1).toBeLessThan(leaf.x1);
+		expect(handle.x2).toBeGreaterThan(leaf.x2);
+		expect(handle.z1 > 1 && handle.z2 < 1.9).toBe(true);
 	});
 });

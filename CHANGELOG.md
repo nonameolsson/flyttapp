@@ -20,7 +20,7 @@ I 3D-vyn syns nu hela fönstren, med karm, fönsterbräda och himmel och träd u
 
 Ovanifrån står väggarna längst bort i full höjd, så att ni ser var fönstren sitter. De byter plats när ni vrider på hemmet, så att inget rum skyms. Inne i rummen finns det också ett tak.
 
-Utsikten är påhittad och likadan för alla bostäder. Det står på bilden när ni är inne i ett rum med fönster.
+Utsikten är påhittad och likadan för alla bostäder, och det står på bilden. Ytterdörren är stängd, eftersom appen inte vet vad som finns utanför.
 
 Spec: 7.21.
 
@@ -44,9 +44,9 @@ Spec: 7.5. Page: /finances.
 
 En vecka efter att ni har sökt en bostad frågar appen om hyresvärden har svarat.
 
-På bostadens sida kan ni skriva igen med ett kort färdigt brev, säga vad ni fick för svar eller vänta lite till. Har inget hänt får ni frågan en gång till. På gång frågar från samma dag, och slutar fråga när ni har skrivit igen.
+På bostadens sida kan ni skriva igen med ett kort färdigt brev, säga vad ni fick för svar eller vänta lite till. Sidan säger vilken dag appen frågar igen och vem av er som valde att vänta. Har du kopierat brevet frågar den först om du skickade det, så att ni inte skriver två gånger.
 
-Du väljer själv antalet dagar, eller stänger av påminnelsen, under Vi > Notiser. Bostäder som går efter kötid frågar appen inte om.
+Du väljer själv antalet dagar, eller stänger av notisen, under Vi > Notiser. Bostäder som går efter kötid frågar appen inte om.
 
 Spec: 7.7, 7.6, 7.3. Page: /settings.
 

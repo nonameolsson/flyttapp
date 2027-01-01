@@ -667,6 +667,8 @@ export type Database = {
 					floor: number | null;
 					/** When a member last said that they keep waiting for an answer (spec 7.7). */
 					kept_waiting_at: string | null;
+					/** Who said it; null after an undo, or once that account is gone. */
+					kept_waiting_by: string | null;
 					/** Worked out by a trigger from the position or the area's name (spec 7.2). */
 					municipality: string | null;
 					/** The position is looked up from the address, not stated by a source (spec 7.8). */

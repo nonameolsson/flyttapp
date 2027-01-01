@@ -15,3 +15,6 @@ Date: 2027-01-01. Status: ✅ Decided. Affects: §7.21.
   home's, as before.
 - three.js stays, with its WebGL renderer. Its newer WebGPU renderer is almost
   twice as large to fetch, and other libraries would mean building the view again.
+- From an audit against the Laws of UX the same day: the front door is closed
+  instead of opening on treetops, windows in low walls have the same frame as
+  whole ones, and the page says that how high windows sit is a guess.

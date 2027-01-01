@@ -150,8 +150,12 @@ export function defaultTemplate(): MessageTemplate {
 	};
 }
 
+const SHORT_LETTERS = ['goOn', 'followUp'] as const;
+/** Which of the app's own short letters. */
+export type ShortLetter = (typeof SHORT_LETTERS)[number];
+
 /** The app's own short letters: that they want the home after a viewing, or how the application goes. */
-export function shortLetter(kind: 'goOn' | 'followUp', language: Language): string {
+export function shortLetter(kind: ShortLetter, language: Language): string {
 	return MESSAGE_TEXT[language][kind];
 }
 
@@ -354,12 +358,21 @@ export function addQuestions(
 		while (lines[end]?.startsWith('- ')) end += 1;
 		return lines.toSpliced(end, 0, ...added).join('\n');
 	}
-	const block = [intro, ...added];
+	return aboveSignOff(lines, [intro, ...added]);
+}
+
+function aboveSignOff(lines: string[], block: string[]): string {
 	const signOff = lines.findLastIndex((line) => SIGN_OFF.test(line.trim()));
 	// Only near the end: a line that thanks the landlord further up is part of the letter.
 	if (signOff > 0 && lines.length - signOff <= 6)
 		return lines.toSpliced(signOff, 0, ...block, '').join('\n');
 	return [...lines, '', ...block].join('\n').trimStart();
+}
+
+/** A letter without the summary link, with a line about it above its sign-off. */
+export function addLink(body: string, url: string, language: Language): string {
+	const line = MESSAGE_TEXT[language].body.split('\n').find((l) => l.includes('{summary_link}'))!;
+	return aboveSignOff(body.trimEnd().split('\n'), [line.replace('{summary_link}', url)]);
 }
 
 /** A summary link that stops working within this many days is pointed out (spec 7.6). */
@@ -474,6 +487,10 @@ export type StoredMessage = {
 	linkId: string;
 	/** The member copied the message or opened it somewhere: offer to save it as sent. */
 	offered: boolean;
+	/** When that was. */
+	offeredAt: number;
+	/** The app's short letter that the text began as; null for a template's. */
+	short: ShortLetter | null;
 	/**
 	 * Steps back, newest last: what refills and AI drafts replaced, each with
 	 * the choices it was written under. At most UNDO_DEPTH.
@@ -498,6 +515,8 @@ export type StoredUndo = {
 	templateId: string;
 	language: Language;
 	linkId: string;
+	/** As in StoredMessage. */
+	short: ShortLetter | null;
 	reason: UndoReason;
 };
 
@@ -556,6 +575,7 @@ export function parseStoredMessage(
 		body: v.body,
 		...storedChoices(v, known),
 		offered: v.offered === true,
+		offeredAt: typeof v.offeredAt === 'number' ? v.offeredAt : v.at,
 		// An older version kept one step as an object.
 		undo: (Array.isArray(v.undo) ? v.undo : [v.undo])
 			.map((step) => parseStoredUndo(step, known))
@@ -567,14 +587,15 @@ export function parseStoredMessage(
 function storedChoices(
 	v: Record<string, unknown>,
 	known: { templateIds: string[]; linkIds: string[] }
-): Pick<StoredMessage, 'templateId' | 'language' | 'linkId'> {
+): Pick<StoredMessage, 'templateId' | 'language' | 'linkId' | 'short'> {
 	return {
 		templateId:
 			typeof v.templateId === 'string' && known.templateIds.includes(v.templateId)
 				? v.templateId
 				: (known.templateIds[0] ?? ''),
 		language: v.language === 'en' ? 'en' : 'sv',
-		linkId: typeof v.linkId === 'string' && known.linkIds.includes(v.linkId) ? v.linkId : ''
+		linkId: typeof v.linkId === 'string' && known.linkIds.includes(v.linkId) ? v.linkId : '',
+		short: SHORT_LETTERS.find((kind) => kind === v.short) ?? null
 	};
 }
 

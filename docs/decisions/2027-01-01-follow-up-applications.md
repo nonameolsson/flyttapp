@@ -16,6 +16,13 @@ Date: 2027-01-01. Status: 🟡 Default. Affects: §7.3, §7.6, §7.7.
 - **Three answers on the home's page**, after a Laws of UX audit: write again,
   what the landlord answered, or wait. "It came to nothing" stands right below
   them, among the steps, and is not repeated on the card. På gång has no steps,
-  so it is an answer there.
+  so "We were turned down" is an answer there.
+- **After an Impeccable critique** the same day, each answer leads all the way:
+  "We have an answer" asks what it was instead of pointing at the steps, a copied
+  letter is asked about before anything else, and the card always says on which
+  day the app asks again and who chose to wait (`listing.kept_waiting_by`).
+- **The setting says "No notification", not "Never"**, since the home's page and
+  På gång still ask after 7 days. Turning those off too was left out: they
+  interrupt nobody, and without them a forgotten application is never seen.
 - **In the morning**, when the landlord can be reached, as for an offer.
 - **Never for a home let by queue time**, where silence is how it works.

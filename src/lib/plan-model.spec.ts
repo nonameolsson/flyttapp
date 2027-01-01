@@ -320,6 +320,18 @@ describe('where to look from', () => {
 		expect(beside.length).toBeGreaterThan(0);
 		for (const { x, z } of beside) expect(at([flat, balcony], x, z)).toBe(false);
 	});
+
+	it('tries the middle of the room first, and is beside no other room near its corners', () => {
+		const [left, right] = [
+			{ x1: 0, x2: 4, z1: 0, z2: 3 },
+			{ x1: 4.1, x2: 6, z1: 0, z2: 3 }
+		];
+		const beside = spotsBeside(left, [left, right]);
+		expect(beside[0]).toEqual({ x: 2, z: -0.4, isNearest: true });
+		for (const { x, isNearest } of beside) expect(isNearest).toBe(x < 4.1);
+		// Past the other room, and so last.
+		expect(beside.at(-1)).toMatchObject({ isNearest: false });
+	});
 });
 
 describe('wallFaces', () => {
