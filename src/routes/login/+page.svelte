@@ -17,6 +17,7 @@
 	import { dropKeptInspections } from '#lib/inspection.ts';
 	import { dropKeptBoxes } from '#lib/moving-boxes.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
+	import { dropQueueVisits } from '#lib/queue-visits.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
 	import { dropKeptLayouts } from '#lib/kept-layout.ts';
 	import { dropKeptOpenings } from '#lib/kept-openings.ts';
@@ -52,6 +53,7 @@
 			dropKeptImpressions(localStorage, 'all');
 			dropKeptMessages(localStorage, 'all');
 			dropKeptAsks(localStorage);
+			dropQueueVisits(localStorage);
 			// Notes from a viewing not saved yet stay when the session only ran
 			// out: they are sent once the member has signed in again.
 			const left = ['signed_out', 'account_deleted'].some((name) =>

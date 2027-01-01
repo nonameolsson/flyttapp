@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Förslag på bostadsköer att gå med i
+
+Under Vi > Köer ser ni nu vilka hyresvärdar i era områden som har en kö som någon av er inte står i.
+
+Varje förslag har en länk till sidan där man går med. Tryck på Jag har gått med för att notera kön med dagens datum, eller på Inte intresserad för att slippa se den. Appen föreslår bara köer där vi har läst hyresvärdens egna regler.
+
+Vet appen inte hur ofta en kö måste förnyas står det nu vid kön, så att ni kan fylla i det och få en påminnelse. Råkar ni trycka på Jag har förnyat kan ni ångra det.
+
+Spec: 7.14. Page: /search/queues.
+
 ## 2027-01-01 — Added — Se den verkliga utsikten i 3D
 
 Inne i ett rum i 3D kan ni nu se husen, gatorna, träden och vattnet som finns utanför fönstren på riktigt.
