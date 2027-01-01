@@ -44,10 +44,14 @@ describe('parsePhone', () => {
 });
 
 describe('formatPhone', () => {
-	it('groups mobile numbers and leaves others', () => {
+	it('groups numbers and leaves those from abroad', () => {
 		expect(formatPhone('0701234567')).toBe('070-123 45 67');
 		expect(formatPhone('+46701234567')).toBe('+46 70 123 45 67');
-		expect(formatPhone('041412345')).toBe('041412345');
+		expect(formatPhone('041412345')).toBe('0414-123 45');
+		expect(formatPhone('0812345678')).toBe('08-123 456 78');
+		expect(formatPhone('0101234567')).toBe('010-123 45 67');
+		expect(formatPhone('042123456')).toBe('042-12 34 56');
+		expect(formatPhone('+4532123456')).toBe('+4532123456');
 	});
 });
 

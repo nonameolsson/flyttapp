@@ -1311,8 +1311,22 @@ export type Database = {
 						isOneToOne: false;
 						referencedRelation: 'move_plan';
 						referencedColumns: ['id'];
+					},
+					{
+						foreignKeyName: 'move_task_contact_id_fkey';
+						columns: ['contact_id'];
+						isOneToOne: false;
+						referencedRelation: 'move_contact';
+						referencedColumns: ['id'];
 					}
 				];
+			};
+			/** Written by set_move_contact() only. */
+			move_contact: {
+				Row: MoveContactRow;
+				Insert: Record<never, never>;
+				Update: Record<never, never>;
+				Relationships: [];
 			};
 			move_reminder: {
 				Row: {
@@ -2778,6 +2792,43 @@ export type Database = {
 				Returns: undefined;
 			};
 			/** Reminders for moving plans that are due now (spec 7.19). */
+			/** Who a task is about: one of the plan's, a new one (no id) or none. */
+			set_move_contact: {
+				Args: {
+					p_task: string;
+					p_contact: string | null;
+					p_name?: string | null;
+					p_phone?: string | null;
+					p_email?: string | null;
+					p_role?: string | null;
+				};
+				Returns: undefined;
+			};
+			/** What came of a call; null ends the wait. */
+			log_move_call: {
+				Args: {
+					p_task: string;
+					p_result: 'done' | 'waiting' | 'no_answer' | null;
+					p_follow_up_on?: string | null;
+					/** Only another day: who called, and when, stay. */
+					p_same_call?: boolean;
+					p_note?: string | null;
+				};
+				Returns: undefined;
+			};
+			/** The undo of a call: the task as it was before it. */
+			restore_move_call: {
+				Args: {
+					p_task: string;
+					p_result: 'waiting' | 'no_answer' | null;
+					p_follow_up_on: string | null;
+					p_called_at: string | null;
+					p_called_by: string | null;
+				};
+				Returns: undefined;
+			};
+			add_move_task_note: { Args: { p_task: string; p_text: string }; Returns: undefined };
+			prune_move_contacts: { Args: Record<never, never>; Returns: number };
 			pending_move_reminders: {
 				Args: Record<never, never>;
 				Returns: PendingMoveReminderRecipient[];
@@ -3670,6 +3721,20 @@ export type MoveTaskFields = {
 	note?: string | null;
 };
 
+/** Someone to call about the move (spec 7.19); deleted 90 days after it. */
+export type MoveContactRow = {
+	id: string;
+	household_id: string;
+	plan_id: string;
+	name: string;
+	/** Compact, as `parsePhone()` gives it. */
+	phone: string | null;
+	email: string | null;
+	/** What they are, in the household's words. */
+	role: string | null;
+	created_at: string;
+};
+
 export type MoveTaskRow = Required<MoveTaskFields> & {
 	id: string;
 	household_id: string;
@@ -3681,6 +3746,13 @@ export type MoveTaskRow = Required<MoveTaskFields> & {
 	/** The notice period of the rented home the task is about, if any. */
 	notice_months: number | null;
 	done_at: string | null;
+	contact_id: string | null;
+	/** What came of the latest call, while the task is open. */
+	call_result: 'waiting' | 'no_answer' | null;
+	called_at: string | null;
+	called_by: string | null;
+	/** While waiting for an answer: the day to get in touch again. */
+	follow_up_on: string | null;
 	created_at: string;
 	updated_at: string;
 };
@@ -3707,6 +3779,10 @@ export type PendingMoveReminderRecipient = {
 		home_name: string | null;
 		/** The home of the plan, which its page belongs to. */
 		listing_id: string;
+		/** It is the day to get in touch again after a call, which `due_on` then is. */
+		follow_up?: boolean;
+		/** Who the task is about, if anyone. */
+		contact?: string | null;
 		/** For the task about the last boxes: how many are still closed. */
 		boxes_left?: number;
 		/** Every reminder for this date that has come and was not sent, largest first. */

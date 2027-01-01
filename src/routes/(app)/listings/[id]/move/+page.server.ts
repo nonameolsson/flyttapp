@@ -70,7 +70,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			tasks: plan.data.move_task
 		},
 		members: members.data,
-		today: current.today
+		today: current.today,
+		timeZone: current.timeZone
 	};
 };
 

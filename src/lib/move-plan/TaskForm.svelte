@@ -47,7 +47,13 @@
 	);
 </script>
 
-<form method="POST" action={task ? '?/save' : '?/add'} use:enhance={submit} class="task-form">
+<form
+	method="POST"
+	action={task ? '?/save' : '?/add'}
+	use:enhance={submit}
+	class="task-form"
+	data-keep={key}
+>
 	{#if task}
 		<input type="hidden" name="id" value={task.id} />
 		<input type="hidden" name="app_title" value={appTitle} />

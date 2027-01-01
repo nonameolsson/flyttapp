@@ -1,3 +1,4 @@
+import { isFollowUp, type Called } from '#lib/move-calls.ts';
 import { groupOf, isAsap, planState, taskTitle, type Reader } from '#lib/move-plan.ts';
 import type {
 	Language,
@@ -22,6 +23,8 @@ export type NextTask = {
 	late: boolean;
 	/** Its usual date had passed already: "as soon as you can". */
 	asap: boolean;
+	/** It waited for an answer, and the day to get in touch again has come. */
+	follow_up: boolean;
 	/** "you", the other member's name, or null when it is for both. */
 	who: { you: true } | { you: false; name: string } | null;
 };
@@ -35,17 +38,20 @@ export type MoveSlipData =
 			total: number;
 			late: number;
 			next: NextTask | null;
+			/** Nothing is next: all that is left waits for an answer until this day. */
+			restsUntil: string | null;
 	  }
 	| { kind: 'offer'; listing: Home };
 
 export type SlipTask = Pick<
 	MoveTaskRow,
 	'id' | 'kind' | 'title' | 'due_on' | 'due_changed' | 'assignee_id' | 'home_of' | 'done_at'
->;
+> &
+	Called;
 
 /** The columns `planSlip()` reads. */
 export const SLIP_TASK_COLUMNS =
-	'id, kind, title, due_on, due_changed, assignee_id, home_of, done_at';
+	'id, kind, title, due_on, due_changed, assignee_id, home_of, done_at, call_result, follow_up_on';
 
 /** The members' names by id, as `taskTitle()` takes them. */
 export function namesOf(
@@ -72,6 +78,7 @@ export function planSlip(
 		done: state.done,
 		total: state.total,
 		late: state.late,
+		restsUntil: state.restsUntil,
 		next:
 			task && state.next
 				? {
@@ -81,6 +88,7 @@ export function planSlip(
 						due_on: state.next.due_on,
 						late: groupOf(task, plan.move_in_on, today) === 'late',
 						asap: isAsap(task, plan.move_in_on),
+						follow_up: isFollowUp(task, today),
 						who: doer === reader.me ? { you: true } : name ? { you: false, name } : null
 					}
 				: null
