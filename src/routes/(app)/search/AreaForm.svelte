@@ -168,10 +168,10 @@
 
 	<fieldset class="group">
 		<legend>{m.area_group_sources()}</legend>
-		<p class="hint">{m.area_sources_paused()}</p>
+		<p class="paused" id="paused-{key}">{m.area_sources_paused()}</p>
 		<div class="field">
 			<label class="checkbox">
-				<input type="checkbox" name="qasa" bind:checked={qasa} />
+				<input type="checkbox" name="qasa" bind:checked={qasa} aria-describedby="paused-{key}" />
 				{m.area_qasa_label()}
 			</label>
 			{#if qasa}
@@ -338,6 +338,11 @@
 		margin: 0;
 		font-size: 0.875rem;
 		color: var(--color-muted);
+		max-width: 38rem;
+	}
+
+	.paused {
+		margin: 0;
 		max-width: 38rem;
 	}
 

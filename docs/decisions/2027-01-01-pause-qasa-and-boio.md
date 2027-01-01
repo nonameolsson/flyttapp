@@ -10,5 +10,6 @@ writing. Homes already in a household's list stay.
 
 The public page, the setup and "Det här kan appen" no longer name the two, and
 the form for a search area says that they are paused (`area_sources_paused`).
-When one is turned on again, take that line away or change it, and name the
-source on those pages again.
+When one is turned on again, take that line away or change it, do the
+same with the texts on landlords at Boio (`area_landlords_via_boio`), and name
+the source on those pages again.

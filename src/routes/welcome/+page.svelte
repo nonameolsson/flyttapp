@@ -314,7 +314,7 @@
 				{/if}
 				<p>{m.welcome_sources_paste()}</p>
 			</div>
-			<ul class:local={local.size > 0} {@attach arriving('.sign', 25)}>
+			<ul class:local={Boolean(sentence.picked)} {@attach arriving('.sign', 25)}>
 				{#each LANDLORD_ADAPTERS as id (id)}
 					{@const at = LANDLORD_PLACES[id as keyof typeof LANDLORD_PLACES]}
 					<li class="sign" class:here={local.has(id)}>
