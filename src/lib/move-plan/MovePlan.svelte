@@ -712,7 +712,15 @@
 			</p>
 		{/if}
 		<!-- Always near the top: a box is looked up long after its task is done. -->
-		<p class="boxes"><a class="button secondary" href={boxesUrl}>{boxesLink}</a></p>
+		<p class="boxes">
+			<a class="button secondary" href={boxesUrl}>{boxesLink}</a>
+			<a
+				class="button secondary"
+				href={resolve('/(app)/listings/[id]/move/lists', { id: data.listing.id })}
+			>
+				{m.lists_title()}
+			</a>
+		</p>
 	{/if}
 
 	<div class="tools">
@@ -846,6 +854,9 @@
 	}
 
 	.boxes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
 		margin: 0.6rem 0 0.35rem;
 	}
 

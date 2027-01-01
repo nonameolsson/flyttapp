@@ -11,6 +11,15 @@ Under brevet till hyresvärden står nu knapparna som kopierar och skickar det f
 Raden Er ansökan visar hur många anteckningar ni har, i stället för början av den senaste. Historik säger vad som hände senast, utan att du öppnar den.
 
 Spec: 7.2, 7.6.
+## 2027-01-01 — Added — Gemensamma listor för flytten
+
+Ni kan skriva upp vad ni ska köpa och vad ni ska bli av med, i samma lista i båda telefonerna.
+
+Listor är en egen rad på Flytten. Skriv en sak i taget, och säg om ni vill när den behövs, högsta pris, rum, länk och vem som köper den. Det som inte ska följa med kan ni sälja, ge bort eller slänga, och till det ni säljer kan ni kopiera en annonstext.
+
+Ni ser vem som har bockat av vad, vad som är kvar att köpa för och vad ni har sålt för. Det ni bockar av utan täckning sparas när anslutningen är tillbaka.
+
+Spec: 7.19, 8, 10.
 
 ## 2027-01-01 — Improved — Mjukare ljus i 3D
 
