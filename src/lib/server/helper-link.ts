@@ -1,5 +1,6 @@
 import type { Cookies, RequestEvent } from '@sveltejs/kit';
-import { HELPER_LINK_DAYS } from '#lib/helper-link.ts';
+import { HELPER_LINK_DAYS, helperPage, type HelperPage } from '#lib/helper-link.ts';
+import type { Language } from '#lib/supabase/database.types.ts';
 
 /**
  * A helper who has opened their link and scans the code on a moving box sees
@@ -8,6 +9,25 @@ import { HELPER_LINK_DAYS } from '#lib/helper-link.ts';
  */
 const COOKIE = 'helper_link';
 const BOX_PATH = /^\/listings\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/move\/boxes\/?$/i;
+
+export type SharedHelperPage = { locale: Language; shown: HelperPage };
+
+/** What a link shows now; null when it has ended, undefined when the database did not answer. */
+export async function sharedHelperPage(
+	{ locals }: Pick<RequestEvent, 'locals'>,
+	token: string,
+	log: boolean
+): Promise<SharedHelperPage | null | undefined> {
+	const { data, error } = await locals.supabase.rpc('shared_helper_page', {
+		p_token: token,
+		p_log: log
+	});
+	if (error) {
+		console.error('Helper page failed', error.code, error.message);
+		return undefined;
+	}
+	return data && { locale: data.language, shown: helperPage(data, data.language) };
+}
 
 export function rememberHelperLink(cookies: Cookies, token: string): void {
 	cookies.set(COOKIE, token, {

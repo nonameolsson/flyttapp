@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { helperPage, parseHelperLinkForm, suggestedUntil, whereTo } from './helper-link.ts';
+import {
+	endsTooEarly,
+	helperPage,
+	parseHelperLinkForm,
+	suggestedUntil,
+	whereTo
+} from './helper-link.ts';
 import type { HelperPayload } from './supabase/database.types.ts';
 
 const box = (number: number, room: string | null, marks = {}) => ({
@@ -31,6 +37,8 @@ const payload: HelperPayload = {
 			furniture: [
 				{ name: 'Säng', x: 0.5, y: 0.3 },
 				{ name: 'Skrivbord', x: 0.5, y: 0.5 },
+				{ name: 'Pall', x: 0.45, y: 0.5 },
+				{ name: 'Pall', x: 0.55, y: 0.5 },
 				{ name: 'Cykel', x: 0.9, y: 0.9 }
 			]
 		},
@@ -51,12 +59,20 @@ describe('helperPage', () => {
 			])
 		).toEqual([
 			['Kök', 'K', [1, 12], []],
-			['Sovrum 2', 'S2', [2], ['Skrivbord']],
+			['Sovrum 2', 'S2', [2], ['Skrivbord', 'Pall', 'Pall']],
 			['Sovrum 1', null, [], ['Säng']]
 		]);
 		expect(page.rooms[0].tape).toBe('Röd tejp');
 		expect(helperPage(payload, 'en').rooms[0].tape).toBe('Red tape');
 		expect(page.loose.map(({ number }) => number)).toEqual([3]);
+	});
+
+	it('lists the furniture by name with its room', () => {
+		expect(page.furniture.map(({ name, count, room }) => [name, count, room.name])).toEqual([
+			['Pall', 2, 'Sovrum 2'],
+			['Skrivbord', 1, 'Sovrum 2'],
+			['Säng', 1, 'Sovrum 1']
+		]);
 	});
 
 	it('draws the rooms without the paper around them, with the labels’ letters', () => {
@@ -76,6 +92,7 @@ describe('helperPage', () => {
 		expect(helperPage({ boxes: [], rooms: [], plans: [] }, 'sv')).toEqual({
 			rooms: [],
 			loose: [],
+			furniture: [],
 			sketches: []
 		});
 	});
@@ -86,13 +103,16 @@ describe('whereTo', () => {
 
 	it('gives a number its room', () => {
 		expect(whereTo(page, ' 12 ')?.room?.name).toBe('Kök');
-		expect(whereTo(page, 'Låda 2')?.room?.name).toBe('Sovrum 2');
+		for (const typed of ['Låda 2', '#2', '2.', '2 kök', '002'])
+			expect(whereTo(page, typed)?.room?.name).toBe('Sovrum 2');
 		expect(whereTo(page, '3')).toMatchObject({ box: { heavy: true }, room: null });
 	});
 
 	it('knows a number without a box from no number', () => {
-		expect(whereTo(page, '44')).toEqual({ number: 44, box: null, room: null });
-		for (const typed of ['', ' ', 'köket', '1234']) expect(whereTo(page, typed)).toBeNull();
+		for (const number of ['44', '1234'])
+			expect(whereTo(page, number)).toEqual({ number, box: null, room: null });
+		expect(whereTo(page, 'köket')).toEqual({ number: null, box: null, room: null });
+		for (const typed of ['', ' ']) expect(whereTo(page, typed)).toBeNull();
 	});
 });
 
@@ -104,13 +124,22 @@ describe('how long a link works', () => {
 		expect(suggestedUntil(null, '2031-05-01')).toBe('2031-05-31');
 	});
 
+	it('says when a link stops before the move, and how far it can go', () => {
+		const today = '2031-05-01';
+		expect(endsTooEarly('2031-05-13', '2031-05-20', today)).toEqual({ extendTo: '2031-05-23' });
+		expect(endsTooEarly('2031-05-13', '2031-08-01', today)).toEqual({ extendTo: null });
+		expect(endsTooEarly('2031-05-13', '2031-05-13', today)).toBeUndefined();
+		expect(endsTooEarly('2031-05-13', null, today)).toBeUndefined();
+	});
+
 	it('takes a day from today and 30 days on', () => {
 		const ok = (until: string) => {
 			const form = new FormData();
 			form.set('until', until);
 			form.set('language', 'de');
+			form.set('label', ' Kusinerna ');
 			const parsed = parseHelperLinkForm(form, '2031-05-01');
-			expect(parsed.values).toEqual({ until, language: 'sv' });
+			expect(parsed.values).toEqual({ until, language: 'sv', label: 'Kusinerna' });
 			return parsed.ok;
 		};
 		expect(['2031-05-01', '2031-05-31'].map(ok)).toEqual([true, true]);

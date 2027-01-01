@@ -4,9 +4,9 @@
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { linkState } from '#lib/finance/finance.ts';
-	import { helperPage } from '#lib/helper-link.ts';
+	import { helperPage, LABEL_MAX } from '#lib/helper-link.ts';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
-	import { formatShortDate, listingName } from '#lib/listings/labels.ts';
+	import { formatShortDate, formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatQueueDate } from '#lib/queues.ts';
@@ -17,6 +17,12 @@
 
 	const boxesUrl = $derived(resolve('/(app)/listings/[id]/move/boxes', { id: data.listing.id }));
 	const date = (iso: string) => formatShortDate(iso, 'Europe/Stockholm');
+	/** With the time when nothing else tells two links apart. */
+	const made = ({ label, created_at }: (typeof data.links)[number]) =>
+		label ? date(created_at) : formatShortDateTime(created_at, 'Europe/Stockholm');
+	/** What a link is called here, which the helpers never see. */
+	const nameOf = (link: (typeof data.links)[number]) =>
+		link.label ?? (link.language === 'sv' ? m.helpers_link_sv() : m.helpers_link_en());
 
 	/** The day that was wrong has been changed since. */
 	let corrected = $state(false);
@@ -26,6 +32,7 @@
 		untrack(() => ({
 			until: data.days.suggested,
 			language: data.language,
+			label: '',
 			...(form && 'values' in form ? form.values : null)
 		}))
 	);
@@ -117,8 +124,24 @@
 
 <section class="card new" aria-labelledby="new-title">
 	<h2 id="new-title">{m.model_new()}</h2>
-	<p class="small">{m.helpers_shows()}</p>
-	<p class="small">{m.helpers_hides()}</p>
+	<div class="what">
+		<div>
+			<h3>{m.helpers_shows_title()}</h3>
+			<ul>
+				<li>{m.helpers_shows_boxes()}</li>
+				<li>{m.helpers_shows_names()}</li>
+				<li>{m.helpers_shows_sketch()}</li>
+			</ul>
+		</div>
+		<div>
+			<h3>{m.helpers_hides_title()}</h3>
+			<ul>
+				<li>{m.helpers_hides_address()}</li>
+				<li>{m.helpers_hides_contents()}</li>
+				<li>{m.helpers_hides_drawing()}</li>
+			</ul>
+		</div>
+	</div>
 	<form
 		id="new-link"
 		method="POST"
@@ -170,10 +193,21 @@
 				<p class="muted small" id="language-hint">{m.helpers_language_hint()}</p>
 			{/if}
 		</div>
+		<div class="field">
+			<label for="link-label">{m.summary_link_label()}</label>
+			<input
+				id="link-label"
+				name="label"
+				maxlength={LABEL_MAX}
+				autocomplete="off"
+				bind:value={draft.label}
+				aria-describedby="label-hint"
+			/>
+			<p class="muted small" id="label-hint">{m.summary_link_label_hint()}</p>
+		</div>
 	</form>
 	<details>
 		<summary>{m.helpers_preview()}</summary>
-		<p class="muted small">{m.helpers_preview_hint()}</p>
 		<div class="preview" lang={draft.language}>
 			<p class="preview-name">{m.helpers_page_title({}, { locale: draft.language })}</p>
 			<p>{m.helpers_page_lead({}, { locale: draft.language })}</p>
@@ -207,7 +241,7 @@
 				>
 					<div class="share-link-head">
 						<h3 class="share-link-title" id="link-title-{link.id}" tabindex="-1">
-							{link.language === 'sv' ? m.helpers_link_sv() : m.helpers_link_en()}
+							{nameOf(link)}
 						</h3>
 						<span class="stamp" class:good={state === 'active'}>
 							{state === 'active'
@@ -220,14 +254,19 @@
 					<p class="share-link-meta">
 						{state === 'active'
 							? m.summary_link_meta({
-									created: date(link.created_at),
+									created: made(link),
 									expires: date(link.expires_at)
 								})
 							: m.summary_link_meta_ended({
-									created: date(link.created_at),
+									created: made(link),
 									ended: date(link.revoked_at ?? link.expires_at)
 								})}
 					</p>
+					{#if link.label}
+						<p class="share-link-meta">
+							{link.language === 'sv' ? m.helpers_link_sv() : m.helpers_link_en()}
+						</p>
+					{/if}
 					<p class="share-link-meta">
 						{link.views.count === 0
 							? m.summary_link_views_none()
@@ -239,8 +278,33 @@
 					</p>
 					{#if isNew && state === 'active'}
 						<p class="success">
-							{canShare ? m.shortlist_created() : m.shortlist_created_copy()}
+							{canShare ? m.helpers_created() : m.helpers_created_copy()}
 						</p>
+					{/if}
+					{#if state === 'active' && link.early && data.moveOn}
+						{@const moving = { date: formatQueueDate(data.moveOn, data.language) }}
+						<div class="early">
+							<p>
+								{link.early.extendTo
+									? m.helpers_ends_early(moving)
+									: m.helpers_ends_early_far(moving)}
+							</p>
+							{#if link.early.extendTo}
+								<form
+									method="POST"
+									action="?/extend"
+									use:enhance={ending(link.id, m.helpers_extend_lost)}
+								>
+									<input type="hidden" name="id" value={link.id} />
+									<input type="hidden" name="until" value={link.early.extendTo} />
+									<button type="submit" aria-describedby="link-title-{link.id}">
+										{m.helpers_extend({
+											date: formatQueueDate(link.early.extendTo, data.language)
+										})}
+									</button>
+								</form>
+							{/if}
+						</div>
 					{/if}
 					{#if state === 'active'}
 						<div class="share-link-url">
@@ -288,7 +352,7 @@
 							class="inline"
 							use:enhance={state === 'active'
 								? confirmed(
-										() => m.shortlist_revoke_confirm(),
+										() => m.helpers_revoke_confirm({ name: nameOf(link) }),
 										ending(link.id, m.helpers_revoke_lost)
 									)
 								: ending(link.id, m.request_no_answer)}
@@ -325,6 +389,32 @@
 
 	.new > button {
 		justify-self: start;
+	}
+
+	.what {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+		gap: 0.75rem 1.5rem;
+	}
+
+	.what h3 {
+		margin: 0 0 0.25rem;
+	}
+
+	.what ul {
+		margin: 0;
+		padding-inline-start: 1.2rem;
+	}
+
+	.early {
+		display: grid;
+		justify-items: start;
+		gap: 0.5rem;
+	}
+
+	.early p {
+		margin: 0;
+		font-weight: 700;
 	}
 
 	summary {

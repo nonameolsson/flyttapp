@@ -69,7 +69,7 @@
 		<div class="answer" role="status">
 			{#if answer?.room && answer.box}
 				{@const marks = marksOf(answer.box)}
-				<p class="small">{m.boxes_number({ number: answer.number }, options)}</p>
+				<p class="small">{m.boxes_number({ number: answer.box.number }, options)}</p>
 				<p class="room">{@render letter(answer.room.letter)}{answer.room.name}</p>
 				{#if answer.room.tape || marks.length > 0}
 					<p class="tags">
@@ -77,13 +77,15 @@
 						{#each marks as mark (mark)}<span class="badge">{mark}</span>{/each}
 					</p>
 				{/if}
-			{:else if answer}
+			{:else if answer?.number}
 				<p class="none">
 					{answer.box
 						? m.helpers_page_no_room({ number: answer.number }, options)
 						: m.boxes_missing_number({ number: answer.number }, options)}
 				</p>
 				<p>{(answer.box ? m.helpers_page_ask : m.helpers_page_missing)({}, options)}</p>
+			{:else if answer}
+				<p>{m.helpers_page_how({}, options)}</p>
 			{/if}
 		</div>
 	{:else}
@@ -124,6 +126,22 @@
 				</div>
 			{/each}
 			<p class="muted small">{m.helpers_page_sketch_note({}, options)}</p>
+		</section>
+	{/if}
+
+	{#if shown.furniture.length > 0}
+		<section>
+			<h2>{m.helpers_page_furniture_title({}, options)}</h2>
+			<ul class="furniture">
+				{#each shown.furniture as { name, count, room } (`${name} ${room.name}`)}
+					<li>
+						<span>
+							{count > 1 ? `${name} (${count})` : name}
+						</span>
+						<span class="goes">{@render letter(room.letter)}{room.name}</span>
+					</li>
+				{/each}
+			</ul>
 		</section>
 	{/if}
 
@@ -276,7 +294,7 @@
 	.boxes {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.4rem;
+		gap: 0.25rem 1.4rem;
 		margin: 0;
 		padding: 0;
 		list-style: none;
@@ -288,9 +306,26 @@
 		align-items: center;
 		gap: 0.2rem 0.4rem;
 		margin: 0;
-		padding: 0.15rem 0.5rem;
-		border: 1px solid var(--color-keyline);
-		border-radius: var(--radius);
+	}
+
+	.furniture {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.furniture li {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.2rem 1rem;
+		margin: 0;
+		padding-block: 0.5rem;
+		border-top: 1px solid var(--color-border);
+	}
+
+	.goes {
+		font-weight: 700;
 	}
 
 	.number {

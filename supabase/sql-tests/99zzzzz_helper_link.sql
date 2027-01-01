@@ -61,6 +61,9 @@ select test.assert_raises(
 	$$select public.create_helper_link('00000000-0000-0000-0000-0000e3560b01', current_date, 'sv')$$,
 	'permission denied', 'anon cannot make a link');
 select test.assert_raises(
+	$$select public.extend_helper_link('00000000-0000-0000-0000-0000e3560b01', current_date)$$,
+	'permission denied', 'anon cannot extend a link');
+select test.assert_raises(
 	$$select private.helper_payload('00000000-0000-0000-0000-0000e3560d01')$$,
 	'permission denied', 'anon cannot ask for a move without a token');
 reset role;
@@ -69,10 +72,11 @@ create function pg_temp.today() returns date language sql as $$
 	select (now() at time zone 'Europe/Stockholm')::date;
 $$;
 create function pg_temp.link(
-	p_listing text default 'b01', p_days integer default 7, p_language text default 'sv'
+	p_listing text default 'b01', p_days integer default 7, p_language text default 'sv',
+	p_label text default null
 ) returns uuid language sql as $$
 	select public.create_helper_link(
-		('00000000-0000-0000-0000-0000e3560' || p_listing)::uuid, pg_temp.today() + p_days, p_language
+		('00000000-0000-0000-0000-0000e3560' || p_listing)::uuid, pg_temp.today() + p_days, p_language, p_label
 	);
 $$;
 
@@ -107,7 +111,9 @@ select test.assert(
 	public.preview_helper_page('00000000-0000-0000-0000-0000e3560b03') is null,
 	'another household''s move cannot be previewed');
 
-select pg_temp.link(p_days => 30, p_language => 'en') as link_id \gset
+select test.assert_raises($$select pg_temp.link(p_label => repeat('x', 101))$$, 'invalid_helper_link', 'a short label');
+
+select pg_temp.link(p_days => 30, p_language => 'en', p_label => ' Hemliga Kim ') as link_id \gset
 select pg_temp.link(p_days => 0) as today_id \gset
 select token from public.helper_link where id = :'link_id' \gset
 select token as today_token from public.helper_link where id = :'today_id' \gset
@@ -115,6 +121,20 @@ select test.assert(
 	(select (expires_at at time zone 'Europe/Stockholm') = pg_temp.today() + time '23:59:59'
 		from public.helper_link where id = :'today_id'),
 	'a link works through its last day');
+select test.assert(
+	(select array_agg(label order by label) = array['Hemliga Kim', null] from public.helper_link),
+	'a label is trimmed and may be left out');
+
+-- The move is put off.
+select public.extend_helper_link(:'today_id', pg_temp.today() + 9);
+select public.extend_helper_link(:'today_id', pg_temp.today() + 2);
+select test.assert(
+	(select (expires_at at time zone 'Europe/Stockholm') = pg_temp.today() + 9 + time '23:59:59'
+		from public.helper_link where id = :'today_id'),
+	'a link is extended, and never shortened');
+select test.assert_raises(
+	format('select public.extend_helper_link(%L, pg_temp.today() + 31)', :'today_id'),
+	'invalid_helper_link', 'not past 30 days ahead');
 select public.preview_helper_page('00000000-0000-0000-0000-0000e3560b01') as preview \gset
 -- A member opening their own link is not counted.
 select public.shared_helper_page(:'token');
@@ -177,6 +197,9 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000e35
 set role authenticated;
 select test.assert((select count(*) from public.helper_link) = 0, 'other households see no links');
 select test.assert((select count(*) from public.helper_link_view) = 0, 'nor their views');
+select test.assert_raises(
+	format('select public.extend_helper_link(%L, pg_temp.today() + 5)', :'today_id'),
+	'not_found', 'nor can they extend them');
 update public.helper_link set revoked_at = now();
 delete from public.helper_link;
 reset role;
@@ -198,6 +221,9 @@ select test.assert_raises(
 	format('update public.helper_link set expires_at = now() where id = %L', :'link_id'),
 	'permission denied', 'only revoking can be written');
 update public.helper_link set revoked_at = null where id = :'link_id';
+select test.assert_raises(
+	format('select public.extend_helper_link(%L, pg_temp.today() + 5)', :'link_id'),
+	'not_found', 'a revoked link is not extended');
 select test.assert(public.shared_helper_page(:'token') is null, 'a revoked link shows nothing, for good');
 reset role;
 

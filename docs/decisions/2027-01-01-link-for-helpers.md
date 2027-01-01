@@ -20,4 +20,8 @@ Issue #356.
   not the household's to spread.
 - Furniture that has not been placed in a room is left out: the page is about
   where things go.
+- A link that would end before the move is extended with a tap, never by itself: how
+  long strangers can see the page is the household's choice.
+- The link stands among the papers at the foot of the boxes' page, not beside the
+  buttons used every day: it is made once or twice.
 - Left for the moving day screen (issue #360): when to come, and jobs to take on.

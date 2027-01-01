@@ -1,7 +1,12 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { formText } from '#lib/form.ts';
-import { HELPER_LINK_DAYS, parseHelperLinkForm, suggestedUntil } from '#lib/helper-link.ts';
+import {
+	endsTooEarly,
+	HELPER_LINK_DAYS,
+	parseHelperLinkForm,
+	suggestedUntil
+} from '#lib/helper-link.ts';
 import { addDays } from '#lib/move-plan.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { todayIn } from '#lib/queues.ts';
@@ -33,10 +38,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (!plan.data || !preview.data)
 		redirect(303, resolve('/(app)/listings/[id]/move', { id: params.id }));
 
+	const { id: planId, move_in_on: moveOn } = plan.data;
+
 	const links = await locals.supabase
 		.from('helper_link')
-		.select('id, token, language, created_at, expires_at, revoked_at')
-		.eq('plan_id', plan.data.id)
+		.select('id, token, label, language, created_at, expires_at, revoked_at')
+		.eq('plan_id', planId)
 		.order('created_at', { ascending: false });
 	if (links.error) error(500, 'The links could not be loaded');
 	// Counted by the database, one link at a time: rows fetched to be counted
@@ -57,14 +64,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	return {
 		listing: listing.data,
 		payload: preview.data,
-		moveOn: plan.data.move_in_on,
+		moveOn,
 		days: {
 			first: from,
 			last: addDays(from, HELPER_LINK_DAYS.max),
-			suggested: suggestedUntil(plan.data.move_in_on, from)
+			suggested: suggestedUntil(moveOn, from)
 		},
 		links: links.data.map(({ token, ...link }, i) => ({
 			...link,
+			early: endsTooEarly(todayIn('Europe/Stockholm', new Date(link.expires_at)), moveOn, from),
 			url: new URL(`/helpers/${token}`, url.origin).href,
 			views: { count: views[i].count ?? 0, last: views[i].data?.[0]?.viewed_at ?? null }
 		})),
@@ -81,7 +89,8 @@ export const actions: Actions = {
 		const { data: id, error: createError } = await locals.supabase.rpc('create_helper_link', {
 			p_listing_id: params.id,
 			p_until: values.until,
-			p_language: values.language
+			p_language: values.language,
+			p_label: values.label
 		});
 		if (createError) {
 			const gone = createError.message === 'not_found';
@@ -93,6 +102,20 @@ export const actions: Actions = {
 		}
 		// A reload must not make a second link.
 		redirect(303, `${resolve('/(app)/listings/[id]/move/helpers', { id: params.id })}?new=${id}`);
+	},
+
+	extend: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = formText(form, 'id');
+		const { error: extendError } = await locals.supabase.rpc('extend_helper_link', {
+			p_link_id: id,
+			p_until: formText(form, 'until')
+		});
+		if (extendError) {
+			console.error('Extending a helper link failed', extendError.code);
+			return fail(500, { linkError: id });
+		}
+		return { extended: id };
 	},
 
 	revoke: async ({ request, locals }) => {

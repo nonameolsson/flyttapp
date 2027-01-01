@@ -12,6 +12,8 @@ create table public.helper_link (
 	-- 64 hex characters from two random UUIDs: 244 random bits.
 	token text not null unique
 		default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
+	-- Who it is for, so that the members can tell their links apart. Never on the page.
+	label text check (char_length(label) between 1 and 100),
 	language text not null default 'sv' check (language in ('sv', 'en')),
 	created_by uuid default auth.uid() references auth.users (id) on delete set null,
 	created_at timestamptz not null default now(),
@@ -141,7 +143,9 @@ revoke all on function public.preview_helper_page(uuid) from public, anon;
 grant execute on function public.preview_helper_page(uuid) to authenticated;
 
 -- Makes a link that works through the day p_until, at most 30 days ahead.
-create function public.create_helper_link(p_listing_id uuid, p_until date, p_language text)
+create function public.create_helper_link(
+	p_listing_id uuid, p_until date, p_language text, p_label text default null
+)
 returns uuid
 language plpgsql
 volatile
@@ -162,6 +166,7 @@ begin
 	end if;
 	if p_until is null or p_until < v_today or p_until > v_today + 30
 		or p_language is null or p_language not in ('sv', 'en')
+		or char_length(btrim(p_label)) > 100
 	then
 		raise exception 'invalid_helper_link' using errcode = 'P0001';
 	end if;
@@ -172,9 +177,9 @@ begin
 		raise exception 'not_found' using errcode = 'P0002';
 	end if;
 
-	insert into public.helper_link (household_id, plan_id, language, expires_at)
+	insert into public.helper_link (household_id, plan_id, label, language, expires_at)
 	values (
-		v_household_id, v_plan_id, p_language,
+		v_household_id, v_plan_id, nullif(btrim(p_label), ''), p_language,
 		(p_until + time '23:59:59') at time zone 'Europe/Stockholm'
 	)
 	returning id into v_id;
@@ -182,8 +187,41 @@ begin
 end;
 $$;
 
-revoke all on function public.create_helper_link(uuid, date, text) from public, anon;
-grant execute on function public.create_helper_link(uuid, date, text) to authenticated;
+revoke all on function public.create_helper_link(uuid, date, text, text) from public, anon;
+grant execute on function public.create_helper_link(uuid, date, text, text) to authenticated;
+
+-- Lets a link that still works do so through a later day, at most 30 days
+-- ahead, as when the move has been put off.
+create function public.extend_helper_link(p_link_id uuid, p_until date)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+	v_today date := (now() at time zone 'Europe/Stockholm')::date;
+	v_expires_at timestamptz := (p_until + time '23:59:59') at time zone 'Europe/Stockholm';
+begin
+	if (select auth.uid()) is null then
+		raise exception 'not_authenticated' using errcode = '28000';
+	end if;
+	if p_until is null or p_until < v_today or p_until > v_today + 30 then
+		raise exception 'invalid_helper_link' using errcode = 'P0001';
+	end if;
+	-- A link that works longer already, as when both members extend it, keeps its day.
+	update public.helper_link
+	set expires_at = greatest(expires_at, v_expires_at)
+	where id = p_link_id and household_id = private.current_household_id()
+		and revoked_at is null and expires_at > now();
+	if not found then
+		raise exception 'not_found' using errcode = 'P0002';
+	end if;
+end;
+$$;
+
+revoke all on function public.extend_helper_link(uuid, date) from public, anon;
+grant execute on function public.extend_helper_link(uuid, date) to authenticated;
 
 -- What the link shows, for anyone holding the token: private.helper_payload()
 -- and the page's language. Null when the token is unknown, expired or revoked,
@@ -238,7 +276,7 @@ alter table public.helper_link_view enable row level security;
 
 revoke all on public.helper_link, public.helper_link_view from anon, authenticated;
 
--- Links are made by create_helper_link(). Members see them, revoke them and
+-- Links are made by create_helper_link() and extended by extend_helper_link(). Members see them, revoke them and
 -- delete them; a revoked link cannot be brought back.
 grant select, delete on public.helper_link to authenticated;
 grant update (revoked_at) on public.helper_link to authenticated;

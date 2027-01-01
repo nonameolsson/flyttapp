@@ -2095,6 +2095,7 @@ export type Database = {
 					household_id: string;
 					plan_id: string;
 					token: string;
+					label: string | null;
 					language: Language;
 					created_by: string | null;
 					created_at: string;
@@ -2480,8 +2481,12 @@ export type Database = {
 				Returns: HelperPayload | null;
 			};
 			create_helper_link: {
-				Args: { p_listing_id: string; p_until: string; p_language: Language };
+				Args: { p_listing_id: string; p_until: string; p_language: Language; p_label?: string };
 				Returns: string;
+			};
+			extend_helper_link: {
+				Args: { p_link_id: string; p_until: string };
+				Returns: undefined;
 			};
 			shared_helper_page: {
 				Args: { p_token: string; p_log?: boolean; p_listing_id?: string };

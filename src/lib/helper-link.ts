@@ -17,7 +17,25 @@ export function suggestedUntil(moveOn: string | null, today: string): string {
 	return after < today ? today : after > last ? last : after;
 }
 
-export type HelperLinkValues = { until: string; language: Language };
+/**
+ * For a link that stops before the move, as when that has been put off: the day it
+ * can be extended to, or null while the move is further away than a link can last.
+ * Undefined when nothing is wrong.
+ */
+export function endsTooEarly(
+	lastDay: string,
+	moveOn: string | null,
+	today: string
+): { extendTo: string | null } | undefined {
+	if (!moveOn || moveOn < today || lastDay >= moveOn) return undefined;
+	const until = suggestedUntil(moveOn, today);
+	return { extendTo: until >= moveOn ? until : null };
+}
+
+/** How long a link's label may be, as the database has it. */
+export const LABEL_MAX = 100;
+
+export type HelperLinkValues = { until: string; language: Language; label: string };
 
 /** What the form asks for; not `ok` when the last day is not one that can be chosen. */
 export function parseHelperLinkForm(
@@ -27,7 +45,11 @@ export function parseHelperLinkForm(
 	const until = formText(form, 'until').trim();
 	return {
 		ok: isDay(until) && until >= today && until <= addDays(today, HELPER_LINK_DAYS.max),
-		values: { until, language: formText(form, 'language') === 'en' ? 'en' : 'sv' }
+		values: {
+			until,
+			language: formText(form, 'language') === 'en' ? 'en' : 'sv',
+			label: formText(form, 'label').slice(0, LABEL_MAX)
+		}
 	};
 }
 
@@ -51,6 +73,8 @@ export type HelperPage = {
 	rooms: HelperRoom[];
 	/** Boxes that nobody has chosen a room for. */
 	loose: HelperBox[];
+	/** Each piece of furniture by name, with its room: for someone who stands with it. */
+	furniture: { name: string; count: number; room: HelperRoom }[];
 	sketches: Sketch[];
 };
 
@@ -120,7 +144,20 @@ export function helperPage(payload: HelperPayload, locale: Language): HelperPage
 			const where = roomAt(place, plan.rooms);
 			if (where) room(where.name).furniture.push(name);
 		}
+	const furniture: HelperPage['furniture'] = [];
+	for (const where of byName.values())
+		for (const name of new Set(where.furniture))
+			furniture.push({
+				name,
+				count: where.furniture.filter((other) => other === name).length,
+				room: where
+			});
 	return {
+		furniture: furniture.sort(
+			(a, b) =>
+				a.name.localeCompare(b.name, 'sv', { numeric: true }) ||
+				a.room.name.localeCompare(b.room.name, 'sv', { numeric: true })
+		),
 		rooms: [...byName.values()].sort(
 			(a, b) =>
 				Number(!a.letter) - Number(!b.letter) ||
@@ -139,14 +176,19 @@ export function helperPage(payload: HelperPayload, locale: Language): HelperPage
 	};
 }
 
-export type BoxAnswer = { number: number; box: HelperBox | null; room: HelperRoom | null };
+export type BoxAnswer = {
+	/** Null when what was typed holds no number. */
+	number: string | null;
+	box: HelperBox | null;
+	room: HelperRoom | null;
+};
 
-/** Where the box with the typed number goes; null until a number is typed. */
+/** Where the box with the typed number goes, whatever stands around it; null until something is typed. */
 export function whereTo(page: HelperPage, typed: string): BoxAnswer | null {
-	const digits = /^\D*(\d{1,3})\s*$/.exec(typed)?.[1];
-	if (!digits) return null;
-	const number = Number(digits);
-	const isIt = (box: HelperBox) => box.number === number;
+	if (!typed.trim()) return null;
+	const number = /\d+/.exec(typed)?.[0].replace(/^0+(?=\d)/, '') ?? null;
+	if (!number) return { number, box: null, room: null };
+	const isIt = (box: HelperBox) => box.number === Number(number);
 	const room = page.rooms.find(({ boxes }) => boxes.some(isIt)) ?? null;
 	return { number, room, box: (room?.boxes ?? page.loose).find(isIt) ?? null };
 }

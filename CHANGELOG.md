@@ -8,9 +8,9 @@ Datumen är dagen funktionen kom till main.
 
 De som bär skriver lådans nummer i sin telefon och ser vilket rum den ska till, utan konto.
 
-Tryck på Länk till hjälpare på sidan med flyttlådor, välj språk och hur länge länken ska gälla, och skicka den. Sidan visar också en enkel skiss över rummen, om ni har en planritning, och vilka lådor och möbler som ska till varje rum. Den som har öppnat länken kan även skanna etiketterna med telefonens kamera.
+Tryck på Länk till hjälpare längst ner på sidan med flyttlådor, välj språk och hur länge länken ska gälla, och skicka den. Sidan visar också en enkel skiss över rummen, om ni har en planritning, och var varje möbel ska stå. Den håller sig uppdaterad om ni ändrar något. Den som har öppnat länken kan även skanna etiketterna med telefonens kamera.
 
-Vad som ligger i lådorna, adressen, era namn och datum visas aldrig. Länken slutar gälla av sig själv, och ni kan stänga av den när ni vill.
+Vad som ligger i lådorna, adressen, era namn och datum visas aldrig. Flyttar ni senare än tänkt säger appen till, så att ni kan förlänga länken. Den slutar gälla av sig själv, och ni kan stänga av den när ni vill.
 
 Spec: 7.19.
 
