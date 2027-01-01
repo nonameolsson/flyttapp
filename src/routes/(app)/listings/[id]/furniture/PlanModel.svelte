@@ -50,8 +50,11 @@
 	import { box, paint, pieceGroup, UNIT } from '#lib/plan-scene.ts';
 	import { Surfaces, wallSide } from '#lib/plan-surfaces.ts';
 	import {
+		cutAt,
 		frameOf,
+		handleOf,
 		isFarSide,
+		leafOf,
 		sillBoard,
 		splitWalls,
 		type OuterWalls,
@@ -131,6 +134,7 @@
 	const doorM = $derived(Math.min(2, wallM - 0.05));
 	/** The usual heights of a window's lower and upper edge. */
 	const SILL_M = 0.9;
+	const HANDLE_M = 1;
 	const headM = $derived(Math.min(2.1, wallM - 0.05));
 	/** The floors above, which shade the balcony; no one knows how many. */
 	const ABOVE_M = 6;
@@ -151,10 +155,8 @@
 	let lost = $state(false);
 
 	const inside = $derived(view.where === null ? null : (home?.floors[view.where] ?? null));
-	/** There is a window or a balcony door to look out of. */
-	const isView = $derived(
-		!!home?.lights.some(({ into }) => into.some(({ room }) => room === view.where))
-	);
+	/** The sky and trees may be seen: in a window of this room or the next, from a balcony, or from above. */
+	const isView = $derived(!!home?.lights.length);
 	let waysHigh = $state(0);
 	let waysWide = $state(0);
 	/** A low picture has the buttons beside the home, and any other one has them at its foot. */
@@ -308,10 +310,14 @@
 		into.add(mesh);
 	}
 
-	/** A whole window: its frame with the sashes, and a sill where it is known which side is indoors. */
-	function wholeWindow(hole: Ground & { across: 'x' | 'z' }, out: 1 | -1 | undefined, into: Group) {
+	/**
+	 * A window's frame with the sashes, and a sill where it is known which side is indoors. Cut with
+	 * its wall from above, so that it is seen to be the same thing there as where the wall is whole.
+	 */
+	function fitWindow(hole: Ground & { across: 'x' | 'z' }, whole: boolean, into: Group) {
 		const { frame: white, shade } = whites;
-		const parts = frameOf(hole, SILL_M, headM);
+		const out = wayOutOf(hole);
+		const parts = cutAt(frameOf(hole, SILL_M, headM), whole ? headM : CUT_M);
 		if (out) parts.push(sillBoard(hole, out, SILL_M));
 		// Its sides are darker than what faces the room, or the bars would be one white patch.
 		const faces =
@@ -324,6 +330,16 @@
 			into.add(mesh);
 		}
 	}
+	/** The front door, and any other that has no room or balcony on one side. */
+	const leadsOut = (door: Ground) =>
+		!!home?.passages.some(
+			({ rooms, ...at }) =>
+				rooms.includes(null) &&
+				at.x1 < door.x2 &&
+				at.x2 > door.x1 &&
+				at.z1 < door.z2 &&
+				at.z2 > door.z1
+		);
 	const wayOutOf = (hole: Ground) =>
 		home?.lights.find(
 			(light) =>
@@ -378,38 +394,42 @@
 			into.add(standing(area, -0.1, high + 0.1, cut));
 		}
 		for (const door of part.doors) {
+			// Nothing is known of what is behind a door out of the home, so it is closed.
+			if (leadsOut(door)) {
+				const leaf = leafOf(door);
+				into.add(standing(leaf, 0, whole ? doorM : CUT_M, paints.closet));
+				if (whole) into.add(standing(handleOf(leaf), HANDLE_M, 0.03, top));
+			}
 			if (!whole) continue;
 			into.add(standing(door, doorM, wallM - doorM, cut));
 			frame(door, 0, doorM, into);
 		}
 		for (const hole of part.windows) {
 			into.add(standing(hole, -0.1, SILL_M + 0.1, wall));
-			if (!whole) {
-				pane(hole, SILL_M, CUT_M, into);
-				continue;
-			}
-			into.add(standing(hole, headM, wallM - headM, cut));
-			wholeWindow(hole, wayOutOf(hole), into);
+			fitWindow(hole, whole, into);
+			if (whole) into.add(standing(hole, headM, wallM - headM, cut));
+			else pane(hole, SILL_M, CUT_M, into);
 		}
 	}
 
 	/** The outer walls as they are on the near side of the home and on the far side; one of them shows. */
-	let sides: { away: OuterWalls['away']; near: Group; far: Group }[] = [];
+	let sides: { away: OuterWalls['away']; near: Group; far: Group; panes: Group[] }[] = [];
 	function raiseSides(outer: OuterWalls[]) {
 		sides = outer.map((side) => {
 			const [near, far] = [new Group(), new Group()];
 			raise(side, false, near);
 			raise(side, true, far);
-			for (const hole of side.windows) {
+			const panes = side.windows.flatMap((hole) => {
 				const out = side.away[hole.across];
-				if (out) far.add(outdoors.inWindow(hole, out, SILL_M, headM));
-			}
+				return out ? [new Group().add(outdoors.inWindow(hole, out, SILL_M, headM))] : [];
+			});
+			if (panes.length > 0) far.add(...panes);
 			// The shadows stay as they are while the home turns, as of low walls all around.
 			for (const group of [near, far]) for (const one of group.children) one.castShadow = false;
 			for (const area of side.walls) building.add(standing(area, 0, CUT_M, unseen));
 			for (const area of side.windows) building.add(standing(area, 0, SILL_M, unseen));
 			building.add(near, far);
-			return { away: side.away, near, far };
+			return { away: side.away, near, far, panes };
 		});
 	}
 
@@ -515,6 +535,7 @@
 				shade.add(standing(area, from, to - from, unseen));
 			};
 			for (const { rail, ...area } of home.walls) if (!rail) stands(area, 0, wallM);
+			for (const door of home.doors) if (leadsOut(door)) stands(door, 0, doorM);
 			for (const hole of home.windows) {
 				stands(hole, 0, SILL_M);
 				stands(hole, headM, wallM);
@@ -678,6 +699,7 @@
 		const placed: Record<string, Mark> = {};
 		furniture.updateMatrixWorld(true);
 		const pieceParts = (furniture.children as Group[]).map(covered);
+		const panesSeen = sides.flatMap(({ far, panes }) => (far.visible ? panes.map(covered) : []));
 		for (const { key, to } of names) {
 			const tag = nameTag(key);
 			if (!tag) continue;
@@ -724,8 +746,18 @@
 			}
 			const clear = (patch: Patch) =>
 				!home?.floors.some((floor) => corners(patch).some(isOn(floor)));
-			for (const spot of found || near !== null ? [] : spotsBeside(area, home.floors))
-				found ??= free(spot, clear);
+			// A whole window stays in sight if the room's name has anywhere else to be: partly over
+			// the room's own wall, or outside the home beside the room.
+			const offWindows = (patch: Patch) => !panesSeen.some((pane) => meets(patch, pane));
+			const offOthers = (patch: Patch) =>
+				!home?.floors.some((floor, i) => i !== to && corners(patch).some(isOn(floor)));
+			const within = found || near !== null ? [] : spots.filter(isSeen);
+			for (const spot of within)
+				found ??= free(spot, (patch) => offOthers(patch) && offWindows(patch));
+			const beside = found || near !== null ? [] : spotsBeside(area, home.floors);
+			for (const spot of beside)
+				if (spot.isNearest) found ??= free(spot, (patch) => clear(patch) && offWindows(patch));
+			for (const spot of beside) found ??= free(spot, clear);
 			if (!found) continue;
 			placed[key] = found.at;
 			taken.push(found.patch);
@@ -1184,13 +1216,16 @@
 			bind:clientWidth={roughWide}
 			style:top={isUnder ? `calc(0.75rem + ${upHigh}px)` : null}
 		>
-			{#if busy}<AiMark working />{/if}{(busy === 'looks'
-				? m.fit_look_coming
-				: busy === 'windows'
-					? m.fit_3d_windows_coming
-					: isView
-						? m.fit_3d_rough_view
-						: m.fit_3d_rough)({}, { locale })}
+			{#if busy}
+				<AiMark working />{(busy === 'looks' ? m.fit_look_coming : m.fit_3d_windows_coming)(
+					{},
+					{ locale }
+				)}
+			{:else if isView}
+				<!-- From above the view is only small pictures in the windows, and two rows would hide the home. -->
+				<span class:roomy={view.where === null}>{m.fit_3d_rough_view({}, { locale })}</span>
+				{#if view.where === null}<span class="tight">{m.fit_3d_rough({}, { locale })}</span>{/if}
+			{:else}{m.fit_3d_rough({}, { locale })}{/if}
 		</p>
 		{#if sunlight}
 			<svg
@@ -1271,6 +1306,24 @@
 		padding: 0.75rem;
 		border: 1px dashed var(--color-border);
 		border-radius: var(--radius);
+	}
+
+	.picture {
+		container-type: inline-size;
+	}
+
+	.tight {
+		display: none;
+	}
+
+	@container (max-width: 17rem) {
+		.roomy {
+			display: none;
+		}
+
+		.tight {
+			display: inline;
+		}
 	}
 
 	.stage {

@@ -10,7 +10,7 @@ I 3D-vyn syns nu hela fönstren, med karm, fönsterbräda och himmel och träd u
 
 Ovanifrån står väggarna längst bort i full höjd, så att ni ser var fönstren sitter. De byter plats när ni vrider på hemmet, så att inget rum skyms. Inne i rummen finns det också ett tak.
 
-Utsikten är påhittad och likadan för alla bostäder. Det står på bilden när ni är inne i ett rum med fönster.
+Utsikten är påhittad och likadan för alla bostäder, och det står på bilden. Ytterdörren är stängd, eftersom appen inte vet vad som finns utanför.
 
 Spec: 7.21.
 

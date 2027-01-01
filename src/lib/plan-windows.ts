@@ -184,3 +184,32 @@ export function sillBoard(hole: Hole, out: 1 | -1, at: number): WindowPart {
 		to: at + thick / 2
 	} as WindowPart;
 }
+
+/** What is left of a window under a cut through its wall. */
+export const cutAt = (parts: WindowPart[], high: number): WindowPart[] =>
+	parts.filter(({ from }) => from < high).map((part) => ({ ...part, to: Math.min(part.to, high) }));
+
+const LEAF_M = { thick: 0.05, handle: { in: 0.08, long: 0.14, out: 0.05 } };
+/** A closed door, in the middle of its opening. */
+export function leafOf(hole: Hole): Hole {
+	const { across } = hole;
+	const middle = (hole[`${across}1`] + hole[`${across}2`]) / 2;
+	return {
+		...hole,
+		[`${across}1`]: middle - LEAF_M.thick / 2,
+		[`${across}2`]: middle + LEAF_M.thick / 2
+	};
+}
+/** Its handle, which is on both sides. */
+export function handleOf(leaf: Hole): Hole {
+	const { across } = leaf;
+	const along = across === 'x' ? 'z' : 'x';
+	const { in: inside, long, out } = LEAF_M.handle;
+	return {
+		...leaf,
+		[`${across}1`]: leaf[`${across}1`] - out,
+		[`${across}2`]: leaf[`${across}2`] + out,
+		[`${along}1`]: leaf[`${along}1`] + inside,
+		[`${along}2`]: leaf[`${along}1`] + inside + long
+	};
+}
