@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Vänner kan hjälpa till en del av tiden
+
+Den som bara kan en del av tiden kan säga det i inbjudan, och alla ser vad som är tungt innan de svarar.
+
+Vännen fyller i från och till vid det de kommer till. Under Medhjälpare ser ni hur många som är på plats vid olika tider, och när ni behöver fler. Där väljer ni också vad som är tungt, bland möblerna som följer med eller med egna ord. Det står överst i inbjudan, tillsammans med trappor utan hiss.
+
+Spec: 7.19, 8, 10.
+
 ## 2027-01-01 — Added — Välj vad vännerna ser i inbjudan
 
 Ni väljer själva när tider och gatuadresser visas för vännerna som hjälper er att flytta.

@@ -183,6 +183,7 @@
 	{#if invite || yes.length > 0}
 		<InviteAnswer
 			parts={invite?.parts ?? []}
+			heavy={invite?.heavy}
 			names={invite?.names}
 			keepDays={invite?.keep_days ?? mine?.keep_days ?? 14}
 			{locale}

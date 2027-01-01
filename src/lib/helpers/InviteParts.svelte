@@ -1,18 +1,22 @@
 <script lang="ts">
 	// The parts of the move that friends help with, and who comes to each (spec 7.19).
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import PartForm from '#lib/helpers/PartForm.svelte';
 	import {
 		byTime,
+		handsSay,
 		INVITE_LIMITS,
 		looksLeftBehind,
+		notThen,
 		PART_KINDS,
 		partName,
 		partStands,
+		partStay,
 		partWhen,
 		partWhere,
+		staySays,
 		type InvitePerson
 	} from '#lib/invite.ts';
 	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
@@ -35,7 +39,8 @@
 		street,
 		addressRule,
 		form,
-		onsaid
+		onsaid,
+		children
 	}: {
 		parts: readonly (MovePartFields & MovePartPlace & { id: string })[];
 		people: readonly InvitePerson[];
@@ -49,12 +54,21 @@
 		form: InviteForm | null;
 		/** What was done, said aloud by the page. */
 		onsaid: (text: string) => void;
+		/** What else friends are to know, below the parts. */
+		children?: Snippet;
 	} = $props();
 
 	const locale = $derived(getLocale());
 	const sorted = $derived([...parts].sort(byTime));
 	const going = (id: string) => people.filter((one) => one.parts.includes(id));
 	const list = $derived(new Intl.ListFormat(locale === 'sv' ? 'sv-SE' : 'en-GB'));
+
+	/** "Robin (till 12:00)" */
+	function named(part: (typeof parts)[number], one: InvitePerson) {
+		const said = one.stays[part.id];
+		const stay = notThen(part, said) ? said : partStay(part, said);
+		return stay ? `${one.name} (${staySays(stay, locale)})` : one.name;
+	}
 
 	/** The part being changed, or the kind of a new one. One at a time. */
 	let changing = $state<string | null>(null);
@@ -122,7 +136,11 @@
 		<ul class="list">
 			{#each sorted as part (part.id)}
 				{@const name = partName(part, locale)}
-				{@const coming = going(part.id)}
+				{@const all = going(part.id)}
+				{@const coming = all.filter((one) => !notThen(part, one.stays[part.id]))}
+				{@const off = all.filter((one) => !coming.includes(one))}
+				{@const stays = coming.flatMap((one) => partStay(part, one.stays[part.id]) ?? [])}
+				{@const hands = handsSay({ ...part, coming: coming.length }, stays, locale)}
 				<li class:over={part.day < today}>
 					{#if changing === part.id}
 						<h3>{name}</h3>
@@ -187,9 +205,36 @@
 							<p>{[part.street, part.parking].filter(Boolean).join(' · ')}</p>
 						{/if}
 						<p class="stands">
-							<strong>{partStands({ ...part, coming: coming.length }, locale)}</strong>
-							{#if coming.length > 0}<br />{list.format(coming.map((one) => one.name))}{/if}
+							<strong>
+								{partStands(
+									// The times below say how many are missing, and when.
+									{
+										...part,
+										coming: coming.length,
+										needed: hands.length > 0 ? null : part.needed,
+										stays
+									},
+									locale
+								)}
+							</strong>
+							{#if coming.length > 0}<br />{list.format(coming.map((one) => named(part, one)))}{/if}
 						</p>
+						{#if off.length > 0}
+							<p>
+								<strong>
+									{m.invite_stay_off({ names: list.format(off.map((one) => named(part, one))) })}
+								</strong>
+							</p>
+						{/if}
+						{#if hands.length > 0}
+							<ul class="hands" aria-label={m.invite_hands_title({ part: name })}>
+								{#each hands as { text, missing } (text)}
+									<li>
+										{text}{#if missing}, <strong>{missing}</strong>{/if}
+									</li>
+								{/each}
+							</ul>
+						{/if}
 					{/if}
 				</li>
 			{/each}
@@ -229,6 +274,7 @@
 			{m.invite_part_add_more()}
 		</button>
 	{/if}
+	{@render children?.()}
 </section>
 
 <style>
@@ -254,7 +300,7 @@
 		list-style: none;
 	}
 
-	li {
+	.list > li {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0.15rem;
@@ -263,9 +309,16 @@
 		border-top: 1px solid var(--color-border);
 	}
 
-	li:first-child {
+	.list > li:first-child {
 		padding-top: 0;
 		border-top: none;
+	}
+
+	.hands {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.over {

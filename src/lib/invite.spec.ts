@@ -12,6 +12,15 @@ import {
 	looksLikeCode,
 	noAddress,
 	parseAnswerForm,
+	handsOver,
+	handsSay,
+	parseHeavyForm,
+	partStay,
+	stairs,
+	stayProblem,
+	staySays,
+	notThen,
+	wrongEnd,
 	parseInviteSettings,
 	settingsSay,
 	showsFrom,
@@ -50,6 +59,7 @@ function person(values: Partial<InvitePerson> & { id: string }): InvitePerson {
 		corrected: false,
 		told_apart: false,
 		parts: [],
+		stays: {},
 		moved: [],
 		...values
 	};
@@ -114,12 +124,104 @@ describe('a part of the move', () => {
 	});
 
 	it('says how many come and how many are missing', () => {
-		const say = (coming: number, needed: number | null) => partStands({ coming, needed }, 'sv');
+		const say = (coming: number, needed: number | null) =>
+			partStands({ coming, needed, starts_at: null, ends_at: null }, 'sv');
 		expect(say(0, null)).toBe('Ingen kommer än');
 		expect(say(0, 4)).toBe('4 behövs');
 		expect(say(3, 4)).toBe('3 kommer, 1 till behövs');
 		expect(say(4, 4)).toBe('4 kommer, det räcker');
 		expect(say(2, null)).toBe('2 kommer');
+	});
+});
+
+describe('part of the time', () => {
+	const part = { starts_at: '09:00:00', ends_at: '15:00:00', coming: 4, needed: 4 };
+	const stay = (from: string | null, until: string | null) => ({ from, until });
+
+	it('is said only when it is not all of it', () => {
+		const say = (one: ReturnType<typeof stay>) => {
+			const some = partStay(part, one);
+			return some && staySays(some, 'sv');
+		};
+		expect(say(stay(null, '12:00'))).toBe('till 12:00');
+		expect(say(stay('12:00', null))).toBe('från 12:00');
+		expect(say(stay('10:00', '12:00'))).toBe('10:00–12:00');
+		expect(say(stay('09:00', '15:00'))).toBeNull();
+		expect(say(stay('08:00', '12:00'))).toBe('till 12:00');
+		expect(partStay(part, undefined)).toBeNull();
+		// A part without an end: what they said is all there is.
+		expect(partStay({ starts_at: null, ends_at: null }, stay('09:00', '15:00'))).toEqual(
+			stay('09:00', '15:00')
+		);
+	});
+
+	it('is refused backwards, and when the part is not on', () => {
+		expect(stayProblem(part, stay('12:00', '12:00'))).toBe('order');
+		expect(stayProblem(part, stay(null, '09:00'))).toBe('outside');
+		expect(stayProblem(part, stay('15:00', null))).toBe('outside');
+		expect(stayProblem(part, stay('08:00', '16:00'))).toBeNull();
+		expect(stayProblem({ starts_at: null, ends_at: null }, stay('08:00', null))).toBeNull();
+	});
+
+	it('knows which end to correct, and who can not come then', () => {
+		expect(wrongEnd(part, stay('16:00', null))).toBe('from');
+		expect(wrongEnd(part, stay('07:00', '08:00'))).toBe('until');
+		expect(wrongEnd(part, stay('13:00', '11:00'))).toBe('until');
+		expect(notThen(part, stay('07:00', '08:00'))).toBe(true);
+		expect(notThen(part, stay('08:00', '10:00'))).toBe(false);
+		expect(notThen(part, undefined)).toBe(false);
+	});
+
+	it('gives the hands from one change to the next', () => {
+		expect(handsOver(part, [])).toEqual([{ from: '09:00', until: '15:00', hands: 4 }]);
+		expect(handsOver(part, [stay(null, '12:00'), stay('10:00', null)])).toEqual([
+			{ from: '09:00', until: '10:00', hands: 3 },
+			{ from: '10:00', until: '12:00', hands: 4 },
+			{ from: '12:00', until: '15:00', hands: 3 }
+		]);
+		// One leaves as another comes: nothing changes.
+		expect(handsOver(part, [stay(null, '12:00'), stay('12:00', null)])).toEqual([
+			{ from: '09:00', until: '15:00', hands: 3 }
+		]);
+		// Outside the part is no help with it, as when it has been moved.
+		expect(handsOver(part, [stay('16:00', '18:00')])[0].hands).toBe(3);
+		expect(handsOver({ ...part, ends_at: null }, [stay(null, '12:00')])).toEqual([]);
+	});
+
+	it('says in words when there are too few', () => {
+		const stays = [stay(null, '12:00')];
+		expect(handsSay(part, stays, 'sv')).toEqual([
+			{ text: '09:00–12:00: 4 på plats', missing: null },
+			{ text: '12:00–15:00: 3 på plats', missing: '1 till behövs' }
+		]);
+		expect(handsSay(part, [], 'sv')).toEqual([]);
+		expect(partStands({ ...part, stays }, 'sv')).toBe('4 kommer, 1 till behövs 12:00–15:00');
+		expect(partStands({ ...part, coming: 3, stays }, 'sv')).toBe(
+			'3 kommer, 1 till behövs 09:00–12:00, 2 till behövs 12:00–15:00'
+		);
+		// Who can only come at another time is no help with it.
+		const off = [stay('16:00', null)];
+		expect(partStands({ ...part, stays: off }, 'sv')).toBe('3 kommer, 1 till behövs');
+		expect(partStands({ ...part, coming: 1, stays: off }, 'sv')).toBe('4 behövs');
+		expect(partStands({ ...part, coming: 5, stays }, 'sv')).toBe('5 kommer, det räcker');
+		expect(partStands({ ...part, needed: null, stays }, 'sv')).toBe('4 kommer');
+	});
+
+	it('names the homes with stairs and no lift once', () => {
+		const home = { kind: 'out' as const, town: 'Exempelby', floor: 3, lift: false };
+		expect(
+			stairs(
+				[
+					home,
+					{ ...home, kind: 'clean' },
+					{ ...home, town: null, floor: 2 },
+					{ ...home, floor: 0 },
+					{ ...home, lift: true },
+					{ ...home, lift: null }
+				],
+				'sv'
+			)
+		).toEqual(['våning 3 i Exempelby', 'våning 2']);
 	});
 });
 
@@ -272,7 +374,7 @@ describe('the forms', () => {
 		expect(
 			parseAnswerForm(formOf({ name: ' Kim \n E ', note: '', part: ['a', 'b'], answer: 'yes' }))
 		).toEqual({
-			values: { name: 'Kim E', note: '', parts: ['a', 'b'], declined: false },
+			values: { name: 'Kim E', note: '', parts: ['a', 'b'], stays: {}, declined: false },
 			error: null
 		});
 		// The ticks that were left do not count for who can't.
@@ -290,6 +392,35 @@ describe('the forms', () => {
 			values: { parts: [], declined: false },
 			error: null
 		});
+	});
+
+	it('read when someone can', () => {
+		const answer = (fields: Record<string, string>) =>
+			parseAnswerForm(formOf({ name: 'Kim', part: 'a', ...fields }));
+		expect(answer({ 'from-a': '', 'until-a': '12:00', 'until-b': '13:00' })).toMatchObject({
+			values: { stays: { a: { from: null, until: '12:00' } } },
+			error: null
+		});
+		expect(answer({ 'from-a': '', 'until-a': '' }).values.stays).toEqual({});
+		expect(answer({ 'from-a': '12:00', 'until-a': '12:00' }).error).toBe('stay');
+		expect(answer({ 'from-a': 'kl. 12' }).error).toBe('stay');
+	});
+
+	it('read what was changed about what is heavy', () => {
+		expect(
+			parseHeavyForm(
+				formOf({
+					had: ['f:sofa', 'f:shelf', 'w:1'],
+					thing: ['f:sofa', 'f:piano'],
+					written: ' Tvätt  maskin, ,Kista,Kista '
+				})
+			)
+		).toEqual({
+			added: [{ furniture_id: 'piano' }, { name: 'Tvätt maskin' }, { name: 'Kista' }],
+			removed: ['f:shelf', 'w:1']
+		});
+		expect(parseHeavyForm(formOf({ written: 'x'.repeat(41) }))).toBeNull();
+		expect(parseHeavyForm(formOf({ written: '19900101-1234' }))).toBeNull();
 	});
 
 	it('know what looks like a code', () => {
@@ -310,12 +441,13 @@ describe('the forms', () => {
 describe('the notice', () => {
 	const notice = (answers: Parameters<typeof answersNotice>[0]['answers']) =>
 		answersNotice({ language: 'sv', listing_id: 'home-1', answers });
+	const hours = { starts_at: '09:00', ends_at: '15:00', stay: null };
 	const can = (name: string) => ({
 		name,
 		declined: false,
 		parts: [
-			{ kind: 'out' as const, name: null },
-			{ kind: 'other' as const, name: 'Måla' }
+			{ kind: 'out' as const, name: null, ...hours },
+			{ kind: 'other' as const, name: 'Måla', ...hours }
 		]
 	});
 	const cannot = (name: string) => ({ name, declined: true, parts: [] });
@@ -330,6 +462,14 @@ describe('the notice', () => {
 		expect(notice([cannot('Kim')])).toMatchObject({
 			title: 'Kim kan inte hjälpa till den här gången'
 		});
+	});
+
+	it('says when one who answered can', () => {
+		const [out, other] = can('Kim').parts;
+		const some = { ...out, stay: { from: null, until: '12:00' } };
+		expect(notice([{ ...can('Kim'), parts: [some, other] }]).body).toBe(
+			'Flytta ut (till 12:00) och Måla'
+		);
 	});
 
 	it('counts several, and names a few', () => {
