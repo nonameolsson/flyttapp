@@ -14,12 +14,14 @@ import {
 	initialTasks,
 	parseMoveInForm,
 	parsePlanForm,
+	changedFields,
 	parseTaskForm,
 	rescheduledDates
 } from '#lib/move-plan.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { todayIn } from '#lib/queues.ts';
 import type { Database } from '#lib/supabase/database.types.ts';
+import { tellOfGivenTask } from '#lib/server/status-notices.ts';
 import { loadFurnishingState } from '#lib/server/plan-print.ts';
 
 /**
@@ -29,7 +31,7 @@ import { loadFurnishingState } from '#lib/server/plan-print.ts';
  */
 
 export const TASK_COLUMNS =
-	'id, kind, title, due_on, due_changed, assignee_id, home_of, notice_months, note, done_at, contact_id, call_result, called_at, called_by, follow_up_on, contact:move_contact (id, name, phone, email, role)';
+	'id, kind, title, due_on, due_changed, assignee_id, home_of, notice_months, note, done_at, done_by, contact_id, call_result, called_at, called_by, follow_up_on, contact:move_contact (id, name, phone, email, role)';
 
 /** Today in the signed-in member's time zone. */
 async function today(locals: App.Locals): Promise<string> {
@@ -192,6 +194,20 @@ export const planActions = {
 		return { taken: true };
 	},
 
+	/** Hands a task back: it is both members' again. */
+	share: async ({ request, locals }: RequestEvent) => {
+		const { data, error: saveError } = await locals.supabase
+			.from('move_task')
+			.update({ assignee_id: null })
+			.eq('id', formText(await request.formData(), 'id'))
+			// Given to the other member meanwhile, it stays theirs.
+			.eq('assignee_id', locals.user!.id)
+			.select('id');
+		if (saveError) return failed('Handing back a moving task', saveError);
+		if (data.length === 0) return fail(409, { actionError: true });
+		return { shared: true };
+	},
+
 	/** Who a task is about: another task's contact, a new or changed one, or none. */
 	contact: async ({ request, locals }: RequestEvent) => {
 		const form = await request.formData();
@@ -294,6 +310,7 @@ export const planActions = {
 		return { noteSaved: id };
 	},
 
+	/** A title is enough; the page may have read a date out of it. */
 	add: async ({ request, locals }: RequestEvent) => {
 		const form = await request.formData();
 		const home = formText(form, 'listing');
@@ -316,15 +333,15 @@ export const planActions = {
 			console.error('Adding a moving task failed', insertError.code, insertError.message);
 			return fail(500, { id: 'new', taskErrors: {}, taskValues: typedValues(form) });
 		}
-		return { added: { id: added.id, title: parsed.value.title } };
+		return { added: { id: added.id, title: parsed.value.title, due_on: parsed.value.due_on } };
 	},
 
-	save: async ({ request, locals }: RequestEvent) => {
+	save: async ({ request, locals, url }: RequestEvent) => {
 		const form = await request.formData();
 		const id = formText(form, 'id');
 		const { data: current } = await locals.supabase
 			.from('move_task')
-			.select('kind, due_on, due_changed')
+			.select('kind, due_on, due_changed, assignee_id, plan_id')
 			.eq('id', id)
 			.maybeSingle();
 		if (!current) return fail(404, { actionError: true });
@@ -332,14 +349,18 @@ export const planActions = {
 		if (!parsed.ok) {
 			return fail(400, { id, taskErrors: parsed.errors, taskValues: typedValues(form) });
 		}
-		const { error: saveError } = await locals.supabase
-			.from('move_task')
-			.update(parsed.value)
-			.eq('id', id);
+		const changes = changedFields(form, parsed.value);
+		const { error: saveError } =
+			Object.keys(changes).length === 0
+				? { error: null }
+				: await locals.supabase.from('move_task').update(changes).eq('id', id);
 		if (saveError) {
 			console.error('Saving a moving task failed', saveError.code, saveError.message);
 			return fail(500, { id, taskErrors: {}, taskValues: typedValues(form) });
 		}
+		const { assignee_id } = changes;
+		if (assignee_id && assignee_id !== current.assignee_id && assignee_id !== locals.user!.id)
+			tellOfGivenTask(url.origin, current.plan_id);
 		return { saved: id };
 	},
 

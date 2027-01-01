@@ -88,8 +88,8 @@ function isEnding(status: ListingStatusName): status is (typeof STATUS_ENDINGS)[
 /** The body with the street first, also in one sent before bodies began with it. */
 function bodyOf(item: ListedNotice): { home: string | null; text: string } {
 	const address = item.listing?.address;
-	// A note's or a rating's title names the home.
-	if (item.kind === 'note' || item.kind === 'rating' || !address || !item.body)
+	// A note's or a rating's title names the home, and a moving task is not about it.
+	if (['note', 'rating', 'task_given'].includes(item.kind) || !address || !item.body)
 		return { home: null, text: item.body };
 	if (item.body.startsWith(address))
 		return { home: address, text: item.body.slice(address.length) };

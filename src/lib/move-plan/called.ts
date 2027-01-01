@@ -2,6 +2,17 @@ import { addDays } from '#lib/move-plan.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 
+/** "i dag", "i går" or "3 januari", for something that has been done. */
+export function dayInWords(day: string, today: string): string {
+	if (day === today) return m.move_call_today();
+	if (day === addDays(today, -1)) return m.move_call_yesterday();
+	return new Intl.DateTimeFormat(getLocale() === 'sv' ? 'sv-SE' : 'en-GB', {
+		day: 'numeric',
+		month: 'long',
+		timeZone: 'UTC'
+	}).format(new Date(`${day}T12:00:00Z`));
+}
+
 /** "Sam ringde i går, inget svar": the latest call about a task, or '' (spec 7.19). */
 export function calledText({
 	day,
@@ -20,16 +31,7 @@ export function calledText({
 	written: boolean;
 }): string {
 	if (!day) return '';
-	const date =
-		day === today
-			? m.move_call_today()
-			: day === addDays(today, -1)
-				? m.move_call_yesterday()
-				: new Intl.DateTimeFormat(getLocale() === 'sv' ? 'sv-SE' : 'en-GB', {
-						day: 'numeric',
-						month: 'long',
-						timeZone: 'UTC'
-					}).format(new Date(`${day}T12:00:00Z`));
+	const date = dayInWords(day, today);
 	const text =
 		caller === null
 			? (written ? m.move_wrote_you : m.move_called_you)({ date })

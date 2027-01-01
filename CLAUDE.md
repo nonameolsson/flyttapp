@@ -445,6 +445,10 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Who to call (issue #396) is `src/lib/move-calls.ts` (pure: `isResting()` is a task that waits for an answer,
   which whatever asks what is next or late must leave out), `TaskContact.svelte` and `ContactForm.svelte`; `move_contact` is written only through
   `set_move_contact()`, and a contact that no task is about is deleted by a trigger.
+  Adding and handing over (issue #397): `QuickAdd.svelte`, with `dateInWords()` in `src/lib/date-words.ts` (pure, rules per language;
+  the first that matches decides). Giving a task queues `move_task_notice` by trigger, worded by `src/lib/task-notices.ts` and sent by
+  `status-notices.ts`: call `tellOfGivenTask()` after every save that can change `assignee_id`. A form that changes a task sends what
+  it was opened with (`was_*`), and only `changedFields()` are saved. `done_by` is set by a trigger, never by the app.
   In `MovePlan.svelte` a task whose call was just changed keeps its place (`held`); use `placed` for order, `tasks` for what is shown.
   `user_preferences.alerts_paused` (search over) stops alerts, digests and
   vacancy page notices for that member, never reminders, and takes away the tabs for searching;

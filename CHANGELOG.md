@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Lägg till och lämna över uppgifter snabbare
+
+Skriv en uppgift överst i flyttplanen på Flytten och tryck på Enter, så är den tillagd.
+
+Skriver du en dag, som "ring elbolaget på fredag", föreslås den som datum. Ger du den andra en uppgift får den en notis, och flera uppgifter i rad blir en enda. En uppgift du har fått kan du göra gemensam igen med ett tryck. Planen visar hur många uppgifter var och en har kvar, och vem som gjorde de klara.
+
+Spec: 7.19, 7.4, 8.
+
 ## 2027-01-01 — Added — Håll reda på vem ni ska ringa om flytten
 
 Ni kan spara telefonnummer på uppgifterna i flyttplanen, och se vem ni väntar på svar från.

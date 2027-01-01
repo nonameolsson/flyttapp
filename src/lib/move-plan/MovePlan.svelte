@@ -30,6 +30,7 @@
 		nearDate,
 		noticeAdvice,
 		noticeDateProblem,
+		openShares,
 		planState,
 		taskTitle,
 		type MoveGroup,
@@ -50,8 +51,10 @@
 	import type { MoveTaskRow } from '#lib/supabase/database.types.ts';
 	import type { Furnishing } from '#lib/plan-print.ts';
 	import { calledText } from './called.ts';
+	import { doneText } from './done.ts';
 	import ContactForm from './ContactForm.svelte';
 	import PrintFurnishing from './PrintFurnishing.svelte';
+	import QuickAdd from './QuickAdd.svelte';
 	import TaskContact from './TaskContact.svelte';
 	import TaskForm from './TaskForm.svelte';
 
@@ -71,6 +74,7 @@
 		| 'notice_months'
 		| 'note'
 		| 'done_at'
+		| 'done_by'
 		| 'contact_id'
 		| 'call_result'
 		| 'called_at'
@@ -138,16 +142,27 @@
 
 	// The task that Flytten, a notice or "Show it" led to is marked, and a screen
 	// reader starts there: it would otherwise look like all the others.
-	let sought = $state('');
-	afterNavigate(({ to }) => void seek(to?.url.hash ?? ''));
-	async function seek(hash: string) {
-		sought = hash.startsWith('#task-') ? hash.slice('#task-'.length) : '';
-		if (!sought) return;
-		if (!document.getElementById(`task-${sought}`)) {
+	let sought = $state<string[]>([]);
+	afterNavigate(({ to }) => {
+		const hash = to?.url.hash ?? '';
+		// A notice about given tasks names them all.
+		const given = to?.url.searchParams.get('task')?.split(',') ?? [];
+		void seek(hash.startsWith('#task-') ? [hash.slice('#task-'.length)] : given);
+	});
+	async function seek(ids: string[]) {
+		sought = ids.filter((id) => tasks.some((task) => task.id === id));
+		if (ids.length === 0) return;
+		if (sought.length === 0) {
+			// An old notice: the other member has removed it since.
+			notice = { text: m.move_sought_gone(), undo: null };
+			return;
+		}
+		if (!sought.every((id) => document.getElementById(`task-${id}`))) {
+			show('all');
 			open = true;
 			await afterUpdate();
 		}
-		const row = document.getElementById(`task-${sought}`);
+		const row = [...document.querySelectorAll<HTMLElement>('.task.sought')][0];
 		row?.scrollIntoView({ block: 'center' });
 		row?.focus({ preventScroll: true });
 	}
@@ -169,8 +184,13 @@
 	const moveIn = $derived(data.plan.move_in_on);
 	const progress = $derived(planState(placed, moveIn, data.today, me));
 	/** What Flytten shows of it: the next few, as they come. */
+	const next = $derived(progress.order.slice(0, SHOWN));
+	/** A task just added and opened from there stands first, when it is not among them. */
+	let pinned = $state<string | null>(null);
 	const upNext = $derived(
-		progress.order.slice(0, SHOWN).flatMap((id) => tasks.find((task) => task.id === id) ?? [])
+		(pinned && !next.includes(pinned) ? [pinned, ...next] : next).flatMap(
+			(id) => tasks.find((task) => task.id === id) ?? []
+		)
 	);
 
 	const language = $derived(getLocale());
@@ -214,6 +234,8 @@
 				)
 	);
 	const contacts = $derived(contactsOf(tasks));
+	/** "Left: you have 4, Sam has 6, 3 are shared": a fact, once someone has a task of their own. */
+	const shares = $derived(members.length === 2 ? openShares(tasks, me) : null);
 
 	/** The days both homes are paid for, one line per old home. */
 	const rents = $derived(
@@ -417,6 +439,16 @@
 		};
 	}
 
+	/** "Klart i går av Sam", in a household of two; '' when it is not known who. */
+	const doneBy = (task: Task): string =>
+		task.done_at && task.done_by && members.length > 1
+			? doneText({
+					day: todayIn(data.timeZone, new Date(task.done_at)),
+					today: data.today,
+					by: task.done_by === me ? null : (reader.names[task.done_by] ?? '')
+				})
+			: '';
+
 	/** "Sam ringde i går, inget svar". */
 	const called = (task: Task): string =>
 		calledText({
@@ -447,7 +479,8 @@
 						...(byCall
 							? { call_result: null, follow_up_on: null, called_at: now, called_by: me }
 							: {}),
-						done_at: done ? now : null
+						done_at: done ? now : null,
+						done_by: done ? me : null
 					},
 				onsaved: () => noted && dropNote(task.id),
 				onstart: () => {
@@ -506,6 +539,22 @@
 		};
 	}
 
+	/** Hands a task back: it is both members' again. */
+	function share(task: Task): SubmitFunction {
+		const title = titleOf(task);
+		return (input) => {
+			if (sameTap()) return input.cancel();
+			const answer = changes.submit({
+				key: task.id,
+				change: () => (t) => t && { ...t, assignee_id: null },
+				onstart: () => (announced = m.move_shared({ task: title })),
+				onfailed: () => (announced = '')
+			})(input);
+			void refocus(() => document.getElementById(`edit-${task.id}`));
+			return answer;
+		};
+	}
+
 	const remove = (id: string) =>
 		confirmed(
 			() => m.move_remove_task_confirm(),
@@ -527,8 +576,16 @@
 	let editing = $state<string | null>(null);
 	/** The task that was just saved, which says so itself. */
 	let savedId = $state<string | null>(null);
+	let savedText = $state('');
 	/** Closes the task's form once it is saved, and brings the task back into view. */
-	const saveTask = kept({
+	const saveTask: SubmitFunction = (input) => {
+		const to = input.formData.get('assignee_id');
+		const was = input.formData.get('was_assignee_id');
+		const receiver = to !== was && to !== me && members.find(({ id }) => id === to);
+		savedText = receiver ? m.move_saved_given({ name: receiver.name }) : m.move_saved();
+		return savedTask(input);
+	};
+	const savedTask = kept({
 		reset: false,
 		after: (type) => {
 			if (type !== 'success') return;
@@ -536,12 +593,11 @@
 			if (saved) delete typed[saved];
 			editing = null;
 			savedId = saved;
-			announced = m.move_saved();
+			announced = savedText;
 			void afterUpdate().then(() => {
 				const row = document.getElementById(`task-${saved}`);
 				// No longer among those that show.
-				if (!document.getElementById(`edit-${saved}`))
-					notice = { text: m.move_saved(), undo: null };
+				if (!document.getElementById(`edit-${saved}`)) notice = { text: savedText, undo: null };
 				row?.scrollIntoView({ block: 'center' });
 				document.getElementById(`edit-${saved}`)?.focus({ preventScroll: true });
 			});
@@ -580,7 +636,9 @@
 			}
 		});
 
-	let adding = $state(false);
+	/** What is being written in the field for a new task; it stays when the plan folds. */
+	let quick = $state('');
+	let quickDropped = $state('');
 	let changingDate = $state(false);
 	const saveDate = kept({
 		reset: false,
@@ -590,20 +648,26 @@
 			void refocus(() => document.getElementById('change-date'));
 		}
 	});
-	const addTask = kept({
-		after: (type) => {
-			// Ready for the next one.
-			if (type !== 'success') return;
-			delete typed.new;
-			document.getElementById('title-new')?.focus({ preventScroll: true });
-		}
-	});
+	/** Opens the form of a task that was just added, for its date, who does it and a note. */
+	async function edit(id: string) {
+		keepTyped();
+		if (all) show('all');
+		else pinned = id;
+		opened.add(id);
+		editing = id;
+		await afterUpdate();
+		const summary = document.getElementById(`edit-${id}`);
+		summary?.scrollIntoView({ block: 'center' });
+		summary?.focus({ preventScroll: true });
+	}
 	/** The task form that came back: "new" or a task's id. */
 	const backId = $derived((form?.id as string | undefined) ?? null);
 	const backErrors = $derived((form?.taskErrors as TaskErrors | undefined) ?? null);
 	const backValues = $derived((form?.taskValues as Record<string, string> | undefined) ?? null);
 	const moveInError = $derived(form?.moveInError as 'required' | 'invalid' | undefined);
-	const added = $derived(form?.added as { id: string; title: string | null } | undefined);
+	const added = $derived(
+		form?.added as { id: string; title: string | null; due_on: string | null } | undefined
+	);
 	const rescheduled = $derived(form?.rescheduled as { moved: number; kept: number } | undefined);
 
 	/** The tasks opened among the next few; the first one always is. */
@@ -614,7 +678,7 @@
 	});
 
 	/**
-	 * What is typed in the plan's forms and not saved, by "new", a task's id, or
+	 * What is typed in the plan's forms and not saved, by a task's id, or
 	 * its contact's ("contact-…") or call's ("note-…"):
 	 * they are made again when the plan folds or unfolds.
 	 */
@@ -656,8 +720,8 @@
 		keepTyped();
 		held.clear();
 		open = changingDate = false;
+		pinned = null;
 		// What is half written stays open.
-		adding &&= 'new' in typed;
 		if (editing && !(editing in typed) && !(`contact-${editing}` in typed)) editing = null;
 		await afterUpdate();
 		const title = document.getElementById('move-title');
@@ -685,37 +749,15 @@
 {/snippet}
 
 {#snippet addTool()}
-	<details
-		class="tool"
-		open={adding || backId === 'new'}
-		ontoggle={(event) => (adding = event.currentTarget.open)}
-	>
-		<summary>{m.move_add_title()}</summary>
-		{#if added}
-			<p class="success" role="status">
-				{m.move_added({ task: added.title ?? '' })}
-				<a
-					class="tap"
-					href="#task-{added.id}"
-					onclick={(event) => {
-						// Folded, it may not be among the next few.
-						event.preventDefault();
-						show('all');
-						void seek(`#task-${added.id}`);
-					}}
-				>
-					{m.move_added_show()}
-				</a>
-			</p>
-		{/if}
-		<TaskForm
-			listingId={data.listing.id}
-			{members}
-			values={typed.new ?? (backId === 'new' ? backValues : null)}
-			errors={backId === 'new' ? backErrors : null}
-			submit={addTask}
-		/>
-	</details>
+	<QuickAdd
+		bind:text={quick}
+		bind:dropped={quickDropped}
+		listingId={data.listing.id}
+		today={data.today}
+		errors={backId === 'new' ? backErrors : null}
+		added={added && tasks.find(({ id }) => id === added.id) ? added : null}
+		onedit={(id: string) => void edit(id)}
+	/>
 {/snippet}
 
 {#snippet moveInDay()}
@@ -747,7 +789,7 @@
 		class:done={task.done_at}
 		class:closed={!full}
 		class:late={groupOf(task, moveIn, data.today) === 'late'}
-		class:sought={sought === task.id}
+		class:sought={sought.includes(task.id)}
 		id="task-{task.id}"
 		tabindex="-1"
 	>
@@ -786,11 +828,15 @@
 				<h3>{title}</h3>
 			{/if}
 			<p class="meta">
-				<span class="due">
-					{dueText(task)}
-				</span>
-				{#if ownDay}<span class:own-late={ownDay.late}>· {ownDay.text}</span>{/if}
-				{#if members.length > 1}<span>· {who(task)}</span>{/if}
+				{#if doneBy(task)}
+					{doneBy(task)}
+				{:else}
+					<span class="due">
+						{dueText(task)}
+					</span>
+					{#if ownDay}<span class:own-late={ownDay.late}>· {ownDay.text}</span>{/if}
+					{#if members.length > 1}<span>· {who(task)}</span>{/if}
+				{/if}
 			</p>
 			{#if !full && task.contact}
 				{#if calledLast}<p class="meta">{calledLast}</p>{/if}
@@ -804,7 +850,7 @@
 			{/if}
 			<!-- Only hidden when folded, so that what is typed in it stays. -->
 			<div hidden={!full}>
-				{#if savedId === task.id}<p class="success">{m.move_saved()}</p>{/if}
+				{#if savedId === task.id}<p class="success">{savedText}</p>{/if}
 				{#if !task.done_at}
 					{#if task.kind === 'notice' && task.notice_months}
 						{@const warning: string | null =
@@ -893,6 +939,17 @@
 								{m.move_take()}
 							</button>
 						</form>
+					{:else if members.length > 1 && task.assignee_id === me && !task.done_at}
+						<form method="POST" action="?/share" use:enhance={(input) => share(task)(input)}>
+							<input type="hidden" name="id" value={task.id} />
+							<button
+								type="submit"
+								class="link take"
+								aria-label={m.move_share_label({ task: title })}
+							>
+								{m.move_share()}
+							</button>
+						</form>
 					{/if}
 					<details
 						class="edit"
@@ -946,12 +1003,13 @@
 			{m.move_title()}
 			<span class="so-far">{m.move_progress({ done: progress.done, total: progress.total })}</span>
 		</h2>
+		{@render addTool()}
 		{#if upNext.length > 0}
 			<ul>
-				{#each upNext as task, i (task.id)}{@render row(
+				{#each upNext as task (task.id)}{@render row(
 						now(task),
-						i === 0 || opened.has(task.id),
-						i > 0
+						task.id === next[0] || opened.has(task.id),
+						task.id !== next[0]
 					)}{/each}
 			</ul>
 		{:else if progress.total > 0}
@@ -970,7 +1028,6 @@
 					{m.move_calls_left({ count: calls.length })}
 				</button>
 			{/if}
-			{@render addTool()}
 		</div>
 	</section>
 {:else}
@@ -1021,9 +1078,9 @@
 		</p>
 	{/if}
 
-	<div class="tools">
-		{@render addTool()}
+	{@render addTool()}
 
+	<div class="tools">
 		<details class="tool" bind:open={changingDate}>
 			<summary id="change-date">{m.move_change_date()}</summary>
 			<form method="POST" action="?/reschedule" use:enhance={saveDate} class="date-form">
@@ -1055,6 +1112,23 @@
 		<p class="all-done">{data.boxesLeft ? m.move_tab_plan_done() : m.move_all_done()}</p>
 	{/if}
 
+	{#if shares}
+		<p class="shares">
+			{m.move_shares({
+				left: [
+					m.move_shares_you({ count: shares.mine }),
+					m.move_shares_other({ name: members[1].name, count: shares.theirs }),
+					...(shares.both === 0
+						? []
+						: [
+								shares.both === 1
+									? m.move_shares_both_one()
+									: m.move_shares_both({ count: shares.both })
+							])
+				].join(', ')
+			})}
+		</p>
+	{/if}
 	{#if views.length > 1}
 		<div
 			class="feed-views views"
@@ -1183,6 +1257,10 @@
 		font-weight: 700;
 	}
 
+	.shares {
+		margin: 0 0 0.5rem;
+	}
+
 	.views {
 		margin-bottom: 0.75rem;
 	}
@@ -1256,10 +1334,6 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0 1rem;
-	}
-
-	.ways .tool[open] {
-		flex-basis: 100%;
 	}
 
 	.fold-end {
@@ -1553,7 +1627,6 @@
 	}
 
 	/* The whole 44px of touch, without moving the text around it. */
-	.tool .tap,
 	.task .tap {
 		padding-block: 0.85rem;
 		margin-block: -0.85rem;
