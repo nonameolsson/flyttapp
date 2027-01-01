@@ -4,6 +4,7 @@ import type {
 	Database,
 	PendingNoteRecipient,
 	PendingOpinionRecipient,
+	PendingRatingRecipient,
 	PendingStatusRecipient
 } from '#lib/supabase/database.types.ts';
 import type { PushOutcome, PushSender } from './push.ts';
@@ -56,7 +57,8 @@ function fakeAdmin(
 	recipients: PendingStatusRecipient[],
 	taken = ['status-1'],
 	noteRecipients: PendingNoteRecipient[] = [],
-	opinionRecipients: PendingOpinionRecipient[] = []
+	opinionRecipients: PendingOpinionRecipient[] = [],
+	ratingRecipients: PendingRatingRecipient[] = []
 ) {
 	const writes: { table: string; op: string; value?: unknown }[] = [];
 	const rpc = vi.fn((name: string) =>
@@ -66,7 +68,9 @@ function fakeAdmin(
 					? opinionRecipients
 					: name === 'pending_note_notices'
 						? noteRecipients
-						: recipients,
+						: name === 'pending_rating_notices'
+							? ratingRecipients
+							: recipients,
 			error: null
 		})
 	);
@@ -96,7 +100,7 @@ function fakeAdmin(
 						return {
 							select: () =>
 								Promise.resolve({
-									data: taken.map((id) => ({ status_id: id, note_id: id })),
+									data: taken.map((id) => ({ status_id: id, note_id: id, listing_id: id })),
 									error: null
 								})
 						};
@@ -295,6 +299,51 @@ describe('questions and answers about a home', () => {
 					user_id: 'user-b'
 				}
 			]
+		});
+	});
+});
+
+describe('a home the other member has rated', () => {
+	const rated = (notify: 'all' | 'important' | 'off' = 'all'): PendingRatingRecipient => ({
+		user_id: 'user-b',
+		language: 'sv',
+		preferences: { ...recipient().preferences, notify_status_changes: notify },
+		subscriptions: recipient().subscriptions,
+		items: [
+			{
+				created_at: '2027-01-05T11:59:00Z',
+				listing: recipient().changes[0].listing,
+				other_name: 'Sam',
+				mine: null
+			}
+		]
+	});
+
+	it('is pushed and kept in the list, unless the member wants nothing of the kind', async () => {
+		const { admin, writes } = fakeAdmin([], ['listing-1'], [], [], [rated('important')]);
+		const send = sender('sent');
+		expect(await sendStatusNotices(admin, send, { now: DAY })).toMatchObject({ sent: 1 });
+		expect(send.mock.calls[0][1]).toMatchObject({
+			title: 'Sam har betygsatt Testgatan 1',
+			url: '/listings/listing-1#rating'
+		});
+		expect(steps(writes)).toEqual(['rating_notice.delete', 'notification.insert']);
+
+		const off = fakeAdmin([], ['listing-1'], [], [], [rated('off')]);
+		expect(await sendStatusNotices(off.admin, send, { now: DAY })).toMatchObject({ sent: 0 });
+		expect(steps(off.writes)).toEqual(['rating_notice.delete']);
+	});
+
+	it('waits for the morning, and is put back when no device received it', async () => {
+		const night = fakeAdmin([], ['listing-1'], [], [], [rated()]);
+		await sendStatusNotices(night.admin, sender('sent'), { now: NIGHT });
+		expect(night.writes).toEqual([]);
+		const { admin, writes } = fakeAdmin([], ['listing-1'], [], [], [rated()]);
+		await sendStatusNotices(admin, sender('failed'), { now: DAY });
+		expect(writes.at(-1)).toEqual({
+			table: 'rating_notice',
+			op: 'insert',
+			value: [{ listing_id: 'listing-1', user_id: 'user-b', created_at: '2027-01-05T11:59:00Z' }]
 		});
 	});
 });

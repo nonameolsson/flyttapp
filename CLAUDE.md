@@ -510,6 +510,9 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
+  A row with `not_there` is a member who missed the viewing: it opens the other's rating like a rating does, so
+  ask `haveISaid()` or `onlyRating()`, never whether there is a row. The notice that the other has rated is
+  `rating-notices.ts` (`rating_notice`, sent by `status-notices.ts`), never with values.
 - `src/lib/viewing.ts`: the page used during a viewing (issue #193, spec
   7.15), `src/routes/(app)/listings/[id]/viewing/`: the standard checks and their marks, the
   shared items (`viewing_check`), what the browser keeps until it is saved,

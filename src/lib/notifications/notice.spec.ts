@@ -47,6 +47,22 @@ const deadline = (closes_at: string, more: Partial<NoticeListing> = {}) => ({
 	listing: listing({ closes_at, listing_status: [saved], ...more })
 });
 
+describe('that the other member has rated a home', () => {
+	const rated = (rated_at: string | null, more: Partial<NoticeListing> = {}) =>
+		view({
+			kind: 'rating',
+			title: 'Sam har betygsatt Testgatan 1',
+			body: 'Sätt ditt betyg, så ser ni varandras.',
+			listing: listing({ rated_at, ...more })
+		});
+
+	it('is over once the reader has said their part after it, and never repeats the address', () => {
+		expect(rated(null)).toMatchObject({ over: false, home: null });
+		expect(rated('2027-01-12T09:00:00Z').over).toBe(false);
+		expect(rated('2027-01-13T10:00:00Z').over).toBe(true);
+	});
+});
+
 describe('a question whether the landlord has answered', () => {
 	const applied = { ...saved, status: 'applied' as const };
 	const asked = (more: Partial<NoticeListing> = {}) =>
