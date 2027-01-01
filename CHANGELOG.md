@@ -11,6 +11,7 @@ Under Att göra ser ni nu hyra, rum och poäng för bostäder med en sista ansö
 Ett erbjudande har en egen stämpel från första dagen. Gå vidare eller tacka nej leder alltid till just den frågan, även om du inte har satt betyg. Under Väntar på svar står hur länge sedan ni sökte och om annonsen är borta, och efter två veckor utan svar kan ni skriva igen eller säga att det inte blev något. När inget har bråttom påminner sidan om sparade bostäder som ni inte har sökt. Har ni sett fler än tre bostäder väljer ni själva vilka ni jämför.
 
 Spec: 7.3.
+
 ## 2027-01-01 — Improved — Hitta visar det viktigaste först
 
 Hyra, rum och storlek står nu direkt under adressen på varje bostad, och listan börjar högre upp på telefonen.
