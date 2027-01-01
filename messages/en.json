@@ -1964,7 +1964,7 @@
 	"privacy_sharing_travel": "For travel times, the coordinates of the homes and your places, and the address you type for a place, are sent to OpenRouteService. When a fetched listing has no position, its street address and town are sent there too. For bus and train, the coordinates and the time you want to arrive are sent to ResRobot (Trafiklab). For what is nearby, the approximate position of the homes and the centre of your search areas are sent to a server with OpenStreetMap's map data (Private.coffee, ovp.dresel.systems or overpass-api.de). Nothing about who you are or what the place is called goes with them.",
 	"privacy_sharing_ai": "When you use the AI features, what they need is sent to Anthropic: the listing's text, also one you paste in yourself (with the names and contact details in it), and the listing's photos and floor plan with the names of its rooms, a photo you take of a note about a home (with the names and phone numbers on it; the photo is not kept), your questions about the listings, what you write when you describe what you are looking for, what you tell about a viewing, a landlord's reply you paste (with the names and contact details in it), the homes you compare with both members' wishes, weights and ratings and, when you let AI write an application, the message and only the finance details you tick. If you fill in a landlord's form with the shortcut, the questions the app does not recognise are sent, never the answers. Personal identity numbers are taken out or stopped before anything is sent, and the app has no bank details about you to send. If you dictate with the microphone button, your browser turns the speech into text, and some browsers send the sound to their maker to do so. The app never receives the sound.",
 	"privacy_cookies_title": "Cookies",
-	"privacy_cookies": "The app uses only the cookies it needs: one for signing in, one for the language, one for the colour scheme and, if you share a listing while signed out, one that remembers it for at most an hour while you sign in. If you fill in what you are looking for on the start page, a cookie remembers it for at most an hour, so that it is there when you create an account. Your browser also remembers it until you close the tab or sign out. A cookie remembers for a day that the app has opened on Under way or Moving today, so that it does so at most once a day. If you open a link for helpers with a move while signed out, a cookie remembers the link for at most 30 days, so that the code on a moving box shows which room it goes to. No tracking and no third-party analytics.",
+	"privacy_cookies": "The app uses only the cookies it needs: one for signing in, one for the language, one for the colour scheme and, if you share a listing while signed out, one that remembers it for at most an hour while you sign in. If you fill in what you are looking for on the start page, a cookie remembers it for at most an hour, so that it is there when you create an account. Your browser also remembers it until you close the tab or sign out. A cookie remembers for a day that the app has opened on Under way or Moving today, so that it does so at most once a day. If you open a link for helpers with a move while signed out, a cookie remembers the link for at most 30 days, so that the code on a moving box shows which room it goes to. The phone also keeps the page, so that it opens without reception for at most two days. No tracking and no third-party analytics.",
 	"privacy_retention_title": "How long",
 	"privacy_retention": "The data stays as long as you have an account. You can delete your account yourself under Us > Account. Your profile, settings, finances and devices are then deleted; if you are the last member of the household, the whole household goes too, with its listings, notes and photos. Photos you have removed are deleted from storage within a few hours.",
 	"privacy_rights_title": "Your rights",
@@ -5163,7 +5163,7 @@
 	"helpers_ends_early_far": "The link stops working before the move on {date}. It can be extended when there are at most 30 days left.",
 	"helpers_extend": "Extend to {date}",
 	"helpers_extend_lost": "The app got no answer, so the link may not be extended. Try again when you have a connection.",
-	"helpers_revoke_confirm": "Turn off “{name}”? It stops working at once for everyone who has it, and cannot be turned on again.",
+	"helpers_revoke_confirm": "Turn off “{name}”? It stops working at once for everyone who has it, and cannot be turned on again. A phone without reception can show it for at most two more days.",
 	"helpers_page_how": "Type the number on the box, for example 12.",
 	"helpers_page_furniture_title": "Furniture",
 	"helpers_until": "The link works through",
@@ -5197,5 +5197,6 @@
 	"helpers_extended": "The link now works until {date}.",
 	"helpers_revoked": "“{name}” is turned off.",
 	"helpers_removed": "The link is deleted.",
-	"helpers_page_old": "No connection. The page shows how it was at {time}."
+	"helpers_page_old": "No connection. The page shows how it was at {time}.",
+	"helpers_page_old_day": "No connection. The page shows how it was on {day} at {time}."
 }

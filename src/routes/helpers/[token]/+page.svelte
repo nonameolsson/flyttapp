@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { dropCopy, keepCopy, KEPT_AT, renewCopy } from '#lib/helpers/copy.ts';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { SharedHelperPage } from '#lib/server/helper-link.ts';
@@ -12,12 +13,16 @@
 	let latest = $state.raw<SharedHelperPage | null>();
 	const link = $derived(latest === undefined ? data.link : latest);
 	/** When the server last answered, and whether it did the last time it was asked. */
-	let seen = $state(new Date());
+	let seen = $state(untrack(() => new Date(data.at)));
 	let lost = $state(false);
 
 	// The page lies open all day while rooms change. Without reception it keeps what it has.
 	const EVERY_MS = 60_000;
 	let asked = 0;
+	const path = $derived(resolve('/helpers/[token]', { token: page.params.token ?? '' }));
+	/** The copy is a help, never in the way of the page. */
+	const quietly = (work: Promise<void>) =>
+		void work.catch((error: unknown) => console.warn('The copy of the page', error));
 	async function ask() {
 		if (!link || document.hidden || Date.now() - asked < 2_000) return;
 		asked = Date.now();
@@ -27,36 +32,52 @@
 			);
 			if (!answer.ok) throw new Error(`The server answered ${answer.status}`);
 			latest = (await answer.json()) as SharedHelperPage | null;
-			seen = new Date();
-			lost = false;
+			// Without an answer from the server it comes from this phone, with its time.
+			const kept = answer.headers.get(KEPT_AT);
+			seen = kept ? new Date(kept) : new Date();
+			lost = kept !== null;
+			if (!latest) quietly(dropCopy());
+			else if (!kept && data.keep) quietly(renewCopy(path, latest, seen));
 		} catch {
 			// Said on the page, and asked again in a minute.
 			lost = true;
 		}
 	}
 	onMount(() => {
-		asked = Date.now();
+		// Opened from the phone's copy, or brought back by the browser.
+		const old = !navigator.onLine || Date.now() - seen.getTime() > EVERY_MS;
+		if (!link) quietly(dropCopy());
+		else if (old) void ask();
+		else {
+			asked = Date.now();
+			if (data.keep) quietly(keepCopy(path, link, seen));
+		}
 		const timer = setInterval(() => void ask(), EVERY_MS);
 		return () => clearInterval(timer);
 	});
 	const options = $derived(link ? { locale: link.locale } : undefined);
 	const title = $derived(link ? m.helpers_page_title({}, options) : m.shared_gone_title());
 
-	const old = $derived(
-		link && lost
-			? m.helpers_page_old(
-					{ time: seen.toLocaleTimeString(link.locale, { timeStyle: 'short' }) },
-					options
-				)
-			: ''
-	);
+	const old = $derived.by(() => {
+		if (!link || !lost) return '';
+		const time = seen.toLocaleTimeString(link.locale, { timeStyle: 'short' });
+		if (seen.toDateString() === new Date().toDateString()) {
+			return m.helpers_page_old({ time }, options);
+		}
+		const day = seen.toLocaleDateString(link.locale, {
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long'
+		});
+		return m.helpers_page_old_day({ day, time }, options);
+	});
 
 	/** The box of a scanned label. */
 	let number = $derived(page.url.searchParams.get('box') ?? '');
 </script>
 
 <svelte:document onvisibilitychange={ask} />
-<svelte:window ononline={ask} onoffline={() => (lost = true)} />
+<svelte:window ononline={() => ((asked = 0), void ask())} onoffline={() => (lost = true)} />
 
 <svelte:head>
 	<title>{title}</title>
