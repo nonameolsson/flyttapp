@@ -382,6 +382,8 @@ type MovePartPayload = MovePartFields & {
 	to?: string | null;
 	/** The day the times show, when there are some that don't yet. */
 	times_from: string | null;
+	/** There is a time that the household does not show. */
+	time_unsaid: boolean;
 	/** A trip has up to two: where it starts and where it ends. Empty until they show. */
 	addresses: MovePartAddress[];
 	/** The day they show, when that is ahead. */

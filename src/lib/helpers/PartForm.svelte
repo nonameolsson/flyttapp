@@ -33,7 +33,7 @@
 		/** Where a new one is likely to be. */
 		place?: (Pick<MovePartFields, 'town' | 'floor' | 'lift'> & MovePartPlace) | null;
 		/** When friends see the address, as the household has chosen. */
-		addressRule: string;
+		addressRule: (part: { id?: string; kind: MovePartKind; day: string }) => string;
 		/** The names of those who come to it already. */
 		answered?: readonly string[];
 		/** Something is typed that is not saved. */
@@ -199,7 +199,9 @@
 				aria-invalid={errors.street ? true : undefined}
 				aria-describedby={describe('street', `part-${key}-street-hint`)}
 			/>
-			<p class="muted small" id="part-{key}-street-hint">{addressRule}</p>
+			<p class="muted small" id="part-{key}-street-hint">
+				{addressRule({ id: part?.id, kind, day: draft.day })}
+			</p>
 			{@render wrong('street')}
 		</div>
 		<div class="field">

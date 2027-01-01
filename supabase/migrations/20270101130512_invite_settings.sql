@@ -110,6 +110,8 @@ as $$
 		'ends_at', case when times.show then to_char(p.ends_at, 'HH24:MI') end,
 		-- Only when there is a time that does not show yet.
 		'times_from', case when p.starts_at is not null and not times.show then times.day end,
+		-- There is one, and it never will: they get it from who asked them.
+		'time_unsaid', p.starts_at is not null and times.day is null,
 		'town', btrim(p.town),
 		'floor', p.floor,
 		'lift', p.lift,
@@ -452,7 +454,8 @@ begin
 	insert into public.move_helper_part
 			(helper_id, part_id, plan_id, household_id, day, starts_at, time_known)
 		select v_id, p.id, v_plan_id, v_invite.household_id, p.day, p.starts_at,
-			private.shown_from(v_invite.show_times, p.plan_id, p.day) <= v_today
+			-- Null when times never show.
+			coalesce(private.shown_from(v_invite.show_times, p.plan_id, p.day) <= v_today, false)
 		from public.move_part p where p.id = any (v_parts)
 		on conflict (helper_id, part_id) do update
 			set day = excluded.day, starts_at = excluded.starts_at, time_known = excluded.time_known;

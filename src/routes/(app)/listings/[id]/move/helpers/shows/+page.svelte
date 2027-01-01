@@ -1,12 +1,22 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { on } from 'svelte/events';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { Autosave } from '#lib/autosave/autosave.svelte.ts';
 	import { saveOnLeaving } from '#lib/autosave/leaving.ts';
 	import SaveState from '#lib/autosave/SaveState.svelte';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
-	import { KEEP_CHOICES, SHOW_CHOICES, showLabel, showSays, showsFrom } from '#lib/invite.ts';
+	import {
+		changedSettings,
+		parseInviteSettings,
+		KEEP_CHOICES,
+		SHOW_CHOICES,
+		showLabel,
+		showSays,
+		showsToday
+	} from '#lib/invite.ts';
+	import { addDays } from '#lib/move-plan.ts';
 	import { listingName } from '#lib/listings/labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
@@ -21,13 +31,38 @@
 	saveOnLeaving(save, () => false);
 	// Read once: a save that is answered must not undo what is chosen since.
 	let draft = $state(untrack(() => ({ ...data.settings })));
-	const says = (choice: InviteShowFrom) => showSays(choice, data.parts, data.today, locale);
-	const capital = (text: string | null) => (text ?? '').replace(/^./, (c) => c.toUpperCase());
+	/** What the other member has changed since shows here too, except what is being changed. */
+	let saved = untrack(() => data.settings);
+	$effect(() => {
+		const now = data.settings;
+		untrack(() => {
+			draft = changedSettings({ ...draft }, saved, now);
+			saved = now;
+		});
+	});
+	const timesSay = $derived(showSays(draft.show_times, 'times', data.parts, data.today, locale));
+	const addressesSay = $derived(
+		showSays(draft.show_addresses, 'addresses', data.parts, data.today, locale)
+	);
+	/**
+	 * A shorter time is for everyone, and can have passed already. Asked before the form
+	 * hears of the change and saves it, so the listener is the field's own.
+	 */
+	const keepFor = (field: HTMLSelectElement) =>
+		on(field, 'change', (event) => {
+			const days = Number(field.value);
+			const gone = addDays(data.lastDay, days) < data.today;
+			if (!gone || days >= draft.keep_days || confirm(m.invite_set_keep_confirm())) {
+				draft.keep_days = parseInviteSettings(new FormData(field.form!)).keep_days;
+				return;
+			}
+			event.stopPropagation();
+			field.value = String(draft.keep_days);
+		});
+	const capital = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 	/** Friends' phones can hold it from now on. */
-	const showing = (choice: InviteShowFrom) => {
-		const from = showsFrom(choice, data.parts);
-		return choice === 'now' || (from !== null && from <= data.today);
-	};
+	const showing = (choice: InviteShowFrom) =>
+		showsToday(choice, 'addresses', data.parts, data.today);
 	const wasShowing = untrack(() => showing(data.settings.show_addresses));
 	/** The preview: as it is today, or once everything has appeared. */
 	let when = $state<'now' | 'later'>('now');
@@ -59,25 +94,32 @@
 <h1>{m.invite_settings_title()}</h1>
 <p class="muted">
 	{m.invite_settings_lede()}
-	{#if !data.open}{m.invite_settings_closed()}{/if}
+	{#if !data.open}{data.beenOpen
+			? m.invite_settings_closed_again()
+			: m.invite_settings_closed()}{/if}
 </p>
 
 <div class="columns">
 	<form class="card" method="POST" use:enhance={save.submit} {@attach save.form}>
+		{#each Object.entries(data.settings) as [name, value] (name)}
+			<input type="hidden" name="was_{name}" value={value === true ? 'yes' : value} />
+		{/each}
 		<div class="field">
 			<label for="show-times">{m.invite_set_times()}</label>
 			<select
 				id="show-times"
 				name="show_times"
 				bind:value={draft.show_times}
-				aria-describedby={says(draft.show_times) ? 'times-from' : undefined}
+				aria-describedby="times-from"
 			>
 				{#each SHOW_CHOICES as choice (choice)}
 					<option value={choice}>{showLabel(choice)}</option>
 				{/each}
 			</select>
-			{#if says(draft.show_times)}
-				<p id="times-from">{capital(says(draft.show_times))}</p>
+			{#if draft.show_times === 'never'}
+				<p class="muted small" id="times-from">{m.invite_set_times_never()}</p>
+			{:else if timesSay}
+				<p id="times-from">{capital(timesSay)}</p>
 			{/if}
 		</div>
 		<div class="field">
@@ -102,8 +144,8 @@
 						{m.invite_set_addresses_write()}
 					</a>
 				</p>
-			{:else if says(draft.show_addresses)}
-				<p id="addresses-from">{capital(says(draft.show_addresses))}</p>
+			{:else if addressesSay}
+				<p id="addresses-from">{capital(addressesSay)}</p>
 			{/if}
 			{#if draft.show_addresses === 'never' || wasShowing || showing(draft.show_addresses)}
 				<p class="muted small" id="addresses-hint">
@@ -168,7 +210,8 @@
 			<select
 				id="keep-days"
 				name="keep_days"
-				bind:value={draft.keep_days}
+				value={draft.keep_days}
+				{@attach keepFor}
 				aria-describedby="keep-hint"
 			>
 				{#each KEEP_CHOICES as choice (choice)}
@@ -220,9 +263,17 @@
 	@media (min-width: 60rem) {
 		.columns {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+			grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
 			align-items: start;
 			gap: 0 1.5rem;
+		}
+	}
+
+	/* What is chosen stays beside the long picture of it. */
+	@media (min-width: 60rem) and (min-height: 52rem) {
+		form.card {
+			position: sticky;
+			top: 1rem;
 		}
 	}
 

@@ -70,7 +70,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		locals.supabase
 			.from('move_helper')
 			.select(
-				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, move_helper_part (part_id, day, starts_at, time_known)'
+				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, move_helper_part (part_id, day, starts_at, time_known)'
 			)
 			.eq('plan_id', planId)
 			.order('created_at')
@@ -121,7 +121,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				.map(({ part_id }) => part_id)
 		})),
 		open: invite.data?.open ?? false,
-		keptUntil: keptUntil(parts.data, moveOn, settings.keep_days),
+		keptUntil: keptUntil(
+			parts.data,
+			moveOn,
+			// The first that go: an answer is never kept for longer than it was promised.
+			Math.min(settings.keep_days, ...people.data.map((one) => one.keep_days))
+		),
 		days: {
 			first: from,
 			last: lastUntil(lastDay, from),

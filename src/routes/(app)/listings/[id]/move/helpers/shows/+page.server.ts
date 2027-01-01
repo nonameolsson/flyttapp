@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { INVITE_DEFAULTS, lastDayOf, parseInviteSettings } from '#lib/invite.ts';
+import { changedSettings, INVITE_DEFAULTS, lastDayOf, parseInviteSettings } from '#lib/invite.ts';
 import { todayIn } from '#lib/queues.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -15,7 +15,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			.maybeSingle(),
 		locals.supabase
 			.from('move_plan')
-			.select('id, move_in_on, move_part (kind, day, street)')
+			.select('id, move_in_on, move_part (kind, name, day, starts_at, street)')
 			.eq('listing_id', params.id)
 			.maybeSingle()
 	]);
@@ -31,7 +31,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const [invite, now, later] = await Promise.all([
 		locals.supabase
 			.from('move_invite')
-			.select('open, show_times, show_addresses, addresses_to, show_names, keep_days')
+			.select('open, opened_at, show_times, show_addresses, addresses_to, show_names, keep_days')
 			.eq('plan_id', plan.data.id)
 			.maybeSingle(),
 		look(today, false),
@@ -44,6 +44,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		listing: listing.data,
 		today,
 		open: invite.data?.open ?? false,
+		/** Who said yes then still sees their own parts. */
+		beenOpen: Boolean(invite.data?.opened_at),
+		lastDay: lastDayOf(plan.data.move_in_on, parts),
 		settings: invite.data ?? INVITE_DEFAULTS,
 		parts,
 		hasStreet: parts.some(({ street }) => street !== null),
@@ -54,7 +57,23 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 
 export const actions: Actions = {
 	default: async ({ request, locals, params }) => {
-		const settings = parseInviteSettings(await request.formData());
+		const form = await request.formData();
+		const { data: now, error: readError } = await locals.supabase
+			.from('move_invite')
+			.select(
+				'show_times, show_addresses, addresses_to, show_names, keep_days, move_plan!inner (listing_id)'
+			)
+			.eq('move_plan.listing_id', params.id)
+			.maybeSingle();
+		if (readError) {
+			console.error('Reading what an invite shows failed', readError.code);
+			return fail(500, { failed: true });
+		}
+		const settings = changedSettings(
+			parseInviteSettings(form),
+			parseInviteSettings(form, 'was_'),
+			now ?? INVITE_DEFAULTS
+		);
 		const { error: saveError } = await locals.supabase.rpc('set_move_invite', {
 			p_listing_id: params.id,
 			p_times: settings.show_times,

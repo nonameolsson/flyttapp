@@ -352,7 +352,16 @@
 									}}
 								/>
 								{@render about(part)}
-								{#each part.addresses as { street }, i (i)}<span>{street}</span>{/each}
+								{#each part.addresses as { street }, i (i)}
+									<span>
+										{#if part.addresses.length > 1}
+											{i === 0
+												? m.invite_address_from({}, options)
+												: m.invite_address_to({}, options)}
+										{/if}
+										{street}
+									</span>
+								{/each}
 								<span class="stands">{partStands(part, locale)}</span>
 								{#if whoComes(part, locale)}
 									<span class="stands">{whoComes(part, locale)}</span>

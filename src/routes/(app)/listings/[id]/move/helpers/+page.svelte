@@ -10,12 +10,13 @@
 	import InviteParts from '#lib/helpers/InviteParts.svelte';
 	import InvitePeople from '#lib/helpers/InvitePeople.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
-	import { boxesFirst, settingsSay, showLabel } from '#lib/invite.ts';
+	import { addressRule, boxesFirst, settingsSay } from '#lib/invite.ts';
 	import { formatShortDate, formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatQueueDate } from '#lib/queues.ts';
+	import type { MovePartKind } from '#lib/supabase/database.types.ts';
 	import type { PageProps } from './$types';
 	import '#lib/finance/finance.css';
 
@@ -28,13 +29,15 @@
 	);
 	const ahead = $derived(data.parts.some(({ day }) => day >= data.today));
 	const answers = $derived(form && 'about' in form ? form : null);
-	/** When friends see a street address, as the household has chosen. */
-	const addressRule = $derived.by(() => {
-		const { show_addresses: when, addresses_to: to } = data.settings;
-		if (when === 'never') return m.invite_address_rule_never();
-		const shown = { when: showLabel(when).toLocaleLowerCase(data.language) };
-		return to === 'coming' ? m.invite_address_rule_coming(shown) : m.invite_address_rule(shown);
-	});
+	/** When friends see the address that is being written. */
+	const rule = (part: { id?: string; kind: MovePartKind; day: string }) =>
+		addressRule(
+			data.settings,
+			part.day,
+			[...data.parts.filter(({ id }) => id !== part.id), part],
+			data.today,
+			data.language
+		);
 	let changingInvite = $state(false);
 	const invited = (done: () => string) =>
 		kept({
@@ -211,7 +214,7 @@
 		today={data.today}
 		town={data.town}
 		street={data.street}
-		{addressRule}
+		addressRule={rule}
 		form={answers}
 		onsaid={(text: string) => (said = text)}
 	/>

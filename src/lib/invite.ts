@@ -140,7 +140,7 @@ export function partStands(
 /** What a part shows later, or only to some: the first day of each. */
 type Later = Pick<
 	InvitePart,
-	'times_from' | 'addresses' | 'addresses_from' | 'addresses_if_coming'
+	'times_from' | 'time_unsaid' | 'addresses' | 'addresses_from' | 'addresses_if_coming'
 >;
 
 /** "18 januari", as the pages say a day that something shows from. */
@@ -159,13 +159,17 @@ export function comesLater(parts: readonly Later[], locale: Language): string[] 
 	const addresses = first(parts.map((part) => part.addresses_from));
 	const onlyComing = parts.some((part) => part.addresses_if_coming);
 	return [
-		times && m.invite_later_times({ date: showDay(times, locale) }, options),
+		times
+			? m.invite_later_times({ date: showDay(times, locale) }, options)
+			: parts.some((part) => part.time_unsaid)
+				? m.invite_page_time({}, options)
+				: null,
 		onlyComing
 			? addresses
 				? m.invite_later_coming_from({ date: showDay(addresses, locale) }, options)
 				: m.invite_later_coming({}, options)
 			: addresses && m.invite_later_addresses({ date: showDay(addresses, locale) }, options)
-	].filter((line) => line !== null && line !== '');
+	].flatMap((line) => line || []);
 }
 
 /** Nothing is said on the page about where it is: they get it from who asked them. */
@@ -544,17 +548,32 @@ export function addressNotice({
 }
 
 /** What the invite shows, as the members choose it; what is not a choice is as from the start. */
-export function parseInviteSettings(form: FormData): InviteSettings {
+export function parseInviteSettings(form: FormData, prefix = ''): InviteSettings {
 	const pick = <T extends string | number>(field: string, choices: readonly T[], or: T) =>
-		choices.find((one) => String(one) === formText(form, field)) ?? or;
+		choices.find((one) => String(one) === formText(form, prefix + field)) ?? or;
 	return {
 		show_times: pick('show_times', SHOW_CHOICES, INVITE_DEFAULTS.show_times),
 		show_addresses: pick('show_addresses', SHOW_CHOICES, INVITE_DEFAULTS.show_addresses),
 		addresses_to: pick('addresses_to', ['coming', 'everyone'], INVITE_DEFAULTS.addresses_to),
-		show_names: formText(form, 'show_names') === 'yes',
+		show_names: formText(form, `${prefix}show_names`) === 'yes',
 		keep_days: pick('keep_days', KEEP_CHOICES, INVITE_DEFAULTS.keep_days)
 	};
 }
+
+/**
+ * The choices to save: what this page changed, over what is saved now. The page sends all of
+ * them, and one left open must not show an address again that the other member has hidden.
+ */
+export const changedSettings = (
+	picked: InviteSettings,
+	was: InviteSettings,
+	now: InviteSettings
+): InviteSettings => ({
+	...now,
+	...Object.fromEntries(
+		Object.entries(picked).filter(([key, value]) => value !== was[key as keyof InviteSettings])
+	)
+});
 
 const showFrom: Record<InviteShowFrom, () => string> = {
 	now: m.invite_show_now,
@@ -567,49 +586,106 @@ const showFrom: Record<InviteShowFrom, () => string> = {
 /** "1 vecka före", in the app's language. */
 export const showLabel = (choice: InviteShowFrom) => showFrom[choice]();
 
-/** The first day the choice shows something, as private.shown_from() counts it. Null: now or never. */
+type Shown = Pick<MovePartFields, 'kind' | 'day' | 'name' | 'starts_at'> &
+	Pick<MovePartPlace, 'street'>;
+/** What a choice is about, when a part has one. */
+const has = {
+	times: (part: Shown) => part.starts_at !== null,
+	addresses: (part: Shown) => part.street !== null
+};
+
+/** The day a part shows something, as private.shown_from() counts it. Null: now or never. */
 export function showsFrom(
 	choice: InviteShowFrom,
+	day: string,
 	parts: readonly Pick<MovePartFields, 'kind' | 'day'>[]
 ): string | null {
-	if (choice === 'now' || choice === 'never' || parts.length === 0) return null;
-	const days = (some: typeof parts) => some.map(({ day }) => day).sort();
-	const carrying = parts.filter(({ kind }) => ['out', 'trip', 'in'].includes(kind));
-	return addDays(days(carrying.length > 0 ? carrying : parts)[0], -Number(choice));
+	if (choice === 'now' || choice === 'never') return null;
+	const carrying = parts
+		.filter(({ kind }) => ['out', 'trip', 'in'].includes(kind))
+		.map((part) => part.day);
+	return addDays([day, ...carrying].sort()[0], -Number(choice));
 }
 
-/** "1 vecka före, från 13 januari", or that the day has been. */
+/** Whether friends see some of it today, or could have. */
+export const showsToday = (
+	choice: InviteShowFrom,
+	what: keyof typeof has,
+	parts: readonly Shown[],
+	today: string
+) =>
+	choice === 'now' ||
+	parts.filter(has[what]).some(({ day }) => (showsFrom(choice, day, parts) ?? '9999') <= today);
+
+/**
+ * "från 13 januari", "visas nu", or both when a part comes long before the rest:
+ * an address must never show earlier than the page says.
+ */
 export function showSays(
 	choice: InviteShowFrom,
-	parts: readonly Pick<MovePartFields, 'kind' | 'day'>[],
+	what: keyof typeof has,
+	parts: readonly Shown[],
 	today: string,
 	locale: Language
 ): string | null {
-	const from = showsFrom(choice, parts);
-	if (!from) return null;
-	return from <= today
-		? m.invite_shows_already()
-		: m.invite_shows_from({ date: showDay(from, locale) });
+	const some = parts.filter(has[what]);
+	const dated = (some.length > 0 ? some : parts).flatMap((part) => {
+		const from = showsFrom(choice, part.day, parts);
+		return from ? [{ part, from: from <= today ? '' : from }] : [];
+	});
+	if (dated.length === 0) return null;
+	const say = (from: string) =>
+		from ? m.invite_shows_from({ date: showDay(from, locale) }) : m.invite_shows_already();
+	const last = dated.map(({ from }) => from).sort()[dated.length - 1];
+	const early = dated.filter(({ from }) => from !== last);
+	return new Intl.ListFormat(locale === 'sv' ? 'sv-SE' : 'en-GB', { type: 'unit' }).format([
+		...early.map(({ part, from }) =>
+			m.invite_shows_part({ part: partName(part, locale), when: say(from) })
+		),
+		early.length > 0
+			? m.invite_shows_part({ part: m.invite_shows_rest(), when: say(last) })
+			: say(last)
+	]);
+}
+
+/** When friends see the address of a part with this day, for the form where it is written. */
+export function addressRule(
+	settings: InviteSettings,
+	day: string,
+	others: readonly Pick<MovePartFields, 'kind' | 'day'>[],
+	today: string,
+	locale: Language
+): string {
+	const { show_addresses: choice, addresses_to: to } = settings;
+	if (choice === 'never') return m.invite_address_rule_never();
+	const from = isDay(day) ? showsFrom(choice, day, others) : null;
+	const coming = to === 'coming';
+	if (from && from > today) {
+		const date = showDay(from, locale);
+		return coming ? m.invite_address_rule_coming({ date }) : m.invite_address_rule({ date });
+	}
+	if (choice !== 'now' && !from) return '';
+	return coming ? m.invite_address_rule_coming_now() : m.invite_address_rule_now();
 }
 
 /** What friends see, a line each, on the Helpers page. */
 export function settingsSay(
 	settings: InviteSettings,
-	parts: readonly (Pick<MovePartFields, 'kind' | 'day'> & Pick<MovePartPlace, 'street'>)[],
+	parts: readonly Shown[],
 	today: string,
 	locale: Language
 ): string[] {
-	const when = (choice: InviteShowFrom) =>
-		[showLabel(choice), showSays(choice, parts, today, locale)].filter(Boolean).join(', ');
+	const when = (choice: InviteShowFrom, what: keyof typeof has) =>
+		[showLabel(choice), showSays(choice, what, parts, today, locale)].filter(Boolean).join(', ');
 	const to =
 		settings.addresses_to === 'coming' ? m.invite_say_to_coming() : m.invite_say_to_everyone();
 	const addresses = !parts.some(({ street }) => street)
 		? m.invite_say_no_street()
 		: settings.show_addresses === 'never'
 			? showLabel('never')
-			: `${when(settings.show_addresses)}, ${to}`;
+			: `${when(settings.show_addresses, 'addresses')}, ${to}`;
 	return [
-		`${m.invite_set_times()}: ${when(settings.show_times)}`,
+		`${m.invite_set_times()}: ${when(settings.show_times, 'times')}`,
 		`${m.invite_set_addresses()}: ${addresses}`,
 		`${m.invite_say_who()}: ${settings.show_names ? m.invite_say_names() : m.invite_say_count()}`
 	];

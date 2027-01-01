@@ -45,7 +45,7 @@
 		town: string | null;
 		street: string | null;
 		/** When friends see an address. */
-		addressRule: string;
+		addressRule: (part: { id?: string; kind: MovePartKind; day: string }) => string;
 		form: InviteForm | null;
 		/** What was done, said aloud by the page. */
 		onsaid: (text: string) => void;

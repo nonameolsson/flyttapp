@@ -255,6 +255,20 @@ insert into public.move_address_notice (plan_id, user_id, shown_on)
 select test.assert(public.pending_address_notices() = '[]', 'once');
 reset role;
 
+-- Times that never show must not stop a yes.
+update public.move_invite set show_times = 'never';
+set role anon;
+select public.answer_move_invite(:'token', '00000000-0000-4000-8000-000000000077', 'Lo', array[:'out_id']::uuid[], false, null);
+select test.assert(
+	pg_temp.part(pg_temp.mine(:'token', 77), 'out') @> '{"starts_at": null, "times_from": null, "time_unsaid": true, "was": null}',
+	'the friend is told that there is a time, not which');
+reset role;
+select test.assert(
+	(select not hp.time_known from public.move_helper_part hp join public.move_helper h on h.id = hp.helper_id where h.name = 'Lo'),
+	'a time nobody showed is not one they said yes to');
+delete from public.move_helper where name = 'Lo';
+update public.move_invite set show_times = 'now';
+
 select pg_temp.as_user('1');
 set role authenticated;
 select public.close_move_invite('00000000-0000-0000-0000-0000e4530b01');

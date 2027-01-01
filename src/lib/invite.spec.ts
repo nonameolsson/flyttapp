@@ -15,6 +15,10 @@ import {
 	parseInviteSettings,
 	settingsSay,
 	showsFrom,
+	showSays,
+	showsToday,
+	addressRule,
+	changedSettings,
 	parsePartForm,
 	partName,
 	partStands,
@@ -340,6 +344,7 @@ describe('the notice', () => {
 describe('what the invite shows', () => {
 	const hidden = {
 		times_from: null,
+		time_unsaid: false,
 		addresses: [],
 		addresses_from: null,
 		addresses_if_coming: false
@@ -347,6 +352,9 @@ describe('what the invite shows', () => {
 
 	it('says what comes later, once, and never what will not', () => {
 		expect(comesLater([hidden], 'sv')).toEqual([]);
+		expect(comesLater([{ ...hidden, time_unsaid: true }], 'sv')).toEqual([
+			'Tiden får du av den som bad dig om hjälp.'
+		]);
 		const parts = [
 			{ ...hidden, times_from: '2031-05-13', addresses_from: '2031-05-13' },
 			{ ...hidden, addresses_from: '2031-05-09' }
@@ -380,19 +388,46 @@ describe('what the invite shows', () => {
 	});
 
 	it('says from which day, as the database counts it', () => {
-		const parts = [
-			{ kind: 'other' as const, day: '2031-05-01', street: null },
-			{ kind: 'out' as const, day: '2031-05-16', street: 'Exempelgatan 1' },
-			{ kind: 'in' as const, day: '2031-05-17', street: null }
-		];
-		expect(showsFrom('7', parts)).toBe('2031-05-09');
-		expect(showsFrom('7', parts.slice(0, 1))).toBe('2031-04-24');
-		expect(showsFrom('never', parts)).toBeNull();
-		expect(showsFrom('7', [])).toBeNull();
+		const shown = { name: null, starts_at: null, street: null };
+		const packing = { ...shown, kind: 'other' as const, name: 'Packa', day: '2031-05-01' };
+		const out = { ...shown, kind: 'out' as const, day: '2031-05-16', street: 'Exempelgatan 1' };
+		const into = { ...shown, kind: 'in' as const, day: '2031-05-17' };
+		const parts = [packing, out, into];
+		expect(showsFrom('7', into.day, parts)).toBe('2031-05-09');
+		expect(showsFrom('7', packing.day, parts)).toBe('2031-04-24');
+		expect(showsFrom('never', into.day, parts)).toBeNull();
 		const say = (today: string, some = parts) => settingsSay(INVITE_DEFAULTS, some, today, 'sv')[1];
 		expect(say('2031-05-08')).toContain('från 9 maj, för dem som kommer');
 		expect(say('2031-05-09')).toContain('visas nu, för dem som kommer');
-		expect(say('2031-05-08', parts.slice(2))).toContain('inte skrivna än');
+		expect(say('2031-05-08', [into])).toContain('inte skrivna än');
+		// An earlier part with an address of its own is never kept quiet about.
+		const early = [{ ...packing, street: 'Storgatan 2' }, out];
+		expect(showSays('7', 'addresses', early, '2031-04-20', 'sv')).toBe(
+			'Packa från 24 april, resten från 9 maj'
+		);
+		expect(showSays('7', 'addresses', early, '2031-05-01', 'sv')).toBe(
+			'Packa visas nu, resten från 9 maj'
+		);
+		expect(showsToday('7', 'addresses', early, '2031-05-01')).toBe(true);
+		expect(showsToday('7', 'addresses', parts, '2031-05-01')).toBe(false);
+	});
+
+	it('says by the field when friends see what is written there', () => {
+		const out = { kind: 'out' as const, day: '2031-05-16' };
+		const rule = (today: string, values = {}) =>
+			addressRule({ ...INVITE_DEFAULTS, ...values }, out.day, [out], today, 'sv');
+		expect(rule('2031-05-01')).toBe('De som kommer ser den från 9 maj.');
+		expect(rule('2031-05-09')).toBe('De som kommer ser den så fort ni sparar.');
+		expect(rule('2031-05-01', { show_addresses: 'now', addresses_to: 'everyone' })).toBe(
+			'Alla som har länken ser den så fort ni sparar.'
+		);
+		expect(addressRule(INVITE_DEFAULTS, '', [], '2031-05-01', 'sv')).toBe('');
+	});
+
+	it('saves only what this page changed', () => {
+		const was = { ...INVITE_DEFAULTS, show_addresses: 'now' as const };
+		const now = { ...was, show_addresses: 'never' as const };
+		expect(changedSettings({ ...was, keep_days: 30 }, was, now)).toEqual({ ...now, keep_days: 30 });
 	});
 
 	it('is read from the form, with the start for anything else', () => {
