@@ -1,0 +1,41 @@
+import type { Cookies, RequestEvent } from '@sveltejs/kit';
+import { HELPER_LINK_DAYS } from '#lib/helper-link.ts';
+
+/**
+ * A helper who has opened their link and scans the code on a moving box sees
+ * the box's room instead of the sign-in page (spec 7.19). The code's address is
+ * behind login, so the link is remembered in a cookie that only those addresses get.
+ */
+const COOKIE = 'helper_link';
+const BOX_PATH = /^\/listings\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/move\/boxes\/?$/i;
+
+export function rememberHelperLink(cookies: Cookies, token: string): void {
+	cookies.set(COOKIE, token, {
+		path: '/listings',
+		httpOnly: true,
+		sameSite: 'lax',
+		maxAge: HELPER_LINK_DAYS.max * 24 * 60 * 60
+	});
+}
+
+/**
+ * Where a scanned label leads someone who is not signed in: to the helpers' page,
+ * when their link still works and is about the same home. Null for the sign-in page.
+ */
+export async function helperPathFor({
+	cookies,
+	locals,
+	url
+}: Pick<RequestEvent, 'cookies' | 'locals' | 'url'>): Promise<string | null> {
+	const listing = BOX_PATH.exec(url.pathname)?.[1];
+	const box = url.searchParams.get('box') ?? '';
+	const token = cookies.get(COOKIE);
+	if (!listing || !/^\d{1,3}$/.test(box) || !token) return null;
+	const { data, error } = await locals.supabase.rpc('shared_helper_page', {
+		p_token: token,
+		p_log: false,
+		p_listing_id: listing
+	});
+	if (error) console.error('Checking a helper link failed', error.code, error.message);
+	return data ? `/helpers/${token}?box=${box}&label` : null;
+}

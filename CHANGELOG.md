@@ -4,6 +4,16 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Länk till dem som hjälper er flytta
+
+De som bär skriver lådans nummer i sin telefon och ser vilket rum den ska till, utan konto.
+
+Tryck på Länk till hjälpare på sidan med flyttlådor, välj språk och hur länge länken ska gälla, och skicka den. Sidan visar också en enkel skiss över rummen, om ni har en planritning, och vilka lådor och möbler som ska till varje rum. Den som har öppnat länken kan även skanna etiketterna med telefonens kamera.
+
+Vad som ligger i lådorna, adressen, era namn och datum visas aldrig. Länken slutar gälla av sig själv, och ni kan stänga av den när ni vill.
+
+Spec: 7.19.
+
 ## 2026-12-31 — Added — Packa upp rum för rum
 
 När lådorna är i nya hemmet ser ni vilka som är kvar att packa upp, i den ordning ni behöver dem.

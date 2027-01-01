@@ -100,6 +100,7 @@
 	const planUrl = resolve('/(app)/listings/[id]/move', { id: listingId });
 	const labelsUrl = resolve('/(app)/listings/[id]/move/boxes/labels.pdf', { id: listingId });
 	const signsUrl = resolve('/(app)/listings/[id]/move/boxes/signs.pdf', { id: listingId });
+	const helpersUrl = resolve('/(app)/listings/[id]/move/helpers', { id: listingId });
 	const listUrl = resolve('/(app)/listings/[id]/move/boxes/list.pdf', { id: listingId });
 	const sync = untrack(
 		() => new BoxSync({ url: here, key: keptBoxesKey(data.userId, listingId), state: data.boxes })
@@ -1394,6 +1395,9 @@
 							<a class="button secondary" href="{here}?day={lastEnd}">{m.boxes_day_link()}</a>
 							{#if unpackable}
 								<a class="button secondary" href="{here}?unpack">{m.boxes_unpack_link()}</a>
+							{/if}
+							{#if !offline}
+								<a class="button secondary" href={helpersUrl}>{m.helpers_title()}</a>
 							{/if}
 						</p>
 						{#if !offline && (kept || !keeps)}
