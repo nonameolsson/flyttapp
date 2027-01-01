@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Improved — Hitta visar det viktigaste först
+
+Hyra, rum och storlek står nu direkt under adressen på varje bostad, och listan börjar högre upp på telefonen.
+
+Tryck på Stänger snart för att se bostäderna vars sista ansökningsdag är inom en vecka. Under Filter och vikter kan du sätta högsta hyra, minst antal rum och minsta storlek, och i ordningen finns Billigast först. En bostad med fler eller färre rum än du söker säger det. Sökningen förstår också 2:a och 9k.
+
+Spec: 7.2. Page: /.
+
 ## 2026-12-31 — Added — Packa upp rum för rum
 
 När lådorna är i nya hemmet ser ni vilka som är kvar att packa upp, i den ordning ni behöver dem.
