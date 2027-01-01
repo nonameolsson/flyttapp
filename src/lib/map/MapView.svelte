@@ -7,7 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { StatusTold } from '#lib/listings/listing-changes.ts';
 	import type { FeedItem, FeedView } from '#lib/listings/feed.ts';
-	import { formatNumber, listingName } from '#lib/listings/labels.ts';
+	import { formatNumber, formatUntil, listingName } from '#lib/listings/labels.ts';
 	import ListingTag from '#lib/listings/ListingTag.svelte';
 	import {
 		commutePlaces,
@@ -753,7 +753,10 @@
 {/snippet}
 
 <!-- A home in the column or the sheet, with how far it is when that is known. -->
-{#snippet row({ listing, result, verdict, isNew }: FeedItem, way: ReturnType<typeof wayFrom>)}
+{#snippet row(
+	{ listing, result, verdict, isNew, fromAlert, closesSoon }: FeedItem,
+	way: ReturnType<typeof wayFrom>
+)}
 	{@const km = kmOf.get(listing.id)}
 	<li
 		data-home
@@ -793,8 +796,21 @@
 				<!-- A warning takes the praise's place (spec 7.9). -->
 				{#if listing.warned}
 					<span class="row-mark warn">{m.warning_title()}</span>
-				{:else if verdict === 'strong_match'}
+				{:else if verdict === 'strong_match' && (order || isNew || fromAlert)}
+					<!-- By score every home at the top is one, so only new ones say it, as in the list. -->
 					<span class="row-mark good">{m.listing_strong_match()}</span>
+				{/if}
+				{#if closesSoon && listing.closes_at}
+					<span class="row-mark warn">
+						{(lettingOf(
+							listing.contract_type,
+							listing.sources.map((s) => s.source)
+						) === 'queue'
+							? m.listing_register_soon
+							: m.listing_closes_soon)({
+							when: formatUntil(listing.closes_at, timeZone, now) ?? ''
+						})}
+					</span>
 				{/if}
 				{#if lastId === listing.id}
 					<span class="visually-hidden">{m.map_near_last()}.</span>

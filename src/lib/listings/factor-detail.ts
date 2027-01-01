@@ -5,10 +5,10 @@ import {
 	distanceText,
 	formatAmount,
 	formatDay,
-	formatNumber,
 	formatShortDate,
 	unbroken
 } from '#lib/listings/labels.ts';
+import { roomsBesideWish } from '#lib/listings/wishes-text.ts';
 import { travelModeLabel, travelText } from '#lib/places/labels.ts';
 import type { CommuteStop } from '#lib/places.ts';
 import type { FactorScore, ScoredListing, ScoringListing } from '#lib/scoring.ts';
@@ -100,15 +100,8 @@ export function factorDetail(
 							rent: formatAmount(result.effectiveRent),
 							limit: formatAmount(preferences.rent_max)
 						});
-		case 'size': {
-			if (listing.rooms === null) return null;
-			const min = formatNumber(Number(preferences.rooms_min));
-			const max = formatNumber(Number(preferences.rooms_max));
-			return m.factor_detail_size({
-				rooms: formatNumber(Number(listing.rooms)),
-				wanted: min === max ? min : `${min}–${max}`
-			});
-		}
+		case 'size':
+			return roomsBesideWish(listing.rooms, preferences);
 		case 'freshness':
 			return m.factor_detail_freshness({
 				date: formatDay(postedAt, preferences.time_zone, now)
