@@ -22,7 +22,7 @@ Issue #356.
   where things go.
 - A link that would end before the move is extended with a tap, never by itself: how
   long strangers can see the page is the household's choice.
-- The link stands among the papers at the foot of the boxes' page, not beside the
+- The link stands with the papers for those who help, at the foot of the boxes' page, not beside the
   buttons used every day: it is made once or twice.
 - Flytten has a row for the link from 14 days before the move, while there are boxes
   left to carry in, and for as long as a link works. Before that the foot of the boxes'
