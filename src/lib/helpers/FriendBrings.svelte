@@ -293,6 +293,7 @@
 		justify-items: start;
 		gap: 0.5rem;
 		width: 100%;
+		container-type: inline-size;
 		overflow-wrap: anywhere;
 		hyphens: auto;
 	}
@@ -348,6 +349,14 @@
 		width: 1.35rem;
 		height: 1.35rem;
 		margin: 0;
+	}
+
+	/* Large text on a small phone: the words need the box's column too. */
+	@container (max-width: 7rem) {
+		.choices label {
+			flex-direction: column;
+			align-items: flex-start;
+		}
 	}
 
 	.field {

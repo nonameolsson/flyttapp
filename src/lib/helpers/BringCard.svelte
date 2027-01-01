@@ -186,12 +186,10 @@
 					</p>
 				</fieldset>
 			{/if}
-			<div class="choices">
-				<label>
-					<input type="checkbox" name="food" value="yes" bind:checked={draft.food} />
-					{m.bring_asks_food()}
-				</label>
-			</div>
+			<label class="one">
+				<input type="checkbox" name="food" value="yes" bind:checked={draft.food} />
+				{m.bring_asks_food()}
+			</label>
 			{#if draft.food}
 				<div class="field">
 					<label for="bring-question">{m.bring_question()}</label>
@@ -213,7 +211,7 @@
 					{/if}
 				</div>
 				{#if another}
-					<label class="again">
+					<label class="one">
 						<input type="checkbox" name="again" value="yes" bind:checked={again} />
 						{m.bring_question_again({ count: answered })}
 					</label>
@@ -342,7 +340,7 @@
 		width: 100%;
 	}
 
-	.again,
+	.one,
 	.choices label {
 		display: flex;
 		align-items: center;
@@ -351,7 +349,7 @@
 		font-weight: 400;
 	}
 
-	.again input,
+	.one input,
 	.choices input {
 		flex: none;
 		width: 1.35rem;
