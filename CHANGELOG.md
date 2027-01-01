@@ -13,6 +13,7 @@ Har ni inte lagt in era möbler än står det på en bostad med planlösning att
 Platser har blivit kortare. När ni har lagt till en plats frågar sidan om restiden ska räknas i din poäng, och du svarar med ett tryck.
 
 Spec: 7.2, 7.8. Page: /search/places.
+
 ## 2027-01-01 — Added — Lista över vem som behöver er nya adress
 
 Bland listorna för flytten kan ni nu hålla reda på vilka ni ska meddela er nya adress, och vilka som redan vet.
