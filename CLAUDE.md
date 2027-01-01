@@ -457,6 +457,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `src/lib/server/inspection-pdf.ts` (draws it with `summary-pdf.ts`'s writer) and
   `inspection/report.pdf`, which streams it, as Vercel refuses a larger response
   that is not streamed.
+- `src/lib/move-lists.ts`: the shared lists for a move (issue #394, spec 7.19), what to buy and
+  what to get rid of (table `move_item`), `src/routes/(app)/listings/[id]/move/lists/`: what the lists
+  say and what the browser keeps; `src/lib/server/move-lists.ts` saves one change at a time from
+  `list-sync.svelte.ts`, which is the boxes' queue without its questions: the last change to a field
+  counts, the first tick does. The open list is `?list=`, which `load` does not read.
 - `src/lib/moving-boxes.ts`: numbered moving boxes (issue #354, spec 7.19),
   `src/routes/(app)/listings/[id]/move/boxes/`: rooms, search, labels and what the
   browser keeps; `src/lib/server/moving-boxes.ts` saves one change at a time from

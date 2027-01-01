@@ -16,18 +16,19 @@
 		/** Says what was removed. */
 		text: (what: T) => string;
 		onundo: () => void;
-		/** The bar the slip stands on. */
-		barHeight: number;
+		/** The bar the slip stands on; without one it stands above the tabs. */
+		barHeight?: number;
 		/** The page reads the text out itself: the slip then only shows it. */
 		said?: boolean;
 	} = $props();
 
 	/** Over the bar for its ten seconds when the two would take half of a small screen. */
 	let height = $state(0);
-	let crowded = $derived((height + barHeight) * 2 > (innerHeight.current ?? Infinity));
-	let bottom = $derived(
-		crowded ? 'max(0.5rem, env(safe-area-inset-bottom))' : `calc(${barHeight}px + 0.5rem)`
+	let crowded = $derived(
+		barHeight !== undefined && (height + barHeight) * 2 > (innerHeight.current ?? Infinity)
 	);
+	let aboveBar = $derived(barHeight === undefined ? undefined : `calc(${barHeight}px + 0.5rem)`);
+	let bottom = $derived(crowded ? 'max(0.5rem, env(safe-area-inset-bottom))' : aboveBar);
 </script>
 
 {#snippet close(onclick: () => void)}
@@ -39,7 +40,7 @@
 {/snippet}
 
 {#if removal.stayed}
-	<div class="undo-slip" role="alert" style:bottom="calc({barHeight}px + 0.5rem)">
+	<div class="undo-slip" role="alert" style:bottom={aboveBar}>
 		<span class="undo-text">{m.viewing_photo_remove_failed()}</span>
 		{@render close(() => (removal.stayed = false))}
 	</div>

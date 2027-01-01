@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { helperRow } from '#lib/helper-link.ts';
 import { progress } from '#lib/inspection.ts';
+import { listCounts } from '#lib/move-lists.ts';
 import { todayIn } from '#lib/queues.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
 import { planActions, TASK_COLUMNS } from '#lib/server/plan-actions.ts';
@@ -24,7 +25,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const { plan, available_from, id, title, address, type } = move;
 	const listing = { id, title, address, type };
-	const [members, tasks, boxes, inspection, sources, links] = await Promise.all([
+	const [members, tasks, boxes, inspection, sources, links, things] = await Promise.all([
 		supabase.from('profile').select('id, display_name, email').order('created_at'),
 		plan
 			? supabase.from('move_task').select(TASK_COLUMNS).eq('plan_id', plan.id)
@@ -47,6 +48,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 					.select('expires_at')
 					.eq('plan_id', plan.id)
 					.is('revoked_at', null)
+			: { data: [], error: null },
+		plan
+			? supabase.from('move_item').select('list, done_at').eq('plan_id', plan.id)
 			: { data: [], error: null }
 	]);
 	if (members.error || tasks.error) {
@@ -54,7 +58,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		error(500, 'The move could not be loaded');
 	}
 	// Each only takes its own answer with it: the pages behind say what went wrong.
-	for (const { error: failed } of [boxes, inspection, sources, links])
+	for (const { error: failed } of [boxes, inspection, sources, links, things])
 		if (failed) console.error('Loading a part of Flytten failed', failed.code, failed.message);
 
 	return {
@@ -74,6 +78,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			in: boxes.data.filter((box) => box.in_at).length,
 			done: boxes.data.filter((box) => box.done_as).length
 		},
+		lists: things.data && listCounts(things.data),
 		helpers:
 			links.data &&
 			helperRow(
