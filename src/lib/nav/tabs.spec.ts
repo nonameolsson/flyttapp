@@ -55,6 +55,23 @@ describe('Flytten', () => {
 	});
 });
 
+describe('a search that is over', () => {
+	it('leaves only Flytten and Vi, for as long as there is a move', () => {
+		expect(tabsShown(true, true)).toEqual(['move', 'us']);
+		expect(tabsShown(false, true)).toEqual(['find', 'ongoing', 'us']);
+	});
+
+	it('has every page in a tab that shows', () => {
+		const shown = tabsShown(true, true);
+		for (const route of routes) {
+			const tab = tabOf(route, { searchOver: true });
+			if (tab) expect(shown).toContain(tab);
+		}
+		expect(tabOf('/(app)/ongoing', { searchOver: true })).toBe('us');
+		expect(tabOf('/(app)/listings/[id]', { homeTab: 'move', searchOver: true })).toBe('move');
+	});
+});
+
 describe('homeTabFor', () => {
 	it('goes by how far the household has come', () => {
 		expect(homeTabFor(undefined)).toBe('find');

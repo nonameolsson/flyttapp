@@ -34,6 +34,8 @@ export const load: PageServerLoad = async ({ locals, parent, url, cookies, isDat
 		const params = url.searchParams;
 		// The household's own homes as a list are På gång (spec 7.3).
 		if (params.get('view') === 'saved' && params.get('layout') !== 'map') redirect(303, '/ongoing');
+		// The member has stopped looking (spec 7.19): the app opens on the move.
+		if (params.size === 0 && (await parent()).move?.searchOver) redirect(303, '/move');
 		// Something is due today: the app opens there, once a day (spec 7.3).
 		const today = todayIn('Europe/Stockholm');
 		if (params.size === 0 && cookies.get(OPENED_COOKIE) !== today) {

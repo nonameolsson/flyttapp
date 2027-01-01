@@ -249,7 +249,8 @@ update public.user_preferences set digest_mode = 'with_alerts', digest_time = '0
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000001991"}', false);
 set role authenticated;
 update public.user_preferences
-	set alerts_paused = true, search_asked_plan_id = :'plan' where user_id = auth.uid();
+	set alerts_paused = true, search_asked_listing_id = '00000000-0000-0000-0199-000000000001'
+	where user_id = auth.uid();
 reset role;
 select test.assert(
 	(select array_agg(r ->> 'user_id') from jsonb_array_elements(public.pending_alerts()) r
@@ -300,16 +301,14 @@ select test.assert(
 	'the plan stays, without the leaver''s own home'
 );
 
--- Removing the plan removes its tasks and frees the answer.
-update public.user_preferences set search_asked_plan_id = :'plan'
-	where user_id = '00000000-0000-0000-0000-000000001991';
+-- Removing the plan removes its tasks, and whoever has answered is not asked again.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000001991"}', false);
 set role authenticated;
 delete from public.move_plan where id = :'plan';
 reset role;
 select test.assert(
 	(select count(*) from public.move_task) = 0
-		and (select search_asked_plan_id is null from public.user_preferences
+		and (select search_asked_listing_id is not null from public.user_preferences
 			where user_id = '00000000-0000-0000-0000-000000001991'),
 	'removing the plan removes its tasks'
 );

@@ -9,6 +9,7 @@
 	/** Adds a task to the moving plan, or edits one (spec 7.19). */
 	let {
 		task = null,
+		listingId = '',
 		appTitle = '',
 		members,
 		values = null,
@@ -17,6 +18,8 @@
 		warn
 	}: {
 		task?: Pick<MoveTaskRow, 'id' | 'title' | 'due_on' | 'assignee_id' | 'note'> | null;
+		/** The home whose plan a new task is added to. */
+		listingId?: string;
 		/** The app's own title for this task, in the reader's language. */
 		appTitle?: string;
 		members: { id: string; label: string }[];
@@ -49,6 +52,7 @@
 		<input type="hidden" name="id" value={task.id} />
 		<input type="hidden" name="app_title" value={appTitle} />
 	{/if}
+	{#if !task}<input type="hidden" name="listing" value={listingId} />{/if}
 	{#if errors && Object.keys(errors).length === 0}
 		<p class="error" role="alert">{m.error_generic()}</p>
 	{/if}
