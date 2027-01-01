@@ -11,6 +11,15 @@ På en bostads sida ligger inget längre gömt tre steg ner.
 Skriv med AI, Öppna i e-post och vad bokstäverna på planlösningen betyder syns direkt när du öppnar raden de hör till. Justera är en knapp under kostnaderna. Vem som måste säga ja till en andrahandsuthyrning står nu först under Regler för andrahand.
 
 Spec: 7.2, 7.3.
+## 2027-01-01 — Improved — Hela fönster i 3D
+
+I 3D-vyn syns nu hela fönstren, med karm, fönsterbräda och himmel och träd utanför.
+
+Ovanifrån står väggarna längst bort i full höjd, så att ni ser var fönstren sitter. De byter plats när ni vrider på hemmet, så att inget rum skyms. Inne i rummen finns det också ett tak.
+
+Utsikten är påhittad och likadan för alla bostäder, och det står på bilden. Ytterdörren är stängd, eftersom appen inte vet vad som finns utanför.
+
+Spec: 7.21.
 
 ## 2027-01-01 — Improved — Flyttplanen ligger på Flytten, och du kan avsluta sökandet när kontraktet är skrivet
 
