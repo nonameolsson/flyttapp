@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	addLink,
 	addQuestions,
 	defaultTemplate,
 	fillTemplate,
@@ -229,11 +230,21 @@ describe('parseStoredMessage', () => {
 		language: 'en',
 		linkId: 'l1',
 		offered: true,
+		offeredAt: 1,
+		short: 'followUp',
 		undo: []
 	};
 
 	it('restores what was stored', () => {
 		expect(parseStoredMessage(JSON.stringify(stored), known)).toEqual(stored);
+	});
+
+	it('reads one kept before short letters and the time it was copied were noted', () => {
+		const older = { ...stored, offeredAt: undefined, short: undefined };
+		expect(parseStoredMessage(JSON.stringify(older), known)).toMatchObject({
+			offeredAt: stored.at,
+			short: null
+		});
 	});
 
 	it('falls back for a template or link that is gone', () => {
@@ -293,6 +304,7 @@ describe('parseStoredMessage', () => {
 		templateId: 'default',
 		language: 'sv',
 		linkId: '',
+		short: null,
 		reason: 'draft'
 	} as const;
 
@@ -330,7 +342,14 @@ describe('parseStoredMessage', () => {
 describe('pushUndo', () => {
 	it('keeps the newest steps', () => {
 		const step = (text: string) =>
-			({ text, templateId: 't', language: 'sv', linkId: '', reason: 'refill' }) as const;
+			({
+				text,
+				templateId: 't',
+				language: 'sv',
+				linkId: '',
+				short: null,
+				reason: 'refill'
+			}) as const;
 		let steps = pushUndo([], step('a'));
 		for (const text of ['b', 'c', 'd']) steps = pushUndo(steps, step(text));
 		expect(steps.map((s) => s.text)).toEqual(['b', 'c', 'd']);
@@ -386,6 +405,16 @@ describe('parseChoiceForm', () => {
 	});
 	it('refuses another language', () => {
 		expect(parseChoiceForm(form({ template: 'default', language: 'de' }))).toBeNull();
+	});
+});
+
+describe('addLink', () => {
+	it('puts the link above the sign-off of a letter that had none', () => {
+		const url = 'https://example.com/s/new';
+		const added = addLink('Hej!\n\nHur går det?\n\nVänliga hälsningar\nAlex', url, 'sv');
+		expect(added).toBe(
+			`Hej!\n\nHur går det?\n\nHär är vårt underlag, om hushållet och ekonomin: ${url}\n\nVänliga hälsningar\nAlex`
+		);
 	});
 });
 

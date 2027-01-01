@@ -60,6 +60,31 @@ describe('a question whether the landlord has answered', () => {
 		expect(asked({ letter_at: '2027-01-13T10:00:00Z' })).toBe(true);
 		expect(asked({ listing_status: [{ ...applied, status: 'offered' }] })).toBe(true);
 	});
+
+	it('then says what came of it, not what to do', () => {
+		const body = 'Larmgatan 3. Skriv igen, berätta vad ni fick för svar eller vänta lite till.';
+		const said = (more: Partial<NoticeListing>) => {
+			const { home, text } = view({
+				kind: 'follow_up',
+				body,
+				listing: listing({ address: 'Larmgatan 3', listing_status: [applied], ...more })
+			});
+			return [home, text];
+		};
+		expect(said({})[1]).toContain('Skriv igen');
+		expect(said({ letter_at: '2027-01-13T10:00:00Z' })).toEqual([
+			'Larmgatan 3',
+			'. Ni skrev igen 13 jan.'
+		]);
+		expect(said({ kept_waiting_at: '2027-01-13T10:00:00Z' })).toEqual([
+			'Larmgatan 3',
+			'. Ni väntar lite till.'
+		]);
+		expect(said({ listing_status: [{ ...applied, status: 'offered' }] })).toEqual([
+			'Larmgatan 3',
+			''
+		]);
+	});
 });
 
 describe('a change at the source', () => {
