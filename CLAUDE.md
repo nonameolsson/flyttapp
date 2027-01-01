@@ -578,6 +578,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   cleared with the text at sign-out.
   `src/lib/speech/` is the microphone button (the browser's speech
   recognition; `dictation.svelte.ts`), also on the viewing page's note.
+  Voice mode (docs/decisions/2027-01-01-voice-mode.md) is so far only a test page for admins
+  (`src/routes/(app)/admin/ai/voice/`): `src/lib/voice/` is the microphone, the connection to
+  Soniox and the phone's own voice (`Listener.start()` must be called straight from a tap; whatever makes it deaf or stops it
+  is said on the page: `muted`, `stopped`, `problem`), and
+  `src/lib/server/soniox.ts` hands out a key per connection (`SONIOX_API_KEY`, EU region only).
   The tenth is the scam warning signs the rules miss (issue #21, spec 7.9):
   asked for in the listing summary's call for the homes `checkedForSigns()`
   names (`src/lib/listings/ai-signs.ts`), saved in

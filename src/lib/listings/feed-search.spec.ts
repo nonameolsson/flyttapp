@@ -11,11 +11,13 @@ import {
 	queryChips,
 	queryFromUrl,
 	queryMatch,
+	queryNarrows,
 	queryToUrl,
 	ruleQuery,
 	oneLetterApart,
 	sortItems,
 	withChipText,
+	withLimit,
 	withoutChip,
 	wordsMatch,
 	type FeedQuery,
@@ -91,6 +93,64 @@ describe('ruleQuery', () => {
 
 	it('reports leftover words as unused once something was recognised', () => {
 		expect(ruleQuery('tvåa nära skolan').unused).toEqual(['skolan']);
+	});
+
+	it('reads "2:a" and "3:an" as rooms', () => {
+		expect(ruleQuery('2:a i Annanstad')).toMatchObject({
+			query: { roomsMin: 2, roomsMax: 2 },
+			unused: ['annanstad']
+		});
+		expect(ruleQuery('3:an med balkong').query).toMatchObject({ roomsMin: 3, balcony: true });
+	});
+
+	it('does not take a first-hand contract for one room', () => {
+		const { query } = ruleQuery('1:a hand');
+		expect(query).toMatchObject({ roomsMin: null, firstHand: true });
+	});
+
+	it('reads "9k", "9,5k" and "9 tusen" as rent, and "15 km" as no rent', () => {
+		expect(ruleQuery('max 9k').query.rentMax).toBe(9000);
+		expect(ruleQuery('max 9,5k').query.rentMax).toBe(9500);
+		expect(ruleQuery('högst 9 tusen').query.rentMax).toBe(9000);
+		expect(ruleQuery('15 km').query.rentMax).toBeNull();
+	});
+
+	it('names a figure it could not use', () => {
+		expect(ruleQuery('balkong 47').unused).toEqual(['47']);
+		expect(ruleQuery('sjöutsikt 47')).toMatchObject({
+			query: { words: ['sjöutsikt'] },
+			unused: ['47']
+		});
+	});
+});
+
+describe('queryNarrows', () => {
+	it('is false for an order, and for words no home mentions', () => {
+		expect(queryNarrows(q({ sort: 'rent' }))).toBe(false);
+		expect(queryNarrows(q({ words: ['slott'] }), false)).toBe(false);
+		expect(queryNarrows(q({ words: ['slott'] }))).toBe(true);
+		expect(queryNarrows(q({ rentMax: 9000, words: ['slott'] }), false)).toBe(true);
+	});
+});
+
+describe('withLimit', () => {
+	it('reads the numbers as people type them', () => {
+		expect(withLimit(EMPTY_QUERY, 'rent', '9.000 kr')?.rentMax).toBe(9000);
+		expect(withLimit(EMPTY_QUERY, 'rooms', '2,5')?.roomsMin).toBe(2.5);
+		expect(withLimit(EMPTY_QUERY, 'size', '50 kvm')?.sizeMin).toBe(50);
+	});
+
+	it('takes the limit away when empty, and is null for anything but a number', () => {
+		expect(withLimit(q({ rentMax: 9000 }), 'rent', ' ')?.rentMax).toBeNull();
+		expect(withLimit(q({ rentMax: 9000 }), 'rent', 'billigt')).toBeNull();
+	});
+
+	it('lets go of a highest number of rooms below the fewest', () => {
+		expect(withLimit(q({ roomsMin: 2, roomsMax: 2 }), 'rooms', '3')).toMatchObject({
+			roomsMin: 3,
+			roomsMax: null
+		});
+		expect(withLimit(q({ roomsMin: 2, roomsMax: 4 }), 'rooms', '3')?.roomsMax).toBe(4);
 	});
 });
 

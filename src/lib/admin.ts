@@ -6,7 +6,7 @@
 export type EnvState = 'set' | 'missing' | 'too_short';
 
 /** The feature an optional variable turns on; without it that feature is off. */
-export type EnvFeature = 'push' | 'adapter_issues' | 'travel_times' | 'transit' | 'ai';
+export type EnvFeature = 'push' | 'adapter_issues' | 'travel_times' | 'transit' | 'ai' | 'voice';
 
 export type EnvCheck = {
 	name: string;
@@ -28,6 +28,7 @@ export const ENV_VARIABLES = [
 	{ name: 'ORS_API_KEY', required: false, feature: 'travel_times' },
 	{ name: 'RESROBOT_API_KEY', required: false, feature: 'transit' },
 	{ name: 'ANTHROPIC_API_KEY', required: false, feature: 'ai' },
+	{ name: 'SONIOX_API_KEY', required: false, feature: 'voice' },
 	{ name: 'GITHUB_ISSUES_TOKEN', required: false, feature: 'adapter_issues' }
 ] as const;
 
