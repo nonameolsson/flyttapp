@@ -111,7 +111,7 @@ grant execute on function public.claim_plan_photos(uuid, text, text) to service_
 -- Download my data
 -- ---------------------------------------------------------------------------
 
--- Same as before (20270101170112_move_jobs.sql), plus "plan_photo_no" under each listing.
+-- Same as before (20270101171454_bring_things.sql), plus "plan_photo_no" under each listing.
 create or replace function public.export_my_data()
 returns jsonb
 language plpgsql
@@ -550,7 +550,8 @@ begin
 						select jsonb_build_object(
 								'open', i.open, 'opened_at', i.opened_at, 'show_times', i.show_times,
 								'show_addresses', i.show_addresses, 'addresses_to', i.addresses_to,
-								'show_names', i.show_names, 'keep_days', i.keep_days
+								'show_names', i.show_names, 'keep_days', i.keep_days, 'asks', i.asks,
+								'food_question', i.food_question
 							)
 						from public.move_invite i
 						where i.plan_id = mp.id and i.household_id = v_household_id
