@@ -22,6 +22,7 @@ import { parseDraftForm } from '#lib/listings/draft.ts';
 import { draftApplication } from '#lib/server/application-draft.ts';
 import { splitRatings } from '#lib/ratings.ts';
 import { ratingActions } from '#lib/server/rating-actions.ts';
+import { opinionActions } from '#lib/server/opinions.ts';
 import { WARM_HEADER } from '#lib/instant/kept-pages.ts';
 import { checkedForSigns, type AiSign } from '#lib/listings/ai-signs.ts';
 import { conditionIn } from '#lib/listings/condition.ts';
@@ -92,6 +93,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 				listing_condition (text_hash, level, reason_sv, reason_en, phrases, photos),
 				listing_change (id, field, old_value, new_value, changed_at),
 				scam_flag (id, sign, reason, created_by, created_at),
+				listing_opinion (listing_id, user_id, stage, answer, words, answered_at, asked_by, asked_at),
 				shortlist_listing (shortlist (language, whole_home, expires_at, revoked_at, photo_ids, note_ids))`
 			)
 			.eq('id', params.id)
@@ -182,6 +184,7 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		listing_condition,
 		listing_change,
 		scam_flag,
+		listing_opinion,
 		shortlist_listing,
 		...listing
 	} = listingResult.data;
@@ -279,6 +282,8 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		// What the source changed since the app found it (spec 7.2), newest first.
 		changes: [...listing_change].sort((a, b) => b.changed_at.localeCompare(a.changed_at)),
 		ratings: splitRatings(ratingsResult.data ?? []),
+		// What each of them thinks, and who has asked (spec 7.3).
+		opinions: listing_opinion,
 		// Decided here, so the page renders the same on the server and in the browser.
 		viewingPassed: Boolean(status?.viewing_at && new Date(status.viewing_at) < new Date()),
 		viewingNow: Boolean(
@@ -441,6 +446,9 @@ export const actions: Actions = {
 	},
 
 	...ratingActions,
+
+	/** What the members think of the home: a question, taking it back, an answer (spec 7.3). */
+	...opinionActions,
 
 	/** A message the member sent the landlord: saved as a note, optionally marking the listing applied (spec 7.6). */
 	sent: async ({ request, locals, params, url }) => {
