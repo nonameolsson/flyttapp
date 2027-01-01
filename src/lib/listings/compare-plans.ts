@@ -11,7 +11,7 @@ import {
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { correctPlan, sizeText, type CorrectedPlan, type Measure } from '#lib/plan-measure.ts';
-import { isOutside, isRug, isWetRoom } from '#lib/plan-model.ts';
+import { isBalcony, isOutside, isRug, isWetRoom } from '#lib/plan-model.ts';
 
 /**
  * Two homes' floor plans side by side (issue #345, spec 7.3, 7.21): which drawings are shown,
@@ -218,11 +218,10 @@ const DRY: [Kind, RegExp][] = [
 ];
 const BATH = /\b(bad|dusch|bath|shower)/i;
 const LAUNDRY = /tvätt|laundry/i;
-const OUTSIDE = /balkong|uteplats|altan|terrass|loggia|veranda|balcony|patio|terrace/i;
 
 /** What a room is used for, the most telling first; empty when its name does not say. */
 export function kindsOf(name: string): Kind[] {
-	if (OUTSIDE.test(name)) return ['outside'];
+	if (isBalcony(name)) return ['outside'];
 	if (isWetRoom(name)) {
 		return [BATH.test(name) ? 'bath' : LAUNDRY.test(name) ? 'laundry' : 'toilet'];
 	}
