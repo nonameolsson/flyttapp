@@ -3158,6 +3158,8 @@ export type HousingQueueFields = {
 	url?: string | null;
 	/** Null when the queue never needs renewing. */
 	renew_every_months?: number | null;
+	/** Known to need no renewal; false without an interval means nobody knows. */
+	never_renew?: boolean;
 	/** Null means joined_on. */
 	last_renewed_on?: string | null;
 	note?: string | null;

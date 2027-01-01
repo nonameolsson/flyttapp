@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	addMonths,
+	alreadyNoted,
 	countOverdue,
 	daysBetween,
 	formatTimeInQueue,
@@ -13,6 +14,7 @@ import {
 	queuesAnswer,
 	queueState,
 	queueUrl,
+	renewalChoice,
 	type QueueOnUs,
 	timeInQueue,
 	todayIn
@@ -79,9 +81,9 @@ describe('timeInQueue', () => {
 	});
 
 	it('is written out in Swedish', () => {
-		expect(formatTimeInQueue('2024-03-15', '2026-06-15')).toBe('2 år 3 mån');
-		expect(formatTimeInQueue('2024-03-15', '2025-03-15')).toBe('1 år');
-		expect(formatTimeInQueue('2024-03-15', '2024-11-15')).toBe('8 mån');
+		expect(formatTimeInQueue('2024-03-15', '2026-06-15')).toBe('I kön 2 år 3 mån');
+		expect(formatTimeInQueue('2024-03-15', '2025-03-15')).toBe('I kön 1 år');
+		expect(formatTimeInQueue('2024-03-15', '2024-11-15')).toBe('I kön 8 mån');
 		expect(formatTimeInQueue('2024-03-15', '2024-03-15')).toBe('Ny i kön');
 	});
 });
@@ -142,6 +144,8 @@ describe('groupByMember', () => {
 		];
 		const groups = groupByMember(queues, members);
 		expect(groups.map((g) => g.queues.map((q) => q.id))).toEqual([['2', '3', '1'], []]);
+		const held = groupByMember(queues, members, (q) => (q.id === '1' ? '2020-01-01' : null));
+		expect(held[0].queues[0].id).toBe('1');
 	});
 });
 
@@ -162,7 +166,8 @@ describe('parseQueueForm', () => {
 				landlord_id: 'exempel_bostader',
 				name: 'ignored',
 				joined_on: '2024-03-15',
-				renew_every_months: '12'
+				renewal: '12',
+				renew_every_months: '3'
 			}),
 			today,
 			members,
@@ -177,6 +182,7 @@ describe('parseQueueForm', () => {
 				url: null,
 				joined_on: '2024-03-15',
 				renew_every_months: 12,
+				never_renew: false,
 				last_renewed_on: null,
 				note: null
 			}
@@ -196,6 +202,33 @@ describe('parseQueueForm', () => {
 			url: 'https://kon.se',
 			renew_every_months: null
 		});
+	});
+
+	it('tells "not needed" from "not known"', () => {
+		const answer = (renewal: Record<string, string>) => {
+			const parsed = parseQueueForm(
+				form({
+					member: 'member-a',
+					landlord_id: 'other',
+					name: 'Kön',
+					joined_on: '2024-03-15',
+					...renewal
+				}),
+				today,
+				members,
+				landlordIds
+			);
+			return parsed.ok
+				? [parsed.value.renew_every_months, parsed.value.never_renew]
+				: parsed.errors;
+		};
+		expect(answer({ renewal: 'never' })).toEqual([null, true]);
+		expect(answer({ renewal: 'unknown' })).toEqual([null, false]);
+		expect(answer({ renewal: 'other', renew_every_months: '3' })).toEqual([3, false]);
+		expect(answer({ renewal: 'other' })).toEqual({ renew_every_months: 'required' });
+		// A page opened before the question had named answers.
+		expect(answer({ renew_every_months: '12' })).toEqual([12, false]);
+		expect(answer({})).toEqual([null, false]);
 	});
 
 	it('refuses missing and wrong values', () => {
@@ -238,6 +271,39 @@ describe('parseQueueForm', () => {
 			ok: false,
 			errors: { queue: 'required', last_renewed_on: 'invalid' }
 		});
+	});
+});
+
+describe('renewalChoice', () => {
+	it('names the usual intervals and the two without one', () => {
+		expect([12, 6, 24, 3].map((months) => renewalChoice(months))).toEqual([
+			'12',
+			'6',
+			'24',
+			'other'
+		]);
+		expect(renewalChoice(null, true)).toBe('never');
+		expect(renewalChoice(null)).toBe('unknown');
+	});
+});
+
+describe('alreadyNoted', () => {
+	const noted = [
+		{ id: '1', user_id: 'a', landlord_id: 'x', name: null },
+		{ id: '2', user_id: 'a', landlord_id: null, name: 'Kommunens kö' }
+	];
+
+	it('finds the same landlord or name for the same member only', () => {
+		expect(alreadyNoted({ user_id: 'a', landlord_id: 'x', name: null }, noted)).toBe(true);
+		expect(alreadyNoted({ user_id: 'b', landlord_id: 'x', name: null }, noted)).toBe(false);
+		expect(alreadyNoted({ user_id: 'a', landlord_id: null, name: 'kommunens KÖ ' }, noted)).toBe(
+			true
+		);
+		expect(alreadyNoted({ user_id: 'a', landlord_id: null, name: 'En annan' }, noted)).toBe(false);
+	});
+
+	it('leaves out the queue being changed', () => {
+		expect(alreadyNoted({ user_id: 'a', landlord_id: 'x', name: null }, noted, '1')).toBe(false);
 	});
 });
 

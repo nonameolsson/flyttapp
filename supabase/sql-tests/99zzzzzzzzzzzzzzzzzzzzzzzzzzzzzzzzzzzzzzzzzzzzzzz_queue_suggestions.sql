@@ -106,3 +106,29 @@ select test.assert_raises(
 	'anon cannot hide anything'
 );
 reset role;
+
+-- "Not needed" and "not known" are two answers; an interval is a third.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-000000000401"}', false);
+set role authenticated;
+insert into public.housing_queue (user_id, name, joined_on, renew_every_months, never_renew) values
+	(auth.uid(), 'Aldrig-kön', '2026-01-01', null, true),
+	(auth.uid(), 'Båda-kön', '2026-01-01', 6, true);
+-- As the app before this migration saves it.
+insert into public.housing_queue (user_id, name, joined_on, renew_every_months)
+	values (auth.uid(), 'Okänd-kön', '2026-01-01', null);
+select test.assert(
+	(select never_renew from public.housing_queue where name = 'Aldrig-kön')
+		and (select not never_renew from public.housing_queue where name = 'Okänd-kön'),
+	'a queue that needs no renewal is told from one nobody knows about'
+);
+select test.assert(
+	(select not never_renew from public.housing_queue where name = 'Båda-kön'),
+	'a queue with an interval is never "not needed"'
+);
+update public.housing_queue set renew_every_months = 12 where name = 'Aldrig-kön';
+select test.assert(
+	(select not never_renew from public.housing_queue where name = 'Aldrig-kön'),
+	'giving an interval takes "not needed" back'
+);
+delete from public.housing_queue where name in ('Aldrig-kön', 'Båda-kön', 'Okänd-kön');
+reset role;

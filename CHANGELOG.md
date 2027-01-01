@@ -8,7 +8,9 @@ Datumen är dagen funktionen kom till main.
 
 Under Vi > Köer ser ni nu vilka hyresvärdar i era områden som har en kö som någon av er inte står i.
 
-Kötiden börjar först när ni går med, så en kö ni inte känner till kostar er tid. Varje förslag har en länk till sidan där man går med. Tryck på Jag har gått med för att notera kön med dagens datum, eller på Inte intresserad för att slippa se den. Appen föreslår bara köer där vi har läst hyresvärdens egna regler.
+Varje förslag har en länk till sidan där man går med. Tryck på Jag har gått med för att notera kön med dagens datum, eller på Inte intresserad för att slippa se den. Appen föreslår bara köer där vi har läst hyresvärdens egna regler.
+
+Vet appen inte hur ofta en kö måste förnyas står det nu vid kön, så att ni kan fylla i det och få en påminnelse. Råkar ni trycka på Jag har förnyat kan ni ångra det.
 
 Spec: 7.14. Page: /search/queues.
 

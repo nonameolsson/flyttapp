@@ -1,6 +1,7 @@
 -- Suggested housing queues (issue #222, spec 7.14): which landlords in the
 -- catalog have a queue of their own, where to join it, and which suggestions a
--- member does not want to see.
+-- member does not want to see. A queue also says whether it needs no renewal or
+-- whether nobody knows, which was the same empty field before.
 --
 -- Safe while the current app runs: new columns with defaults, a new function,
 -- and admin_save_landlord() takes four more arguments that may be left out. Left
@@ -159,3 +160,41 @@ $$;
 
 revoke all on function public.set_queue_suggestion_hidden(text, boolean) from public, anon;
 grant execute on function public.set_queue_suggestion_hidden(text, boolean) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- No renewal needed, or not known
+-- ---------------------------------------------------------------------------
+
+-- renew_every_months is null in both cases, and the page said "no renewal
+-- needed" of a queue nobody had checked. An interval always wins over this.
+alter table public.housing_queue
+	add column never_renew boolean not null default false;
+
+comment on column public.housing_queue.never_renew is
+	'The member knows that the queue needs no renewal; false without an interval means not known.';
+
+-- The form said that an empty field means no renewal, so that is what was meant.
+update public.housing_queue set never_renew = true where renew_every_months is null;
+
+grant insert (never_renew), update (never_renew) on public.housing_queue to authenticated;
+
+-- Same as before (20261219550000_housing_queues.sql), plus never_renew: the
+-- app that runs while this is applied sets an interval without knowing it.
+create or replace function private.check_housing_queue()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+	if not exists (
+		select 1 from public.profile p
+		where p.id = new.user_id and p.household_id = new.household_id
+	) then
+		raise exception 'queue_member_not_in_household' using errcode = 'P0001';
+	end if;
+	new.never_renew := new.never_renew and new.renew_every_months is null;
+	new.updated_at := now();
+	return new;
+end;
+$$;

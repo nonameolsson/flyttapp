@@ -15,7 +15,11 @@ in the household's areas that a member is not in (issue #222).
   who studies. So is Sveafastigheter, whose queue counts only in Stockholm and
   Visby: the catalog has one answer per landlord.
 - How often a place must be renewed is stored only where the landlord's page
-  says it, and fills in the form of someone who has joined. Otherwise the form
-  says that the app does not know, since an empty field means no reminder.
+  says it, and fills in the form of someone who picks that landlord. Otherwise
+  the answer is "don't know" (`housing_queue.never_renew` is false without an
+  interval), and the queue says that no reminder comes. Queues noted before this
+  keep "not needed", as the form then said that an empty field meant that.
+- On a queue that is due, logging in leads and "I've renewed" follows: the claim
+  silences the warning for a whole interval, so it can also be undone.
 - "Not interested" is the member's own and stays when they change household.
 - No notification. Someone who waits for years wants quiet in between.

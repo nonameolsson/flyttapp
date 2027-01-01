@@ -2,13 +2,17 @@
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { keptOpen } from '#lib/kept-open.ts';
+	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		MAX_QUEUE_NAME,
 		MAX_QUEUE_NOTE,
 		MAX_RENEW_MONTHS,
+		RENEW_CHOICES,
+		renewalChoice,
 		type QueueErrors,
-		type QueueProblem
+		type QueueProblem,
+		type Renewal
 	} from '#lib/queues.ts';
 	import type { HousingQueueRow } from '#lib/supabase/database.types.ts';
 
@@ -26,7 +30,8 @@
 		today,
 		values = null,
 		errors = {},
-		renewHint = null
+		joined = null,
+		oncancel
 	}: {
 		queue?: Pick<
 			HousingQueueRow,
@@ -37,37 +42,92 @@
 			| 'url'
 			| 'joined_on'
 			| 'renew_every_months'
+			| 'never_renew'
 			| 'last_renewed_on'
 			| 'note'
 		> | null;
 		members: { id: string; label: string }[];
-		landlords: { id: string; name: string }[];
-		/** Landlords ticked in the household's search areas, offered first. */
+		landlords: { id: string; name: string; queue_renew_months: number | null }[];
+		/** Landlords of the household's search areas, offered first. */
 		areaLandlords: readonly string[];
 		defaultMember: string;
 		today: string;
 		/** What the member typed when the form came back with errors. */
 		values?: Record<string, string> | null;
 		errors?: QueueErrors;
-		/** What to say under the renewal in place of the usual hint. */
-		renewHint?: string | null;
+		/** The landlord whose queue was just joined ("I've joined"): it is not asked for. */
+		joined?: string | null;
+		oncancel?: () => void;
 	} = $props();
 
-	const key = $derived(queue?.id ?? 'new');
-	const start = $derived(
-		values ?? {
+	const key = $derived(queue?.id ?? (joined ? 'join' : 'new'));
+	const known = (id: string) => landlords.find((l) => l.id === id)?.queue_renew_months ?? null;
+	const filled = $derived.by((): Record<string, string> => {
+		if (values) return values;
+		const months = queue ? queue.renew_every_months : joined ? known(joined) : null;
+		return {
 			member: queue?.user_id ?? defaultMember,
-			landlord_id: queue?.landlord_id ?? '',
+			landlord_id: queue ? (queue.landlord_id ?? 'other') : (joined ?? ''),
 			name: queue?.name ?? '',
 			url: queue?.url ?? '',
-			joined_on: queue?.joined_on ?? '',
-			renew_every_months: queue?.renew_every_months?.toString() ?? '',
+			joined_on: queue?.joined_on ?? (joined ? today : ''),
+			renewal: renewalChoice(months, queue?.never_renew),
+			renew_every_months: months?.toString() ?? '',
 			last_renewed_on: queue?.last_renewed_on ?? '',
 			note: queue?.note ?? ''
-		}
-	);
+		};
+	});
+	// Compared as text: the page's data is new after every save on it, and the same
+	// values set again would empty what is typed here and not saved yet.
+	const filledText = $derived(JSON.stringify(filled));
+	const start = $derived(JSON.parse(filledText) as Record<string, string>);
+	let member = $derived(start.member ?? '');
+	let typedName = $derived(start.name ?? '');
+	let url = $derived(start.url ?? '');
+	let joinedOn = $derived(start.joined_on ?? '');
+	let renewedOn = $derived(start.last_renewed_on ?? '');
+	let note = $derived(start.note ?? '');
 	// svelte-ignore state_referenced_locally
 	let landlordId = $state(start.landlord_id ?? '');
+	// svelte-ignore state_referenced_locally
+	let renewal = $state((start.renewal || 'unknown') as Renewal);
+	// svelte-ignore state_referenced_locally
+	let months = $state(start.renew_every_months ?? '');
+	/** The member has answered it, so a landlord picked afterwards leaves it alone. */
+	// svelte-ignore state_referenced_locally
+	let answered = $state(!!queue || !!values);
+
+	const renewalText: Record<Renewal, () => string> = {
+		'12': m.queue_renew_choice_12,
+		'6': m.queue_renew_choice_6,
+		'24': m.queue_renew_choice_24,
+		other: m.queue_renew_choice_other,
+		never: m.queue_renew_choice_never,
+		unknown: m.queue_renew_choice_unknown
+	};
+	const choices: Renewal[] = [
+		...RENEW_CHOICES.map((choice) => `${choice}` as Renewal),
+		'other',
+		'never',
+		'unknown'
+	];
+
+	function pickLandlord() {
+		if (answered) return;
+		const rule = known(landlordId);
+		renewal = renewalChoice(rule);
+		months = rule?.toString() ?? '';
+	}
+	const renewHint = $derived.by(() => {
+		if (renewal === 'unknown') return m.queue_form_renew_unknown();
+		const rule = known(landlordId);
+		const chosen = renewal === 'other' ? months : renewal;
+		return rule !== null && `${chosen}` === `${rule}` ? m.queue_form_renew_known() : null;
+	});
+
+	/** One at a time: a second tap on a slow connection added the queue twice. */
+	let sending = $state(false);
+	const memberName = $derived(members.find(({ id }) => id === start.member)?.label ?? '');
 
 	const stayOpen = keptOpen();
 	/** Something is filled in, or wrong, among the fields that are folded away. */
@@ -116,18 +176,23 @@
 <form
 	method="POST"
 	action={queue ? '?/save' : '?/add'}
-	use:enhance
+	use:enhance={(input) => {
+		if (sending) return input.cancel();
+		sending = true;
+		return kept({ reset: false, settled: () => (sending = false) })(input);
+	}}
 	class="queue-form"
 	bind:this={element}
 >
 	{#if queue}<input type="hidden" name="id" value={queue.id} />{/if}
+	{#if joined}<input type="hidden" name="join" value="true" />{/if}
 
 	{#if members.length > 1}
 		<label>
 			{m.queue_form_member()}
 			<select
 				name="member"
-				value={start.member}
+				bind:value={member}
 				aria-invalid={errors.member ? true : undefined}
 				aria-describedby={about(errors.member, 'member')}
 			>
@@ -137,46 +202,56 @@
 			</select>
 		</label>
 	{:else}
-		<input type="hidden" name="member" value={start.member} />
+		<input type="hidden" name="member" bind:value={member} />
 	{/if}
 	{#if errors.member}<p class="error" role="alert" id="queue-member-error-{key}">
 			{m.queue_error_member()}
 		</p>{/if}
 
-	<label>
-		{m.queue_form_landlord()}
-		<select
-			name="landlord_id"
-			bind:value={landlordId}
-			aria-invalid={errors.queue ? true : undefined}
-			aria-describedby={about(errors.queue, 'queue')}
-		>
-			<option value="">{m.queue_form_landlord_other()}</option>
-			{#if local.length > 0}
-				<optgroup label={m.queue_form_landlord_areas()}>
-					{#each local as landlord (landlord.id)}
-						<option value={landlord.id}>{landlord.name}</option>
-					{/each}
-				</optgroup>
-				<optgroup label={m.queue_form_landlord_all()}>
+	{#if joined}
+		<input type="hidden" name="landlord_id" value={joined} />
+	{:else}
+		<label>
+			{m.queue_form_landlord()}
+			<select
+				name="landlord_id"
+				bind:value={landlordId}
+				onchange={pickLandlord}
+				aria-invalid={errors.queue ? true : undefined}
+				aria-describedby={about(errors.queue, 'queue')}
+			>
+				<option value="">{m.queue_form_landlord_choose()}</option>
+				<option value="other">{m.queue_form_landlord_other()}</option>
+				{#if local.length > 0}
+					<optgroup
+						label={members.length > 1
+							? m.queue_form_landlord_areas()
+							: m.queue_form_landlord_areas_alone()}
+					>
+						{#each local as landlord (landlord.id)}
+							<option value={landlord.id}>{landlord.name}</option>
+						{/each}
+					</optgroup>
+					<optgroup label={m.queue_form_landlord_all()}>
+						{#each others as landlord (landlord.id)}
+							<option value={landlord.id}>{landlord.name}</option>
+						{/each}
+					</optgroup>
+				{:else}
 					{#each others as landlord (landlord.id)}
 						<option value={landlord.id}>{landlord.name}</option>
 					{/each}
-				</optgroup>
-			{:else}
-				{#each others as landlord (landlord.id)}
-					<option value={landlord.id}>{landlord.name}</option>
-				{/each}
-			{/if}
-		</select>
-	</label>
+				{/if}
+			</select>
+		</label>
+	{/if}
 
-	{#if landlordId === ''}
+	{#if landlordId === 'other'}
 		<label>
 			{m.queue_form_name()}
 			<input
 				name="name"
-				value={start.name}
+				bind:value={typedName}
 				maxlength={MAX_QUEUE_NAME}
 				autocomplete="off"
 				aria-invalid={errors.queue || errors.name ? true : undefined}
@@ -190,7 +265,9 @@
 		<p class="hint" id="queue-name-hint-{key}">{m.queue_form_name_hint()}</p>
 	{/if}
 	{#if errors.queue}<p class="error" role="alert" id="queue-queue-error-{key}">
-			{m.queue_error_queue()}
+			{errors.queue === 'exists'
+				? m.queue_error_exists({ name: memberName })
+				: m.queue_error_queue()}
 		</p>{/if}
 	{#if errors.name}<p class="error" role="alert" id="queue-name-error-{key}">
 			{m.queue_error_name()}
@@ -203,7 +280,7 @@
 				<input
 					type="date"
 					name="joined_on"
-					value={start.joined_on}
+					bind:value={joinedOn}
 					max={today}
 					required
 					aria-invalid={errors.joined_on ? true : undefined}
@@ -217,20 +294,36 @@
 		<div class="field">
 			<label>
 				{m.queue_form_renew()}
-				<input
-					type="number"
-					name="renew_every_months"
-					value={start.renew_every_months}
-					min="1"
-					max={MAX_RENEW_MONTHS}
-					inputmode="numeric"
-					aria-invalid={errors.renew_every_months ? true : undefined}
-					aria-describedby={about(errors.renew_every_months, 'renew', 'renew')}
-				/>
+				<select
+					name="renewal"
+					bind:value={renewal}
+					onchange={() => (answered = true)}
+					aria-describedby={renewHint ? `queue-renew-hint-${key}` : undefined}
+				>
+					{#each choices as choice (choice)}
+						<option value={choice}>{renewalText[choice]()}</option>
+					{/each}
+				</select>
 			</label>
-			<p class="hint" id="queue-renew-hint-{key}">{renewHint ?? m.queue_form_renew_hint()}</p>
-			{#if errors.renew_every_months}
-				<p class="error" role="alert" id="queue-renew-error-{key}">{m.queue_error_renew()}</p>
+			{#if renewHint}<p class="hint" id="queue-renew-hint-{key}">{renewHint}</p>{/if}
+			{#if renewal === 'other'}
+				<label>
+					{m.queue_form_renew_months()}
+					<input
+						type="number"
+						name="renew_every_months"
+						bind:value={() => months, (typed) => (months = `${typed ?? ''}`)}
+						min="1"
+						max={MAX_RENEW_MONTHS}
+						required
+						inputmode="numeric"
+						aria-invalid={errors.renew_every_months ? true : undefined}
+						aria-describedby={about(errors.renew_every_months, 'renew')}
+					/>
+				</label>
+				{#if errors.renew_every_months}
+					<p class="error" role="alert" id="queue-renew-error-{key}">{m.queue_error_renew()}</p>
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -244,7 +337,7 @@
 				<input
 					type="date"
 					name="last_renewed_on"
-					value={start.last_renewed_on}
+					bind:value={renewedOn}
 					max={today}
 					aria-invalid={errors.last_renewed_on ? true : undefined}
 					aria-describedby={about(errors.last_renewed_on, 'renewed', 'renewed')}
@@ -262,7 +355,7 @@
 				<input
 					type="url"
 					name="url"
-					value={start.url}
+					bind:value={url}
 					maxlength="300"
 					inputmode="url"
 					autocomplete="url"
@@ -282,7 +375,7 @@
 					name="note"
 					rows="2"
 					maxlength={MAX_QUEUE_NOTE}
-					value={start.note}
+					bind:value={note}
 					aria-invalid={errors.note ? true : undefined}
 					aria-describedby={about(errors.note, 'note', 'note')}></textarea>
 			</label>
@@ -295,7 +388,18 @@
 		</div>
 	</details>
 
-	<button type="submit">{queue ? m.queue_save() : m.queue_add()}</button>
+	<div class="send">
+		<button type="submit" aria-disabled={sending}>
+			{#if sending}
+				{queue ? m.queue_saving() : m.queue_adding()}
+			{:else}
+				{queue ? m.queue_save() : m.queue_add()}
+			{/if}
+		</button>
+		{#if oncancel}
+			<button type="button" class="link tap" onclick={oncancel}>{m.nav_cancel()}</button>
+		{/if}
+	</div>
 </form>
 
 <style>
@@ -344,7 +448,14 @@
 		color: var(--color-muted);
 	}
 
-	.queue-form button {
-		justify-self: start;
+	.send {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1.25rem;
+	}
+
+	.send .tap {
+		margin-block: 0;
 	}
 </style>

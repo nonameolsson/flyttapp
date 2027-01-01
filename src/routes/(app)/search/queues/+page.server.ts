@@ -1,7 +1,15 @@
 import { error, fail } from '@sveltejs/kit';
 import { databaseErrorCode } from '#lib/errors.ts';
 import { formText } from '#lib/form.ts';
-import { nextRenewal, parseQueueForm, queueName, todayIn } from '#lib/queues.ts';
+import {
+	alreadyNoted,
+	isDay,
+	nextRenewal,
+	parseQueueForm,
+	todayIn,
+	type QueueErrors,
+	type QueueInput
+} from '#lib/queues.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -62,7 +70,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		locals.supabase
 			.from('housing_queue')
 			.select(
-				'id, user_id, landlord_id, name, url, joined_on, renew_every_months, last_renewed_on, note'
+				'id, user_id, landlord_id, name, url, joined_on, renew_every_months, never_renew, last_renewed_on, note'
 			)
 			.order('created_at'),
 		preferences(locals),
@@ -93,15 +101,22 @@ function typedValues(form: FormData): Record<string, string> {
 
 async function parse(form: FormData, locals: App.Locals) {
 	const [{ members, landlords }, day] = await Promise.all([context(locals), today(locals)]);
-	return {
-		parsed: parseQueueForm(
-			form,
-			day,
-			members.map((member) => member.id),
-			landlords.map((landlord) => landlord.id)
-		),
-		landlords
-	};
+	return parseQueueForm(
+		form,
+		day,
+		members.map((member) => member.id),
+		landlords.map((landlord) => landlord.id)
+	);
+}
+
+/** Whether the member has the queue already; when that cannot be read, it is saved. */
+async function isDouble(locals: App.Locals, queue: QueueInput, except?: string): Promise<boolean> {
+	const { data, error: failed } = await locals.supabase
+		.from('housing_queue')
+		.select('id, user_id, landlord_id, name')
+		.eq('user_id', queue.user_id);
+	if (failed) console.error('Looking for the same queue failed', failed.message);
+	return alreadyNoted(queue, data ?? [], except);
 }
 
 function saveFailed(id: string, err: { message: string; code?: string }, form: FormData) {
@@ -113,20 +128,33 @@ function saveFailed(id: string, err: { message: string; code?: string }, form: F
 export const actions: Actions = {
 	add: async ({ request, locals }) => {
 		const form = await request.formData();
-		const { parsed, landlords } = await parse(form, locals);
-		if (!parsed.ok)
-			return fail(400, { id: 'new', errors: parsed.errors, values: typedValues(form) });
-		const { error: insertError } = await locals.supabase.from('housing_queue').insert(parsed.value);
-		if (insertError) return saveFailed('new', insertError, form);
-		return { added: queueName(parsed.value, landlords) };
+		// "I've joined" has its own form, in the suggestion's row.
+		const id = formText(form, 'join') ? 'join' : 'new';
+		const parsed = await parse(form, locals);
+		if (!parsed.ok) return fail(400, { id, errors: parsed.errors, values: typedValues(form) });
+		if (await isDouble(locals, parsed.value)) {
+			const errors: QueueErrors = { queue: 'exists' };
+			return fail(400, { id, errors, values: typedValues(form) });
+		}
+		const { data, error: insertError } = await locals.supabase
+			.from('housing_queue')
+			.insert(parsed.value)
+			.select('id')
+			.single();
+		if (insertError) return saveFailed(id, insertError, form);
+		return { added: data.id };
 	},
 
 	save: async ({ request, locals }) => {
 		const form = await request.formData();
 		const id = formText(form, 'id');
 		if (!id) return fail(400, { actionError: true });
-		const { parsed } = await parse(form, locals);
+		const parsed = await parse(form, locals);
 		if (!parsed.ok) return fail(400, { id, errors: parsed.errors, values: typedValues(form) });
+		if (await isDouble(locals, parsed.value, id)) {
+			const errors: QueueErrors = { queue: 'exists' };
+			return fail(400, { id, errors, values: typedValues(form) });
+		}
 		const { error: updateError } = await locals.supabase
 			.from('housing_queue')
 			.update(parsed.value)
@@ -151,6 +179,23 @@ export const actions: Actions = {
 			return fail(updateError ? 500 : 404, { actionError: true });
 		}
 		return { renewed: id, next: nextRenewal(data) };
+	},
+
+	/** Takes a renewal tapped by mistake back: the last renewal is what it was. */
+	unrenew: async ({ request, locals }) => {
+		const form = await request.formData();
+		const id = formText(form, 'id');
+		const before = formText(form, 'last_renewed_on');
+		if (!id || (before !== '' && !isDay(before))) return fail(400, { actionError: true });
+		const { error: updateError } = await locals.supabase
+			.from('housing_queue')
+			.update({ last_renewed_on: before || null })
+			.eq('id', id);
+		if (updateError) {
+			console.error('Undoing a renewal failed', updateError.message);
+			return fail(500, { actionError: true });
+		}
+		return { unrenewed: id };
 	},
 
 	remove: async ({ request, locals }) => {
