@@ -11,6 +11,7 @@ Under Vi > Köer ser ni nu vilka hyresvärdar i era områden som har en kö som 
 Kötiden börjar först när ni går med, så en kö ni inte känner till kostar er tid. Varje förslag har en länk till sidan där man går med. Tryck på Jag har gått med för att notera kön med dagens datum, eller på Inte intresserad för att slippa se den. Appen föreslår bara köer där vi har läst hyresvärdens egna regler.
 
 Spec: 7.14. Page: /search/queues.
+
 ## 2027-01-01 — Added — Se vad som saknas innan ni söker
 
 På en bostad ni inte har sökt än står nu vilka papper som saknas eller är för gamla, och vems de är.
