@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from 'svelte';
+	import { flushSync, onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -284,6 +284,18 @@
 		describedHidden = hidden;
 	}
 
+	/**
+	 * Leaving the town's field picks the town, and what stands above the button
+	 * changes height. Were the field left as the button is pressed, the button
+	 * would move from under the finger and the press would be lost: it is left
+	 * once the press is over, just before the form is sent.
+	 */
+	const keepStill = (event: MouseEvent) => event.preventDefault();
+	function leaveField() {
+		if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+		flushSync();
+	}
+
 	let busy = $state(false);
 	/** Without an answer (no reception) the step and what was typed stay. */
 	const submitting: SubmitFunction = async (input) => {
@@ -401,10 +413,10 @@
 						maxlength="100"
 						autocomplete="given-name"
 						aria-invalid={nameError !== null}
-						aria-describedby="display-name-hint"
+						aria-describedby="display-name-hint{nameError ? ' display-name-error' : ''}"
 					/>
 					<p class="hint muted small" id="display-name-hint">{m.onboarding_display_name_hint()}</p>
-					{#if nameError}<p class="error" role="alert">{nameError}</p>{/if}
+					{#if nameError}<p class="error" role="alert" id="display-name-error">{nameError}</p>{/if}
 				</div>
 				{#if data.askPlace}
 					<fieldset class="picks">
@@ -458,10 +470,10 @@
 						autocomplete="given-name"
 						required
 						aria-invalid={nameError !== null}
-						aria-describedby="display-name-hint"
+						aria-describedby="display-name-hint{nameError ? ' display-name-error' : ''}"
 					/>
 					<p class="hint muted small" id="display-name-hint">{m.onboarding_display_name_hint()}</p>
-					{#if nameError}<p class="error" role="alert">{nameError}</p>{/if}
+					{#if nameError}<p class="error" role="alert" id="display-name-error">{nameError}</p>{/if}
 				</div>
 				{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 				{@render actions(m.onboarding_continue())}
@@ -484,8 +496,7 @@
 						invalid={townErrors.name || (townErrors.center && values.center === '')}
 						nonetext={m.onboarding_town_none()}
 						pickonleave
-						onunknown={() => (notListed = true)}
-						describedby="town-hint"
+						describedby="town-hint{townErrors.name || townErrors.center ? ' town-error' : ''}"
 						onpick={(town: Town) => {
 							picked = town;
 						}}
@@ -514,8 +525,14 @@
 							{m.onboarding_town_hint()}
 						{/if}
 					</p>
-					{#if townErrors.name}<p class="error" role="alert">{m.area_error_name()}</p>{/if}
-					{#if townErrors.center && !picked && values.center === ''}<p class="error" role="alert">
+					{#if townErrors.name}<p class="error" role="alert" id="town-error">
+							{m.area_error_name()}
+						</p>{/if}
+					{#if townErrors.center && !picked && values.center === ''}<p
+							class="error"
+							role="alert"
+							id="town-error"
+						>
 							{m.onboarding_town_pick()}
 						</p>{/if}
 				</div>
@@ -529,10 +546,14 @@
 							inputmode="decimal"
 							placeholder="55.5565, 14.3532"
 							aria-invalid={townErrors.center}
-							aria-describedby="center-hint"
+							aria-describedby="center-hint{townErrors.center ? ' center-error' : ''}"
 						/>
 						<p class="hint muted small" id="center-hint">{m.area_center_hint()}</p>
-						{#if townErrors.center && values.center !== ''}<p class="error" role="alert">
+						{#if townErrors.center && values.center !== ''}<p
+								class="error"
+								role="alert"
+								id="center-error"
+							>
 								{m.area_error_center()}
 							</p>{/if}
 					</div>
@@ -564,10 +585,10 @@
 							value={values.rent_max ?? data.wishes?.rentMax ?? data.preferences?.rent_max ?? ''}
 							required
 							aria-invalid={Boolean(homeErrors.rent_max)}
-							aria-describedby="rent-hint"
+							aria-describedby="rent-hint{homeErrors.rent_max ? ' rent-error' : ''}"
 						/>
 						<p class="hint muted small" id="rent-hint">{m.onboarding_rent_hint()}</p>
-						{#if homeErrors.rent_max}<p class="error" role="alert">
+						{#if homeErrors.rent_max}<p class="error" role="alert" id="rent-error">
 								{m.onboarding_error_rent()}
 							</p>{/if}
 					</div>
@@ -581,8 +602,9 @@
 							value={values.rooms_min ?? data.wishes?.roomsMin ?? data.preferences?.rooms_min ?? ''}
 							required
 							aria-invalid={Boolean(homeErrors.rooms_min)}
+							aria-describedby={homeErrors.rooms_min ? 'rooms-error' : undefined}
 						/>
-						{#if homeErrors.rooms_min}<p class="error" role="alert">
+						{#if homeErrors.rooms_min}<p class="error" role="alert" id="rooms-error">
 								{m.onboarding_error_rooms()}
 							</p>{/if}
 					</div>
@@ -595,10 +617,10 @@
 						type="date"
 						value={values.target_move_in ?? data.preferences?.target_move_in ?? ''}
 						aria-invalid={Boolean(homeErrors.target_move_in)}
-						aria-describedby="move-in-hint"
+						aria-describedby="move-in-hint{homeErrors.target_move_in ? ' move-in-error' : ''}"
 					/>
 					<p class="hint muted small" id="move-in-hint">{m.onboarding_move_in_hint()}</p>
-					{#if homeErrors.target_move_in}<p class="error" role="alert">
+					{#if homeErrors.target_move_in}<p class="error" role="alert" id="move-in-error">
 							{m.onboarding_error_move_in()}
 						</p>{/if}
 				</div>
@@ -637,12 +659,12 @@
 						autocomplete="off"
 						required
 						aria-invalid={Boolean(newHomeErrors.address)}
-						aria-describedby="new-address-hint"
+						aria-describedby="new-address-hint{newHomeErrors.address ? ' new-address-error' : ''}"
 					/>
 					<p class="hint muted small" id="new-address-hint">
 						{m.onboarding_new_home_address_hint()}
 					</p>
-					{#if newHomeErrors.address}<p class="error" role="alert">
+					{#if newHomeErrors.address}<p class="error" role="alert" id="new-address-error">
 							{m.onboarding_error_address()}
 						</p>{/if}
 				</div>
@@ -654,14 +676,16 @@
 						type="date"
 						value={values.move_in_on ?? data.newHome?.move_in_on ?? ''}
 						aria-invalid={Boolean(newHomeErrors.move_in_on)}
-						aria-describedby="new-move-in-hint"
+						aria-describedby="new-move-in-hint{newHomeErrors.move_in_on
+							? ' new-move-in-error'
+							: ''}"
 						oninput={(event) => (typedMoveIn = event.currentTarget.value)}
 					/>
 					<p class="hint muted small" id="new-move-in-hint">{m.onboarding_new_home_date_hint()}</p>
 					<div role="status">
 						{#if moveInPast}<p>{m.onboarding_new_home_date_past()}</p>{/if}
 					</div>
-					{#if newHomeErrors.move_in_on}<p class="error" role="alert">
+					{#if newHomeErrors.move_in_on}<p class="error" role="alert" id="new-move-in-error">
 							{m.onboarding_error_move_in()}
 						</p>{/if}
 				</div>
@@ -772,7 +796,9 @@
 
 {#snippet actions(label: string)}
 	<div class="step-actions">
-		<button type="submit" disabled={busy}>{busy ? m.autosave_saving() : label}</button>
+		<button type="submit" disabled={busy} onmousedown={keepStill} onclick={leaveField}>
+			{busy ? m.autosave_saving() : label}
+		</button>
 		{@render secondary()}
 	</div>
 {/snippet}

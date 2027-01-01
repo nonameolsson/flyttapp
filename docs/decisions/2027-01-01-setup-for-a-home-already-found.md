@@ -9,6 +9,9 @@ Date: 2027-01-01. Status: ✅ Decided (details 🟡 Default). Affects: §7.1, §
   saved, applied for or signed: they land on På gång or Flytten instead.
 - **Second-hand homes are asked about with the wishes**, since the answer decides
   what the feed holds.
+- **Changing the answer to "looking" removes the home** the wizard saved, as long
+  as nothing has been planned for it. The answer says so before it is given.
+- **Each member writes their own name.** It signs messages to landlords.
 - **The household's name is not asked for.** It is "Vårt hushåll" until somebody
   changes it under Vi > Hushåll.
 

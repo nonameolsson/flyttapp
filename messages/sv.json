@@ -2926,7 +2926,7 @@
 	"onboarding_town_why": "Välj en ort. Bostäder därifrån hämtas varje timme. Fler orter kan ni lägga till sedan.",
 	"onboarding_town_label": "Ort",
 	"onboarding_town_hint": "Skriv några bokstäver och välj orten i listan.",
-	"onboarding_town_none": "Ingen ort med det namnet. Välj närmaste större ort, eller skriv var den ligger i fältet nedanför.",
+	"onboarding_town_none": "Ingen ort med det namnet. Välj närmaste större ort, eller skriv var den ligger.",
 	"onboarding_town_pick": "Välj en ort i listan. Finns den inte där, skriv var den ligger nedanför.",
 	"onboarding_town_sources": "Bostäder hämtas från Qasa och Boio.",
 	"onboarding_town_sources_landlords": "Bostäder hämtas från Qasa, Boio och hyresvärdar i {municipality}: {landlords}.",

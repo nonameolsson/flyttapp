@@ -235,9 +235,8 @@
 		line-height: 1.2;
 		color: var(--color-muted);
 		max-width: 100%;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		text-align: center;
+		overflow-wrap: anywhere;
 	}
 
 	.ring-skipped {
