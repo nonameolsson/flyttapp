@@ -6180,6 +6180,7 @@
 	"day_to_homes": "Addresses and door codes ↓",
 	"day_time_when": "Time",
 	"day_contact_change": "Change {name}",
+	"day_jobs_change": "Change the jobs",
 	"day_missing_street": "Which address do you move out from?",
 	"day_signed_out": "You are signed out. What you tick is kept on the phone and sent when you have signed in.",
 	"day_sign_in": "Sign in",

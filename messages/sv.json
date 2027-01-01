@@ -6180,6 +6180,7 @@
 	"day_to_homes": "Adresser och portkoder ↓",
 	"day_time_when": "Klockslag",
 	"day_contact_change": "Ändra {name}",
+	"day_jobs_change": "Ändra uppgifterna",
 	"day_missing_street": "Vilken adress bär ni ut från?",
 	"day_signed_out": "Du är utloggad. Det du bockar av sparas i telefonen och skickas när du har loggat in.",
 	"day_sign_in": "Logga in",
