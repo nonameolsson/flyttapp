@@ -167,7 +167,7 @@ const boxAt = ({ x, y }: Spot, { width, height }: Size): Box => ({
 	x2: x + width / 2,
 	y2: y + height / 2
 });
-const cornersOfBox = ({ x1, y1, x2, y2 }: Box): Spot[] => [
+export const cornersOfBox = ({ x1, y1, x2, y2 }: Box): Spot[] => [
 	{ x: x1, y: y1 },
 	{ x: x2, y: y1 },
 	{ x: x2, y: y2 },
@@ -371,6 +371,26 @@ export function drawnPart(grey: Uint8Array, { width, height }: Size): Box {
 		x2: Math.min(width, x2 + edge),
 		y2: Math.min(height, y2 + edge)
 	};
+}
+
+/** The picture with white around it where something to print reaches outside, and how much. */
+export function onPaper(
+	grey: Uint8Array,
+	{ width, height }: Size,
+	keep: readonly Box[]
+): { grey: Uint8Array; size: Size; left: number; top: number } {
+	const out = (...far: number[]) => Math.ceil(Math.max(0, ...far));
+	const left = out(...keep.map(({ x1 }) => -x1));
+	const top = out(...keep.map(({ y1 }) => -y1));
+	const size = {
+		width: left + width + out(...keep.map(({ x2 }) => x2 - width)),
+		height: top + height + out(...keep.map(({ y2 }) => y2 - height))
+	};
+	if (size.width === width && size.height === height) return { grey, size, left, top };
+	const paper = new Uint8Array(size.width * size.height).fill(255);
+	for (let y = 0; y < height; y++)
+		paper.set(grey.subarray(y * width, (y + 1) * width), (top + y) * size.width + left);
+	return { grey: paper, size, left, top };
 }
 
 /** So wide an empty band is the edge of what belongs together, as a share of the longest side. */

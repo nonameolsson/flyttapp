@@ -12,10 +12,8 @@
 		LINE_CM,
 		lengthInCm,
 		lineShare,
-		MAX_ROOM_NAME,
 		MAX_ROOMS,
 		MIN_LINE,
-		newRoom,
 		roomAt,
 		turned,
 		unlikelyWidth,
@@ -35,7 +33,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { correctPlan, measuredText, roomLabels, sizeText } from '#lib/plan-measure.ts';
 	import { turnIf, turnMaterials, turnState } from '#lib/plan-mirror.ts';
-	import { firstView, hasBack, homeModel, isBalcony, type Line } from '#lib/plan-model.ts';
+	import { firstView, hasBack, homeModel, type Line } from '#lib/plan-model.ts';
 	import { leftOut, marksOf, type Way } from '#lib/plan-openings.ts';
 	import { furnishingOf } from '#lib/plan-print.ts';
 	import type { ReadingState } from '#lib/plan-reading.ts';
@@ -78,7 +76,7 @@
 		picture: string;
 	} = $props();
 
-	/** Windows, doors and the balcony while they are corrected; the rest of the page follows them. */
+	/** Rooms, windows, doors and the balcony while they are corrected; the rest of the page follows them. */
 	const openings: Openings = new Openings({
 		rooms: () => savedRooms,
 		windows: () => savedWindows ?? [],
@@ -236,7 +234,7 @@
 
 	/** The rooms as they are drawn, before what was measured in the home corrects them (7.15). */
 	const savedRooms = $derived(data.rooms ?? reading?.rooms ?? []);
-	/** With the balcony where it is being moved to. */
+	/** As they are being corrected. */
 	const drawnRooms = $derived(openings.rooms ?? savedRooms);
 	const corrected = $derived(
 		ratio
@@ -281,26 +279,22 @@
 	/** The drawing's own furniture, which is hidden unless a member wants to see it. */
 	const drawn = $derived(data.cleared ?? reading?.furniture ?? []);
 	let hideDrawn = $state(true);
-	/** The rooms, or the drawing's own furniture, while they are corrected; null otherwise. */
+	/** The drawing's own furniture while it is corrected; null otherwise. */
 	let draft = $state<Room[] | null>(null);
-	/** It is the furniture that is corrected. */
-	let marking = $state(false);
 	let room = $state<number | null>(null);
 
 	/** The draft as it was opened: AI may find more while it is drawn on. */
 	let began = $state('');
 	/** Corrections that would be lost by leaving. */
-	const roomsUnsaved = $derived(draft !== null && JSON.stringify(draft) !== began);
+	const drawnUnsaved = $derived(draft !== null && JSON.stringify(draft) !== began);
 	beforeNavigate((navigation) => {
-		if (!roomsUnsaved && !openings.unsaved && !looks.unsaved && !homeSun.unsaved) return;
+		if (!drawnUnsaved && !openings.unsaved && !looks.unsaved && !homeSun.unsaved) return;
 		// Closing the tab or a full page load: the browser asks on its own.
 		if (
 			navigation.type === 'leave' ||
 			!confirm(
-				roomsUnsaved
-					? marking
-						? m.fit_drawn_leave()
-						: m.fit_rooms_leave()
+				drawnUnsaved
+					? m.fit_drawn_leave()
 					: openings.unsaved
 						? m.opening_leave()
 						: looks.unsaved
@@ -318,10 +312,9 @@
 			toCard();
 		});
 	}
-	function correct(what: 'rooms' | 'drawn') {
+	function correctDrawn() {
 		shows = 'drawing';
-		marking = what === 'drawn';
-		draft = (marking ? drawn : drawnRooms).map((area) => ({ ...area }));
+		draft = drawn.map((area) => ({ ...area }));
 		began = JSON.stringify(draft);
 		room = null;
 		selected = null;
@@ -378,30 +371,22 @@
 			? homeModel(plan.rooms, doors, plan.drawingCm, ratio, wardrobes, windows)
 			: null;
 	}
-	function addRoom() {
+	function addDrawn() {
 		if (!draft || draft.length >= MAX_ROOMS) return;
-		draft.push(
-			marking ? newDrawn(m.fit_drawn_new(), draft, rooms) : newRoom(m.fit_room_new(), draft)
-		);
+		draft.push(newDrawn(m.fit_drawn_new(), draft, rooms));
 		room = draft.length - 1;
 	}
 	function stopCorrecting() {
-		if (roomsUnsaved && !confirm(m.fit_rooms_discard())) return;
+		if (drawnUnsaved && !confirm(m.fit_rooms_discard())) return;
 		draft = null;
 		toPicture();
 	}
-	function removeRoom() {
+	function removeDrawn() {
 		if (!draft || room === null) return;
 		draft.splice(room, 1);
 		goal = 'choose';
 		room = null;
 	}
-	/** Saving was tried with a room that has no name. */
-	let nameMissing = $state(false);
-	let roomName = $state<HTMLInputElement>();
-	const roomNameWrong = $derived(
-		nameMissing && draft !== null && room !== null && draft[room]?.name.trim() === ''
-	);
 	/** What is not sent yet would be lost: the page is then as good as new, with all of it turned. */
 	const mirror: SubmitFunction = async (input) => {
 		if (!(await sync.settled())) {
@@ -415,16 +400,8 @@
 	$effect(() => {
 		if (turnedOver) untrack(toPicture);
 	});
-	const saveRooms: SubmitFunction = (input) => {
-		const nameless = draft?.findIndex(({ name }) => name.trim() === '') ?? -1;
-		nameMissing = nameless >= 0;
-		if (nameMissing) {
-			input.cancel();
-			room = nameless;
-			void tick().then(() => roomName?.focus());
-			return;
-		}
-		if (marking) hideDrawn = true;
+	const saveDrawn: SubmitFunction = (input) => {
+		hideDrawn = true;
 		return kept({
 			reset: false,
 			navigate: false,
@@ -1120,9 +1097,9 @@
 			bind:this={title}
 			{@attach (node: HTMLElement) => node.focus({ preventScroll: true })}
 		>
-			{marking ? m.fit_drawn_title() : m.fit_rooms_correct()}
+			{m.fit_drawn_title()}
 		</h2>
-		{#if !missing}<p>{marking ? m.fit_drawn_how() : m.fit_rooms_how()}</p>{/if}
+		{#if !missing}<p>{m.fit_drawn_how()}</p>{/if}
 	{:else if openings.open}
 		<h2 id="work-title" tabindex="-1" bind:this={title}>{m.opening_title()}</h2>
 		{#if !missing}<p>{m.opening_how()}</p>{/if}
@@ -1473,68 +1450,28 @@
 			{#if !data.scale}<p class="muted small">{m.fit_later_scale()}</p>{/if}
 		</form>
 	{:else if draft}
-		<form
-			class="spread"
-			method="POST"
-			action={marking ? '?/cleared' : '?/rooms'}
-			use:enhance={saveRooms}
-		>
+		<form class="spread" method="POST" action="?/cleared" use:enhance={saveDrawn}>
 			<PlanInput {plan} />
-			<input type="hidden" name={marking ? 'pieces' : 'rooms'} value={JSON.stringify(draft)} />
-			{#if room !== null && draft[room] && marking}
-				<button type="button" class="link tap" onclick={removeRoom}>
+			<input type="hidden" name="pieces" value={JSON.stringify(draft)} />
+			{#if room !== null && draft[room]}
+				<button type="button" class="link tap" onclick={removeDrawn}>
 					{m.fit_drawn_remove({ name: draft[room].name })}
-				</button>
-			{:else if room !== null && draft[room]}
-				<label>
-					{m.fit_room_name()}
-					<input
-						bind:value={draft[room].name}
-						bind:this={roomName}
-						maxlength={MAX_ROOM_NAME}
-						autocomplete="off"
-						aria-invalid={roomNameWrong ? true : undefined}
-						aria-describedby={roomNameWrong ? 'fit-room-name-error' : undefined}
-					/>
-				</label>
-				{#if roomNameWrong}
-					<p class="error" role="alert" id="fit-room-name-error">{m.fit_room_name_error()}</p>
-				{/if}
-				<p class="check">{roomSize(draft[room])}</p>
-				{#if !isBalcony(draft[room].name)}
-					<button
-						type="button"
-						class="link tap"
-						onclick={() => {
-							if (draft && room !== null) draft[room].name = m.fit_room_balcony_name();
-							roomName?.focus();
-						}}
-					>
-						{m.fit_room_is_balcony()}
-					</button>
-				{/if}
-				<button type="button" class="link tap" onclick={removeRoom}>
-					{m.fit_room_remove({ name: draft[room].name })}
 				</button>
 			{:else}
 				<p class="muted" tabindex="-1" {@attach lands('choose')}>
-					{marking
-						? draft.length > 0
-							? m.fit_drawn_choose()
-							: m.fit_drawn_none()
-						: m.fit_room_choose()}
+					{draft.length > 0 ? m.fit_drawn_choose() : m.fit_drawn_none()}
 				</p>
 			{/if}
-			{#if form && (('roomsProblem' in form && form.roomsProblem) || ('clearedProblem' in form && form.clearedProblem))}
+			{#if form && 'clearedProblem' in form && form.clearedProblem}
 				<p class="error" role="alert">{m.error_generic()}</p>
 			{/if}
 			<div>
-				<button type="button" class="secondary" onclick={addRoom}>
-					{marking ? m.fit_drawn_add() : m.fit_room_add()}
+				<button type="button" class="secondary" onclick={addDrawn}>
+					{m.fit_drawn_add()}
 				</button>
 			</div>
 			<div class="bar buttons">
-				<button type="submit">{marking ? m.fit_drawn_save() : m.fit_rooms_save()}</button>
+				<button type="submit">{m.fit_drawn_save()}</button>
 				<button type="button" class="secondary" onclick={stopCorrecting}>
 					{m.fit_cancel()}
 				</button>
@@ -1544,6 +1481,7 @@
 		<OpeningTools
 			{openings}
 			{plan}
+			size={(area: Room) => roomSize(area)}
 			onaim={() => void board?.startAim()}
 			onstop={stopOpenings}
 			onsaved={() => {
@@ -1746,7 +1684,7 @@
 	<!-- Also while AI reads: what the member draws wins over what it finds. -->
 	{#if rooms.length === 0}
 		<div class="needs">
-			<button type="button" class="secondary" onclick={() => correct('rooms')}>
+			<button type="button" class="secondary" onclick={correctOpenings}>
 				{m.fit_rooms_draw()}
 			</button>
 			{#if data.ai && read.status === 'failed' && read.again}
@@ -1763,10 +1701,14 @@
 		<ul class="fixes">
 			{#if rooms.length > 0}
 				<li>
-					<h3>{m.fix_rooms()}</h3>
+					<h3>{m.opening_title()}</h3>
 					<p class="muted small">
-						{#if data.rooms}{m.fit_rooms_yours()}{:else}<AiMark />{m.fit_rooms_ai()}{/if}
+						{#if leftOver}{leftOver}{:else if data.rooms || data.own.windows || data.own.doors}{m.fix_plan_yours()}{:else}<AiMark
+							/>{m.fix_plan_ai()}{/if}
 					</p>
+					<button type="button" class="link tap" onclick={correctOpenings}>
+						{m.fix_plan_correct()}
+					</button>
 					{#if !in3d && !inPhoto}
 						<label class="switch">
 							<input type="checkbox" bind:checked={showRooms} />
@@ -1788,26 +1730,7 @@
 							{/each}
 						</ul>
 					</details>
-					<button type="button" class="link tap" onclick={() => correct('rooms')}>
-						{m.fit_rooms_correct()}
-					</button>
 				</li>
-				{#if drawingCm}
-					<li>
-						<h3>{m.fix_openings()}</h3>
-						<p class="muted small">
-							{leftOver ||
-								(data.own.windows || data.own.doors
-									? m.fix_openings_yours()
-									: (windows?.length ?? 0) + doors.length > 0
-										? m.fix_openings_ai()
-										: m.fix_openings_none())}
-						</p>
-						<button type="button" class="link tap" onclick={correctOpenings}>
-							{m.fix_openings_correct()}
-						</button>
-					</li>
-				{/if}
 				<li>
 					<h3>{m.fix_measures()}</h3>
 					<p class="muted small">{byMeasure ? m.fit_measured() : m.fix_measures_none()}</p>
@@ -1860,7 +1783,7 @@
 						<p class="muted small"><AiMark />{m.fit_drawn_ai()}</p>
 					{/if}
 				</div>
-				<button type="button" class="link tap" onclick={() => correct('drawn')}>
+				<button type="button" class="link tap" onclick={correctDrawn}>
 					{drawn.length > 0 ? m.fit_drawn_correct() : m.fit_drawn_mark()}
 				</button>
 			</li>
@@ -2023,11 +1946,18 @@
 		onmove={shift}
 		rooms={measuring ? [] : (draft ?? rooms)}
 		measured={draft ? [] : measured}
-		showRooms={showRooms && !(openings.open && !data.mirrored)}
+		showRooms={showRooms && !openings.open}
 		mirrored={data.mirrored}
 		things={openings.open ? openings.things : null}
 		bind:thing={openings.chosen}
 		onthing={(id: string, to: Point, done: boolean) => openings.move(id, to, done)}
+		note={openings.isCut
+			? m.opening_balcony_cut()
+			: openings.thing?.kind === 'balcony' && openings.walls.now < 0
+				? m.opening_balcony_off()
+				: ''}
+		onstretch={(id: string, corner: 0 | 1, to: Point, done: boolean) =>
+			openings.stretch(id, corner, to, done)}
 		onstep={(id: string, way: Way, cm: number, done: boolean) => openings.step(id, way, cm, done)}
 		canstep={(id: string, way: Way, cm: number) => openings.canStep(id, way, cm)}
 		{marks}

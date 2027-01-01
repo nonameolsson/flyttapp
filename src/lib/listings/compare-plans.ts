@@ -144,11 +144,14 @@ export function scaledPlan(
 		})
 	];
 	const [x, y] = [AROUND_CM / drawingCm, (AROUND_CM / drawingCm) * ratio];
+	// No farther than the drawing goes, unless a balcony is outside it.
+	const from = (at: number, by: number) => Math.min(at, Math.max(0, at - by));
+	const to = (at: number, by: number) => Math.max(at, Math.min(1, at + by));
 	const part = {
-		x1: Math.max(0, Math.min(...boxes.map(({ x1 }) => x1)) - x),
-		y1: Math.max(0, Math.min(...boxes.map(({ y1 }) => y1)) - y),
-		x2: Math.min(1, Math.max(...boxes.map(({ x2 }) => x2)) + x),
-		y2: Math.min(1, Math.max(...boxes.map(({ y2 }) => y2)) + y)
+		x1: from(Math.min(...boxes.map(({ x1 }) => x1)), x),
+		y1: from(Math.min(...boxes.map(({ y1 }) => y1)), y),
+		x2: to(Math.max(...boxes.map(({ x2 }) => x2)), x),
+		y2: to(Math.max(...boxes.map(({ y2 }) => y2)), y)
 	};
 	return {
 		rooms,

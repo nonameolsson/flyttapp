@@ -17,6 +17,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { hasBack } from '#lib/plan-model.ts';
 import {
 	cornersOf,
+	cornersOfBox,
 	placeLabels,
 	placeName,
 	type Box,
@@ -266,6 +267,12 @@ function drawDrawing(
 	);
 	page.drawImage(image, paper(picture.part));
 	page.pushOperators(popGraphicsState());
+	// A balcony that a member has put outside the landlord's picture is not drawn on it.
+	for (const { x1, y1, x2, y2 } of around) {
+		if (x1 >= 0 && y1 >= 0 && x2 <= 1 && y2 <= 1) continue;
+		const corners = cornersOfBox({ x1, y1, x2, y2 }).map(onPage);
+		outline(page, corners, { width: 0.8, closed: true });
+	}
 
 	const shapes = pieces.map(({ piece, place }): Shape => ({
 		...onPage(place),

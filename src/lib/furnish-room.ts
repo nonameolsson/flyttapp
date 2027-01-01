@@ -1,6 +1,6 @@
 import { cornerParts, isCornerSofa, type Arm } from '#lib/corner-sofa.ts';
 import {
-	onDrawing,
+	byDrawing,
 	reach,
 	roomAt,
 	type Furniture,
@@ -1445,7 +1445,7 @@ export function onPlan({
 }: Pick<RoomIn, 'home' | 'room' | 'drawingCm' | 'ratio'>) {
 	const floor = home.floors[room];
 	return ({ box, turn }: { box: Point; turn: number }): Place => ({
-		...onDrawing({
+		...byDrawing({
 			x: (floor.x1 * 100 + box.x) / drawingCm,
 			y: ((floor.z1 * 100 + box.y) / drawingCm) * ratio
 		}),

@@ -1,7 +1,12 @@
 import {
 	doorKey,
 	lengthInCm,
+	MAX_ROOMS,
+	movedRoom,
+	OUTSIDE,
+	newRoom,
 	parseDoorWidth,
+	resizedRoom,
 	type PlanDoor,
 	type Point,
 	type Room
@@ -10,12 +15,15 @@ import { m } from '#lib/paraglide/messages.js';
 import type { KeptOpenings, OpeningsDraft as Draft } from '#lib/kept-openings.ts';
 import { doorName } from '#lib/plan-doors.ts';
 import { DOOR_M, isBalcony, type HomeModel, type Line } from '#lib/plan-model.ts';
+import { likelyFront } from '#lib/plan-way.ts';
 import {
+	balconySpot,
 	balconyWalls,
 	doorBox,
 	doorOn,
 	doorWalls,
 	freeSpot,
+	isNearWall,
 	leftOut,
 	MAX_OPENINGS,
 	middleOf,
@@ -32,6 +40,8 @@ import {
 	windowOn,
 	windowWalls,
 	withBalcony,
+	withNewBalcony,
+	withRoomSides,
 	type Drawing,
 	type Wall,
 	type Way
@@ -42,9 +52,13 @@ type Before = { id: string; draft: Draft; home: HomeModel };
 type Step = { draft: Draft; before: Before | null; chosen: string | null };
 /** Changes of the same kind this close are undone together. */
 const ROW_MS = 1_000;
+/** A room this near a wall is a balcony on that wall. */
+const BESIDE_M = 1;
+/** Only a balcony may be outside the drawing: the home itself is on it. */
+const outOf = ({ name }: Room) => (isBalcony(name) ? OUTSIDE : 0);
 
-type Kind = 'window' | 'door' | 'balcony';
-/** Something on a wall, as the drawing shows it and the tools name it. */
+type Kind = 'room' | 'window' | 'door' | 'balcony';
+/** A room, or something on a wall, as the drawing shows it and the tools name it. */
 export type Thing = {
 	id: string;
 	kind: Kind;
@@ -82,9 +96,9 @@ const SIDE = {
 };
 
 /**
- * Windows, doors and the balcony while a member corrects them (issue #399, spec 7.21). What is
- * moved goes to the nearest wall, so a drag need not be exact, and nothing is saved until the
- * member says so.
+ * Rooms, windows, doors and the balcony while a member corrects them, all at once (issue #399,
+ * spec 7.21). A room goes where it is put; the rest goes to the nearest wall, so a drag need not
+ * be exact. Nothing is saved until the member says so.
  */
 export class Openings {
 	#from: From;
@@ -164,13 +178,17 @@ export class Openings {
 			: null
 	);
 
+	/** It goes on with the last change, and is undone together with it. */
+	#isRow(key: string) {
+		const last = this.#last;
+		return last?.key === key && (last.isGoing || performance.now() - last.when < ROW_MS);
+	}
 	/** Every change goes through here, so that it can be undone; `done` once it is let go of. */
 	#change(key: string, draft: Draft, before: Before | null = null, done = true) {
 		const now = this.#draft;
 		if (!now) return;
 		const when = performance.now();
-		const last = this.#last;
-		const isSame = last?.key === key && (last.isGoing || when - last.when < ROW_MS);
+		const isSame = this.#isRow(key);
 		if (JSON.stringify(now) === JSON.stringify(draft)) {
 			if (isSame) this.#last = { key, when, isGoing: !done };
 			return;
@@ -285,25 +303,22 @@ export class Openings {
 				n
 			};
 		});
-		const balconies = draft.rooms.flatMap(({ name, x1, y1, x2, y2 }, i): Thing[] =>
-			isBalcony(name)
-				? [
-						{
-							id: `balcony-${i}`,
-							kind: 'balcony',
-							label: name,
-							moves: m.opening_move({ name }),
-							aimed: m.opening_balcony_aim(),
-							at: middleOf({ x1, y1, x2, y2 }),
-							box: { x1, y1, x2, y2 },
-							left: false,
-							n: null
-						}
-					]
-				: []
-		);
+		const rooms = draft.rooms.map(({ name, x1, y1, x2, y2 }, i): Thing => {
+			const label = name.trim() || m.fit_room_new();
+			return {
+				id: `room-${i}`,
+				kind: isBalcony(name) ? 'balcony' : 'room',
+				label,
+				moves: m.opening_move({ name: label }),
+				aimed: isBalcony(name) ? m.opening_balcony_aim() : m.fit_aim_how({ name: label }),
+				at: middleOf({ x1, y1, x2, y2 }),
+				box: { x1, y1, x2, y2 },
+				left: false,
+				n: null
+			};
+		});
 		// What is small lies over what is large.
-		return [...balconies, ...windows, ...doors];
+		return [...rooms, ...windows, ...doors];
 	});
 	readonly thing = $derived(this.things.find(({ id }) => id === this.chosen) ?? null);
 	readonly missing = $derived(this.things.filter(({ left }) => left));
@@ -311,6 +326,7 @@ export class Openings {
 	#wallsFor({ id, kind }: Pick<Thing, 'id' | 'kind'>): Wall[] {
 		if (kind === 'window') return this.#windowWalls;
 		if (kind === 'door') return this.#doorWalls;
+		if (kind === 'room') return [];
 		const [drawing, home] = [this.#drawing, this.#unmoved(id)?.home];
 		return drawing && home ? balconyWalls(home, this.#roomOf(id), drawing) : [];
 	}
@@ -335,7 +351,10 @@ export class Openings {
 		const [thing, drawing] = [this.thing, this.#drawing];
 		if (!thing || !drawing) return { now: -1, all: [] as string[] };
 		const walls = this.#wallsFor(thing);
-		const now = thing.left ? null : wallAt(walls, thing.at, drawing);
+		const nearest = thing.left ? null : wallAt(walls, thing.at, drawing);
+		const isOn =
+			thing.kind !== 'balcony' || (nearest && this.#isBeside(thing.id, nearest, drawing));
+		const now = isOn ? nearest : null;
 		return {
 			now: now ? walls.indexOf(now) : -1,
 			all: walls.map((wall) => this.#wallText(walls, wall))
@@ -348,7 +367,7 @@ export class Openings {
 			this.#put(thing, wall, middleOn(wall, drawing), `wall ${thing.id}`);
 	}
 
-	/** To the wall nearest a spot on the drawing. */
+	/** A room goes to a spot on the drawing, and anything else to the wall nearest it. */
 	move(id: string, to: Point, done = true) {
 		const [thing, drawing] = [this.things.find((one) => one.id === id), this.#drawing];
 		if (!thing || !drawing) return;
@@ -358,8 +377,83 @@ export class Openings {
 			if (done && this.#last) this.#last.isGoing = false;
 			return;
 		}
+		if (thing.kind === 'room') {
+			this.#changeRoom(
+				id,
+				(room) => {
+					const [w, h] = [room.x2 - room.x1, room.y2 - room.y1];
+					return movedRoom(room, { x: to.x - w / 2, y: to.y - h / 2 }, outOf(room));
+				},
+				`move ${id}`,
+				done
+			);
+			return;
+		}
 		const wall = wallAt(this.#wallsFor(thing), to, drawing);
 		if (wall) this.#put(thing, wall, to, `move ${id}`, done);
+	}
+	#changeRoom(id: string, change: (room: Room) => Room, key: string, done = true) {
+		const [draft, drawing, i] = [this.#draft, this.#drawing, this.#roomOf(id)];
+		if (!draft?.rooms[i] || !drawing) return;
+		const room = change(draft.rooms[i]);
+		// From where this drag began, so that its steps do not leave a window behind.
+		const from = (this.#isRow(key) && this.#past.at(-1)?.draft) || draft;
+		const { windows, doors } = withRoomSides(
+			from.rooms,
+			i,
+			room,
+			from.windows.map(({ line }) => line),
+			from.doors.map(({ at }) => at),
+			drawing
+		);
+		const next: Draft = {
+			rooms: draft.rooms.with(i, room),
+			windows: from.windows.map((one, n) => ({ ...one, line: windows[n] })),
+			doors: from.doors.map((one, n) => ({ ...one, at: doors[n] }))
+		};
+		this.#change(key, next, null, done);
+	}
+	/** A corner of a room or a balcony to another spot. */
+	stretch(id: string, corner: 0 | 1, to: Point, done = true) {
+		this.#changeRoom(
+			id,
+			(room) => resizedRoom(room, corner, to, outOf(room)),
+			`corner ${corner} ${id}`,
+			done
+		);
+	}
+	rename(id: string, name: string) {
+		this.#changeRoom(id, (room) => ({ ...room, name }), `name ${id}`);
+	}
+	/** The chosen room's own name, as it is typed. */
+	readonly name = $derived.by(() => {
+		const [draft, id] = [this.#draft, this.chosen];
+		return (id?.startsWith('room-') && draft?.rooms[this.#roomOf(id)]?.name) || '';
+	});
+	/** A room without a name, which cannot be saved. */
+	readonly nameless = $derived.by(() => {
+		const i = this.#draft?.rooms.findIndex(({ name }) => name.trim() === '') ?? -1;
+		return i < 0 ? null : `room-${i}`;
+	});
+	#isBeside(id: string, wall: Wall, drawing: Drawing, room = this.#draft?.rooms[this.#roomOf(id)]) {
+		if (!room) return false;
+		const [w, d] = [room.x2 - room.x1, (room.y2 - room.y1) / drawing.ratio];
+		const half = (Math.min(w, d) * drawing.drawingCm) / 200;
+		return isNearWall(wall, middleOf(room), half + BESIDE_M, drawing);
+	}
+	/** A room that is a balcony goes to the wall beside it, as it is rarely drawn right up to one. */
+	toBalcony(id: string) {
+		const [now, drawing, i] = [this.#draft, this.#drawing, this.#roomOf(id)];
+		if (!now?.rooms[i] || !drawing) return;
+		const room = { ...now.rooms[i], name: m.fit_room_balcony_name() };
+		const draft = { ...now, rooms: now.rooms.with(i, room) };
+		const home = this.#modelOf(draft);
+		const key = `balcony ${id}`;
+		const at = middleOf(room);
+		const wall = home && wallAt(balconyWalls(home, i, drawing), at, drawing);
+		if (home && wall && this.#isBeside(id, wall, drawing, room))
+			this.#putBalcony(id, wall, at, drawing, key, true, { id, draft, home });
+		else this.#change(key, draft);
 	}
 
 	/** One press on an arrow: along the wall, or to the next wall in its direction. */
@@ -424,8 +518,15 @@ export class Openings {
 					};
 		this.#change(key, next, null, done);
 	}
-	#putBalcony(id: string, wall: Wall, to: Point, drawing: Drawing, key: string, done: boolean) {
-		const before = this.#unmoved(id);
+	#putBalcony(
+		id: string,
+		wall: Wall,
+		to: Point,
+		drawing: Drawing,
+		key: string,
+		done: boolean,
+		before = this.#unmoved(id)
+	) {
 		if (!before) return;
 		const [{ draft, home }, i] = [before, this.#roomOf(id)];
 		const rooms = movedBalcony(draft.rooms, home, i, wall, to, drawing);
@@ -444,12 +545,46 @@ export class Openings {
 
 	readonly isFull = $derived({
 		window: (this.#draft?.windows.length ?? 0) >= MAX_OPENINGS,
-		door: (this.#draft?.doors.length ?? 0) >= MAX_OPENINGS
+		door: (this.#draft?.doors.length ?? 0) >= MAX_OPENINGS,
+		room: (this.#draft?.rooms.length ?? 0) >= MAX_ROOMS,
+		balcony: (this.#draft?.rooms.length ?? 0) >= MAX_ROOMS
 	});
-	/** A new one, on the longest wall with room for it until a member says where. */
-	add(kind: 'window' | 'door'): boolean {
+	/** There are rooms, and so walls for the rest to be on. */
+	readonly hasWalls = $derived(this.#windowWalls.length > 0);
+	#addRoom(name: string) {
+		const draft = this.#draft;
+		if (!draft) return false;
+		const id = `room-${draft.rooms.length}`;
+		this.#change(`add ${id}`, { ...draft, rooms: [...draft.rooms, newRoom(name, draft.rooms)] });
+		this.chosen = id;
+		return true;
+	}
+	/** Outside the door that has nothing outside it, where there is one. */
+	#addBalcony(drawing: Drawing) {
+		const [draft, home] = [this.#draft, this.#home];
+		const name = m.fit_room_balcony_name();
+		if (!draft || !home) return this.#addRoom(name);
+		const { balcony, ...fresh } = withNewBalcony(draft.rooms, home, name, drawing);
+		const front = draft.doors.findIndex(({ isFront }) => isFront);
+		const spot = balconySpot(
+			home,
+			balconyWalls(fresh.home, balcony, drawing),
+			front < 0 ? likelyFront(home) : front,
+			drawing
+		);
+		if (!spot) return this.#addRoom(name);
+		const id = `room-${balcony}`;
+		const before = { id, draft: { ...draft, rooms: fresh.rooms }, home: fresh.home };
+		this.#putBalcony(id, spot.wall, spot.at, drawing, `add ${id}`, true, before);
+		this.chosen = id;
+		return true;
+	}
+	/** A new one, where it most likely is until a member says where. */
+	add(kind: Kind): boolean {
 		const [draft, drawing] = [this.#draft, this.#drawing];
 		if (!draft || !drawing || this.isFull[kind]) return false;
+		if (kind === 'room') return this.#addRoom(m.fit_room_new());
+		if (kind === 'balcony') return this.#addBalcony(drawing);
 		const cm = kind === 'window' ? NEW_WINDOW_CM : DOOR_M * 100;
 		const walls = kind === 'window' ? this.#windowWalls : this.#doorWalls;
 		const taken = [
@@ -486,8 +621,14 @@ export class Openings {
 		if (!this.#draft) return;
 		const { windows, doors, rooms } = this.#draft;
 		const others = <T extends { id: string }>(all: T[]) => all.filter((one) => one.id !== id);
-		this.#change(`remove ${id}`, { rooms, windows: others(windows), doors: others(doors) });
-		if (this.chosen === id) this.chosen = null;
+		const isRoom = id.startsWith('room-');
+		this.#change(`remove ${id}`, {
+			rooms: isRoom ? rooms.toSpliced(this.#roomOf(id), 1) : rooms,
+			windows: others(windows),
+			doors: others(doors)
+		});
+		// Rooms are known by their order, so another one may have its id now.
+		if (isRoom || this.chosen === id) this.chosen = null;
 	}
 
 	/** The chosen one's width in cm; null for a door that nobody has measured. */

@@ -5,12 +5,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { DOOR_M } from '#lib/plan-model.ts';
 	import type { Openings } from './openings.svelte.ts';
+	import { MAX_ROOM_NAME, type Room } from '#lib/furniture.ts';
 	import PlanInput from './PlanInput.svelte';
 
-	/** Under the drawing while windows, doors and the balcony are corrected (issue #399, spec 7.21). */
+	/** Under the drawing while rooms, windows, doors and the balcony are corrected (issue #399, spec 7.21). */
 	let {
 		openings,
 		plan,
+		size,
 		onaim,
 		onstop,
 		onsaved,
@@ -18,6 +20,8 @@
 	}: {
 		openings: Openings;
 		plan: string;
+		/** A room's size in words, as the scale has it. */
+		size: (area: Room) => string;
 		/** The next tap on the drawing says where the chosen one is. */
 		onaim: () => void;
 		onstop: () => void;
@@ -45,8 +49,24 @@
 			if (type === 'success') onsaved();
 		}
 	});
-	function add(kind: 'window' | 'door') {
+	const isArea = $derived(thing?.kind === 'room' || thing?.kind === 'balcony');
+	/** Saving was tried with a room that has no name. */
+	let unnamed = $state(false);
+	let nameField = $state<HTMLInputElement>();
+	const nameWrong = $derived(unnamed && openings.nameless === thing?.id);
+	const ADDS = [
+		{ kind: 'window', text: m.opening_add_window, label: m.opening_window_add },
+		{ kind: 'door', text: m.opening_add_door, label: m.opening_door_add },
+		{ kind: 'balcony', text: m.opening_add_balcony, label: m.opening_balcony_add },
+		{ kind: 'room', text: m.opening_add_room, label: m.fit_room_add }
+	] as const;
+	function add(kind: (typeof ADDS)[number]['kind']) {
 		if (openings.add(kind)) onaim();
+	}
+	/** The button went with what it changed. */
+	function toBalcony(id: string) {
+		openings.toBalcony(id);
+		void tick().then(() => nameField?.focus({ preventScroll: true }));
 	}
 	function remove(id: string) {
 		if (wrong === id) wrong = null;
@@ -68,23 +88,24 @@
 </script>
 
 {#snippet adds()}
-	<div class="buttons">
-		<button
-			type="button"
-			class="secondary"
-			disabled={openings.isFull.window}
-			onclick={() => add('window')}
-		>
-			{m.opening_window_add()}
-		</button>
-		<button
-			type="button"
-			class="secondary"
-			disabled={openings.isFull.door}
-			onclick={() => add('door')}
-		>
-			{m.opening_door_add()}
-		</button>
+	<div class="adds" role="group" aria-labelledby="opening-add">
+		<p id="opening-add">{m.opening_add()}</p>
+		<div class="buttons">
+			{#each ADDS as { kind, text, label } (kind)}
+				<!-- Without rooms there is no wall for the rest. -->
+				{#if kind === 'room' || openings.hasWalls}
+					<button
+						type="button"
+						class="secondary"
+						aria-label={label()}
+						disabled={openings.isFull[kind]}
+						onclick={() => add(kind)}
+					>
+						{text()}
+					</button>
+				{/if}
+			{/each}
+		</div>
 	</div>
 {/snippet}
 
@@ -97,6 +118,12 @@
 		if (wrong !== null) {
 			openings.chosen = wrong;
 			void tick().then(() => widthField?.focus());
+			return input.cancel();
+		}
+		if (openings.nameless) {
+			unnamed = true;
+			openings.chosen = openings.nameless;
+			void tick().then(() => nameField?.focus());
 			return input.cancel();
 		}
 		if (!openings.unsaved) {
@@ -115,55 +142,91 @@
 	{#if !thing}{@render adds()}{/if}
 	{#if thing}
 		{#if thing.left}<p>{m.opening_no_wall()}</p>{/if}
-		{#if thing.kind === 'balcony'}<p class="muted small">{m.opening_balcony_how()}</p>{/if}
-		<div role="status" class="hint">
-			{#if openings.isCut}<p>{m.opening_balcony_cut()}</p>{/if}
-		</div>
-		<div class="fields">
-			<label>
-				{m.opening_wall()}
-				<select
-					value={String(openings.walls.now)}
-					onchange={(event) => openings.toWall(Number(event.currentTarget.value))}
-				>
-					{#if openings.walls.now < 0}<option value="-1">{m.opening_wall_choose()}</option>{/if}
-					{#each openings.walls.all as wall, i (i)}<option value={String(i)}>{wall}</option>{/each}
-				</select>
-			</label>
-			{#if thing.kind !== 'balcony'}
-				{#key `${thing.id} ${openings.undone}`}
-					<label>
-						{m.opening_width()}
-						<input
-							value={openings.width ?? ''}
-							placeholder={thing.kind === 'door' ? String(DOOR_M * 100) : undefined}
-							inputmode="decimal"
-							autocomplete="off"
-							bind:this={widthField}
-							aria-invalid={wrong === thing.id ? true : undefined}
-							aria-describedby={wrong === thing.id ? 'opening-width-error' : undefined}
-							oninput={(event) => {
-								// Half a number is no mistake: that is said once the field is left.
-								if (openings.resize(event.currentTarget.value)) wrong = null;
-							}}
-							onchange={(event) => {
-								wrong = openings.resize(event.currentTarget.value) ? null : thing.id;
-							}}
-						/>
-					</label>
-				{/key}
-			{/if}
-		</div>
+		{#if isArea}
+			<p class="muted small">
+				{thing.kind === 'balcony' ? m.opening_balcony_how() : m.opening_room_how()}
+			</p>
+		{/if}
+		{#if thing.kind !== 'room'}<div class="fields">
+				<label>
+					{m.opening_wall()}
+					<select
+						value={String(openings.walls.now)}
+						onchange={(event) => openings.toWall(Number(event.currentTarget.value))}
+					>
+						{#if openings.walls.now < 0}<option value="-1">{m.opening_wall_choose()}</option>{/if}
+						{#each openings.walls.all as wall, i (i)}<option value={String(i)}>
+								{wall}
+							</option>{/each}
+					</select>
+				</label>
+				{#if thing.kind !== 'balcony'}
+					{#key `${thing.id} ${openings.undone}`}
+						<label>
+							{m.opening_width()}
+							<input
+								value={openings.width ?? ''}
+								placeholder={thing.kind === 'door' ? String(DOOR_M * 100) : undefined}
+								inputmode="decimal"
+								autocomplete="off"
+								bind:this={widthField}
+								aria-invalid={wrong === thing.id ? true : undefined}
+								aria-describedby={wrong === thing.id ? 'opening-width-error' : undefined}
+								oninput={(event) => {
+									// Half a number is no mistake: that is said once the field is left.
+									if (openings.resize(event.currentTarget.value)) wrong = null;
+								}}
+								onchange={(event) => {
+									wrong = openings.resize(event.currentTarget.value) ? null : thing.id;
+								}}
+							/>
+						</label>
+					{/key}
+				{/if}
+			</div>{/if}
 		{#if wrong === thing.id}
 			<p class="error" role="alert" id="opening-width-error" {@attach inSight}>
 				{thing.kind === 'door' ? m.way_width_error() : m.opening_width_error()}
 			</p>
 		{/if}
-		{#if thing.kind !== 'balcony'}
-			<button type="button" class="link tap" onclick={() => remove(thing.id)}>
-				{thing.kind === 'window' ? m.opening_window_remove() : m.opening_door_remove()}
-			</button>
+		{#if isArea}
+			<div class="fields">
+				<label>
+					{m.fit_room_name()}
+					<input
+						value={openings.name}
+						bind:this={nameField}
+						maxlength={MAX_ROOM_NAME}
+						autocomplete="off"
+						aria-invalid={nameWrong ? true : undefined}
+						aria-describedby={nameWrong ? 'opening-name-error' : 'opening-size'}
+						oninput={(event) => openings.rename(thing.id, event.currentTarget.value)}
+					/>
+				</label>
+				<p class="size" id="opening-size">{size({ ...thing.box, name: '' })}</p>
+			</div>
+			{#if nameWrong}
+				<p class="error" role="alert" id="opening-name-error" {@attach inSight}>
+					{m.fit_room_name_error()}
+				</p>
+			{/if}
 		{/if}
+		<div class="buttons">
+			{#if thing.kind === 'room'}
+				<button type="button" class="link tap" onclick={() => toBalcony(thing.id)}>
+					{m.fit_room_is_balcony()}
+				</button>
+			{/if}
+			<button type="button" class="link tap" onclick={() => remove(thing.id)}>
+				{thing.kind === 'window'
+					? m.opening_window_remove()
+					: thing.kind === 'door'
+						? m.opening_door_remove()
+						: thing.kind === 'balcony'
+							? m.opening_balcony_remove()
+							: m.opening_room_remove()}
+			</button>
+		</div>
 	{/if}
 
 	{#if openings.missing.length > 0}
@@ -219,8 +282,31 @@
 		display: contents;
 	}
 
-	.hint:empty {
-		display: none;
+	.adds {
+		display: grid;
+		gap: 0.35rem;
+	}
+
+	.adds p {
+		font-weight: 700;
+	}
+
+	.fields .size {
+		padding-block: 0.6rem;
+		font-weight: 700;
+	}
+
+	/* All four on one row on a phone. */
+	.adds .secondary {
+		flex: 1 0 auto;
+		padding-inline: 0.6rem;
+	}
+
+	@media (min-width: 40rem) {
+		.adds .secondary {
+			flex: none;
+			padding-inline: 1rem;
+		}
 	}
 
 	.fields {
