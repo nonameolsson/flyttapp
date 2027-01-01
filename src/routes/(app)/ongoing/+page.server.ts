@@ -8,7 +8,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, parent }) => {
 	const me = locals.user!.id;
 	const [homes, preferences, viewings, members, { areas }] = await Promise.all([
-		loadOngoing(locals.supabase),
+		loadOngoing(locals.supabase, me),
 		locals.supabase.from('user_preferences').select('*').eq('user_id', me).single(),
 		// "Time for the viewing" (spec 7.15).
 		upcomingViewings(locals.supabase),

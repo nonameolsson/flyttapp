@@ -11,6 +11,13 @@ Under brevet till hyresvärden står nu knapparna som kopierar och skickar det f
 Raden Er ansökan visar hur många anteckningar ni har, i stället för början av den senaste. Historik säger vad som hände senast, utan att du öppnar den.
 
 Spec: 7.2, 7.6.
+## 2027-01-01 — Added — Fråga varandra om en bostad
+
+Du kan fråga den andra i hushållet vad den tycker om en bostad, och svaret ges med ett tryck.
+
+Tryck på Mer och sedan Fråga på bostadens sida. Frågan följer var ni är: om ni vill se bostaden, gå vidare efter visningen eller tacka ja till ett erbjudande. Den som får frågan får en notis och ser den i På gång, och bostadens sida visar vad ni båda tycker. Ett svar ändrar inget annat, och en fråga går att ta tillbaka.
+
+Spec: 7.3, 7.4, 7.15. Page: /ongoing.
 
 ## 2027-01-01 — Improved — Färre saker att fälla ut på en bostads sida
 

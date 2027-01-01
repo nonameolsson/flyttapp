@@ -1245,6 +1245,21 @@ export type Database = {
 					}
 				];
 			};
+			/** What each member thinks of a home (spec 7.3); written only by ask_opinion() and its kin. */
+			listing_opinion: {
+				Row: ListingOpinionRow;
+				Insert: never;
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'listing_opinion_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			/** The household's shared checklist and questions for a viewing (spec 7.15). */
 			signing_check: {
 				Row: {
@@ -2061,6 +2076,13 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			/** Questions and answers about homes a member has not been told of yet; only the server reads it. */
+			opinion_notice: {
+				Row: OpinionNoticeRow;
+				Insert: OpinionNoticeRow;
+				Update: never;
+				Relationships: [];
+			};
 			finance_profile: {
 				Row: FinanceProfileRow;
 				Insert: { user_id: string } & FinanceFields;
@@ -2516,6 +2538,25 @@ export type Database = {
 			pending_note_notices: {
 				Args: { p_listing?: string | null; p_done?: boolean };
 				Returns: PendingNoteRecipient[];
+			};
+			/** Questions and answers about homes that are ready to be told (spec 7.4); only the server calls it. */
+			pending_opinion_notices: {
+				Args: { p_listing?: string | null };
+				Returns: PendingOpinionRecipient[];
+			};
+			ask_opinion: { Args: { p_listing: string; p_stage: OpinionStage }; Returns: undefined };
+			take_back_question: {
+				Args: { p_listing: string; p_stage: OpinionStage };
+				Returns: undefined;
+			};
+			give_opinion: {
+				Args: {
+					p_listing: string;
+					p_stage: OpinionStage;
+					p_answer: OpinionAnswer;
+					p_words?: string | null;
+				};
+				Returns: undefined;
 			};
 			/** Renewal reminders for housing queues that are due now (spec 7.14). */
 			pending_queue_reminders: {
@@ -3067,7 +3108,11 @@ export type NotificationKind =
 	| 'status_change'
 	/** A source changed a followed home's rent or dates, or lists it again (spec 7.4). */
 	| 'listing_change'
-	| 'note';
+	| 'note'
+	/** The other member asks what the member thinks of a home (spec 7.4). */
+	| 'question'
+	/** The other member has answered such a question. */
+	| 'opinion';
 
 export type NotificationRow = {
 	id: string;
@@ -3186,6 +3231,44 @@ export type PendingNoteRecipient = {
 		listing: Pick<Listing, 'id' | 'title' | 'address' | 'area'>;
 		author_name: string | null;
 	}[];
+};
+
+/** What is asked about a home follows where it is: see it, go on after the viewing, or take the offer (spec 7.3). */
+export type OpinionStage = 'see' | 'go_on' | 'offer';
+export type OpinionAnswer = 'yes' | 'unsure' | 'no';
+
+export type ListingOpinionRow = {
+	listing_id: string;
+	household_id: string;
+	/** Whose opinion it is. */
+	user_id: string;
+	stage: OpinionStage;
+	answer: OpinionAnswer | null;
+	words: string | null;
+	answered_at: string | null;
+	/** The latest question to this member; open until they answer after it. */
+	asked_by: string | null;
+	asked_at: string | null;
+	noticed_at: string | null;
+};
+
+export type OpinionNoticeRow = {
+	listing_id: string;
+	stage: OpinionStage;
+	user_id: string;
+	kind: 'question' | 'opinion';
+	created_at: string;
+};
+
+/** One entry of public.pending_opinion_notices(): a member, and what they are asked or answered. */
+export type PendingOpinionRecipient = Omit<PendingNoteRecipient, 'homes'> & {
+	items: (Pick<OpinionNoticeRow, 'kind' | 'stage' | 'created_at'> & {
+		listing: Pick<Listing, 'id' | 'title' | 'address' | 'area' | 'rent_sek' | 'rooms'>;
+		other_name: string | null;
+		/** Null for a question. */
+		answer: OpinionAnswer | null;
+		words: string | null;
+	})[];
 };
 
 /** The columns of a housing queue that members set (spec 7.14). */

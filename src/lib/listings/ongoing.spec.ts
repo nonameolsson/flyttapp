@@ -31,6 +31,7 @@ const home = (id: string, fields: Partial<OngoingHome> = {}): OngoingHome => ({
 	saidYes: false,
 	letterAt: null,
 	keptWaitingAt: null,
+	asked: null,
 	otherRated: false,
 	changedBy: null,
 	score: null,
@@ -59,6 +60,34 @@ describe('sortOngoing', () => {
 			['apply', 'apply', false],
 			['when', 'when', false]
 		]);
+	});
+
+	it('asks what the other member asks, after what is for today or tomorrow and any offer', () => {
+		expect(
+			steps(
+				home('asked', { asked: 'see' }),
+				home('new', { asked: 'see', status: 'new' }),
+				home('apply', { closes_at: '2027-01-18' }),
+				home('tomorrow', { closes_at: '2027-01-16' }),
+				home('offer', { status: 'offered', answerBy: '2027-01-17' })
+			)
+		).toEqual([
+			['tomorrow', 'apply', false],
+			['offer', 'answer', false],
+			['asked', 'question', false],
+			['new', 'question', false],
+			['apply', 'apply', false]
+		]);
+	});
+
+	it('keeps a step with a day when asked, and puts the question in place of rating and deciding', () => {
+		expect(steps(home('a', { asked: 'offer', status: 'offered', answerBy: '2027-01-17' }))).toEqual(
+			[['a', 'answer', false]]
+		);
+		const seen = { status: 'viewing_booked', viewingAt: '2027-01-14T12:00:00Z' } as const;
+		expect(steps(home('a', { ...seen, asked: 'go_on' }))).toEqual([['a', 'question', false]]);
+		expect(sorted(home('a', { asked: 'see' })).saved).toEqual([]);
+		expect(steps(home('a'))).toEqual([]);
 	});
 
 	it('asks for a rating, then for a decision, and waits once they have said yes', () => {
