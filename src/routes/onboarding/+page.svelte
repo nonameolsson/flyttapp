@@ -12,6 +12,7 @@
 	import { areasNeedFetch } from '#lib/area.ts';
 	import { areaRefresh } from '#lib/listings/area-refresh.svelte.ts';
 	import { formatAmount, formatDate } from '#lib/listings/labels.ts';
+	import { isFetched } from '#lib/landlords.ts';
 	import { todayIn } from '#lib/queues.ts';
 	import {
 		EXTRA_HOME_FIELDS,
@@ -91,7 +92,7 @@
 		deviceOn = 'Notification' in window && Notification.permission === 'granted';
 	});
 
-	/** "Qasa, Boio och Ortens Bostäder" in the member's language. */
+	/** "Ortens Bostäder och Byns Hyreshus" in the member's language. */
 	function listSources(names: string[]): string {
 		return new Intl.ListFormat(getLocale(), { type: 'conjunction' }).format(names);
 	}
@@ -239,7 +240,11 @@
 		return day !== '' && day < today;
 	});
 	const pickedLandlords = $derived(
-		picked ? localLandlords(data.catalog, picked.municipality).map((l) => l.name) : []
+		picked
+			? localLandlords(data.catalog, picked.municipality)
+					.filter(isFetched)
+					.map((l) => l.name)
+			: []
 	);
 
 	// The wishes step: a used description fills the three fields in place, and
@@ -478,16 +483,12 @@
 										municipality: picked.municipality,
 										landlords: pickedLandlords.join(', ')
 									})
-								: m.onboarding_town_sources()}
+								: m.onboarding_town_sources({ place: picked.name })}
 						{:else if data.currentSources && townName === data.areas[0]}
 							<!-- The saved town, unchanged: what it fetches from now. -->
-							{m.onboarding_town_current({
-								sources: listSources([
-									...(data.currentSources.qasa ? ['Qasa'] : []),
-									'Boio',
-									...data.currentSources.landlords
-								])
-							})}
+							{data.currentSources.length > 0
+								? m.onboarding_town_current({ sources: listSources(data.currentSources) })
+								: m.onboarding_town_sources({ place: data.areas[0] })}
 						{:else}
 							{m.onboarding_town_hint()}
 						{/if}

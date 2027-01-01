@@ -168,6 +168,7 @@
 
 	<fieldset class="group">
 		<legend>{m.area_group_sources()}</legend>
+		<p class="hint">{m.area_sources_paused()}</p>
 		<div class="field">
 			<label class="checkbox">
 				<input type="checkbox" name="qasa" bind:checked={qasa} />
