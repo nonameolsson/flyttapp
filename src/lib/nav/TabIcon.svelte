@@ -7,7 +7,11 @@
 </script>
 
 <svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-	{#if name === 'find'}
+	{#if name === 'move'}
+		<!-- A moving box, its lid folding down. -->
+		<path d="M4.75 9.5v9.75h14.5V9.5M9.75 13h4.5" />
+		<path class="moving lid" d="M3.5 5.25h17V9.5h-17z" />
+	{:else if name === 'find'}
 		<g class="moving glass">
 			<circle cx="10.5" cy="10.5" r="6" />
 			<path d="m15 15 4.75 4.75" />

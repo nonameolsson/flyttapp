@@ -66,10 +66,11 @@ export type TopBarData = {
 
 const toFind = () => ({ href: resolve('/(app)'), label: m.listing_back() });
 const toOngoing = () => ({ href: resolve('/(app)/ongoing'), label: m.ongoing_back() });
+const toMove = () => ({ href: resolve('/(app)/move'), label: m.move_tab_back() });
 const toUs = () => ({ href: resolve('/(app)/us'), label: m.us_back() });
 /** Where a home leads back to when no page of the app opened it. */
 export const toHomes = (tab: Tab | null | undefined) =>
-	tab === 'ongoing' ? toOngoing() : toFind();
+	tab === 'move' ? toMove() : tab === 'ongoing' ? toOngoing() : toFind();
 const toListing = (id: string | undefined, label: string) => ({
 	href: id ? resolve('/(app)/listings/[id]', { id }) : resolve('/(app)'),
 	label
@@ -101,6 +102,7 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 					}
 				}
 			: { title: m.nav_ongoing() },
+	'/(app)/move': () => ({ title: m.nav_move() }),
 	'/(app)/us': () => ({ title: m.nav_us() }),
 	'/(app)/us/furniture': () => us(m.furniture_title()),
 	'/(app)/notifications': () => ({ title: m.notifications_title(), back: toFind() }),
@@ -149,9 +151,9 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		title: m.home_page_title(),
 		back: toListing(listing?.id, m.shortlist_home_back())
 	}),
-	'/(app)/listings/[id]/move': ({ listing }) => ({
+	'/(app)/listings/[id]/move': ({ listing, tab }) => ({
 		title: m.move_title(),
-		back: toListing(listing?.id, m.viewing_back())
+		back: tab === 'move' ? toMove() : toListing(listing?.id, m.viewing_back())
 	}),
 	'/(app)/listings/[id]/move/inspection': ({ listing }) => ({
 		title: m.inspection_title(),

@@ -12,6 +12,7 @@
 	import { inMemory, pageOpened, reloadPage } from '#lib/instant/instant.ts';
 	import SetupNudge from '#lib/install/SetupNudge.svelte';
 	import InboxLink from '#lib/notifications/InboxLink.svelte';
+	import { tabSeen } from '#lib/move-plan/tab-seen.svelte.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
 	import { COMPARE_PARAM } from '#lib/listings/compare.ts';
 	import { rememberLandlordNames } from '#lib/listings/labels.ts';
@@ -42,7 +43,7 @@
 		menuOf,
 		TAB_ROUTE,
 		tabOf as tabOfRoute,
-		TABS,
+		tabsShown,
 		type Tab
 	} from '#lib/nav/tabs.ts';
 	import { hidesTabs, pageName, PHONE_SHELL, topBar } from '#lib/nav/top-bar.ts';
@@ -72,9 +73,11 @@
 	$effect(() => whatsNew.follow(data.changelogAnchors, data.profile.changelog_seen));
 
 	// Unread notifications, in the header and on the app's icon.
-	$effect.pre(() => unread.follow(data.unreadNotifications, data.dueToday));
+	$effect.pre(() => unread.follow(data.unreadNotifications, data.dueToday, data.move));
 
 	let dueToday = $derived(browser ? unread.dueToday : data.dueToday);
+	/** The move there is a tab for (spec 7.19). */
+	let move = $derived(browser ? unread.move : data.move);
 
 	// A tapped push is marked opened by the service worker while its page loads,
 	// so the count that came with the page may still include it.
@@ -90,6 +93,9 @@
 		};
 	});
 
+	// A tab nobody asked for is marked until it is opened.
+	onMount(() => tabSeen.read(data.profile.id));
+
 	onMount(() => {
 		try {
 			dropOldBoxesCopies(localStorage);
@@ -99,6 +105,7 @@
 	});
 
 	const tabLabel: Record<Tab, () => string> = {
+		move: () => m.nav_move(),
 		find: () => m.nav_find(),
 		ongoing: () => m.nav_ongoing(),
 		us: () => m.nav_us()
@@ -109,6 +116,7 @@
 	type Address = {
 		url: { searchParams: Pick<URLSearchParams, 'get'> };
 		route: { id: string | null };
+		params?: Record<string, string | undefined> | null;
 	};
 
 	/** The tab of an open home that no page of the app opened. Only a signed one has a plan. */
@@ -119,19 +127,22 @@
 	const tabOf = (at: Address | null | undefined): Tab | null =>
 		tabOfRoute(at?.route.id, {
 			view: at?.url.searchParams.get('view'),
-			homeTab: homeTab.now ?? statusTab()
+			// The move may be over while a home opened from it is still open.
+			homeTab: (homeTab.now === 'move' && !move ? null : homeTab.now) ?? statusTab(),
+			moving: !!move && at?.params?.id === move.id
 		});
 
 	/** The feed changes its address without a navigation: `page.url` is then the old one. */
 	const shownUrl = $derived(page.shallow?.url ?? page.url);
-	const openTabNow = $derived(tabOf({ url: shownUrl, route: page.route }));
+	const openTabNow = $derived(tabOf({ url: shownUrl, route: page.route, params: page.params }));
 	// The tab the user is heading to. It lights up the moment it is tapped, so
 	// the tap is answered before the next page's data arrives.
 	const shownTab = $derived.by(() => {
 		const next = navigating.to;
 		if (!next) return openTabNow;
-		// A home on its way opens in the tab that is open.
-		return isHomePage(next.route.id) ? openTabNow : tabOf(next);
+		// A home on its way opens in the tab that is open, its moving plan in Flytten.
+		const tab = tabOf(next);
+		return isHomePage(next.route.id) && tab !== 'move' ? openTabNow : tab;
 	});
 
 	// A phone's top bar: the page's title and the way back (src/lib/nav/top-bar.ts).
@@ -557,10 +568,11 @@
 
 <!-- Load every tab's code up front: there are few, and it keeps taps quick. -->
 {#snippet tabs()}
-	{#each TABS as tab (tab)}
+	{#each tabsShown(!!move) as tab (tab)}
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in tabHref() -->
 		<a
 			href={tabHref(tab)}
+			data-tab={tab}
 			aria-current={openTabNow === tab ? 'page' : undefined}
 			data-active={shownTab === tab || undefined}
 			onclick={(event) => openTab(event, tab)}
@@ -573,6 +585,13 @@
 			{:else if tab === 'ongoing' && dueToday > 0 && page.route.id !== TAB_ROUTE.ongoing}
 				<span class="tab-new" aria-hidden="true"></span>
 				<span class="visually-hidden">{m.ongoing_due_today({ count: dueToday })}</span>
+			{:else if tab === 'move' && move && (move.due + move.late > 0 || tabSeen.isNew(move.id)) && page.route.id !== TAB_ROUTE.move}
+				<span class="tab-new" aria-hidden="true"></span>
+				<span class="visually-hidden">
+					{#if tabSeen.isNew(move.id)}{m.move_tab_new()}{/if}
+					{#if move.late > 0}{m.move_slip_late({ count: move.late })}{/if}
+					{#if move.due > 0}{m.ongoing_due_today({ count: move.due })}{/if}
+				</span>
 			{/if}
 		</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->

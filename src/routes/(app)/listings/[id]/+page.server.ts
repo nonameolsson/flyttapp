@@ -26,7 +26,7 @@ import { conditionIn } from '#lib/listings/condition.ts';
 import { summaryIn, type ShownSummary } from '#lib/listings/summary.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { aiEnabled, aiSwitchedOn } from '#lib/server/ai.ts';
-import { namesOf, planSlip, SLIP_TASK_COLUMNS } from '#lib/server/move-plan.ts';
+import { namesOf, planSlip, SLIP_TASK_COLUMNS } from '#lib/move-next.ts';
 import { todayIn } from '#lib/queues.ts';
 import { rentComparison } from '#lib/rent-comparison.ts';
 import { listingSigns } from '#lib/listings/warning-signs.ts';
@@ -319,14 +319,13 @@ export const load: PageServerLoad = async ({ locals, params, url, request }) => 
 		})),
 		queues,
 		inspected: Boolean(inspectionResult.data),
-		movePlan: movePlanResult.data && {
-			...planSlip(movePlanResult.data, listing, {
+		movePlan:
+			movePlanResult.data &&
+			planSlip(movePlanResult.data, listing, {
 				today: todayIn(preferencesResult.data.time_zone),
 				language: getLocale(),
 				reader: { me: locals.user!.id, names: namesOf(membersResult.data ?? []) }
 			}),
-			askSearch: false
-		},
 		// Reading a landlord's reply (issue #159) needs AI; without it the field is hidden.
 		// Also whether what a member says after a viewing can be tidied (issue #196).
 		replyAvailable: aiAvailable,

@@ -1,23 +1,29 @@
 /**
- * The three tabs (spec 9, DESIGN.md Navigation) and which of them a page
+ * The tabs (spec 9, DESIGN.md Navigation) and which of them a page
  * belongs to. A page keeps its address wherever it belongs: only this says
  * which tab is lit, where the phone's arrow leads without a page behind it,
  * and which section menu a wide screen shows.
  *
+ * - `move` (Flytten): the move to a signed home, first and only while there is one.
  * - `find` (Hitta): homes to go through, and what the household is looking for.
  * - `ongoing` (På gång): the homes the household has acted on.
  * - `us` (Vi): the household, its papers and its things, and the app.
  */
-export type Tab = 'find' | 'ongoing' | 'us';
+export type Tab = 'move' | 'find' | 'ongoing' | 'us';
 
 /** The page each tab starts on. */
 export const TAB_ROUTE = {
+	move: '/(app)/move',
 	find: '/(app)',
 	ongoing: '/(app)/ongoing',
 	us: '/(app)/us'
 } as const satisfies Record<Tab, string>;
 
-export const TABS: readonly Tab[] = ['find', 'ongoing', 'us'];
+export const TABS: readonly Tab[] = ['move', 'find', 'ongoing', 'us'];
+
+/** The tabs a household sees: Flytten only while there is a move (spec 7.19). */
+export const tabsShown = (moving: boolean): readonly Tab[] =>
+	moving ? TABS : TABS.filter((tab) => tab !== 'move');
 
 /** Pages under another tab than their address says. */
 const OWN: Record<string, Tab> = {
@@ -31,6 +37,7 @@ const OWN: Record<string, Tab> = {
 };
 
 const UNDER: [prefix: string, tab: Tab][] = [
+	['/(app)/move', 'move'],
 	['/(app)/ongoing', 'ongoing'],
 	['/(app)/search', 'find'],
 	['/(app)/us', 'us'],
@@ -44,17 +51,31 @@ export function isHomePage(routeId: string | null | undefined): boolean {
 	return `${routeId}/`.startsWith('/(app)/listings/[id]/');
 }
 
+/** The moving plan, the inspection and the boxes of a home. */
+const isMovingPage = (routeId: string) => `${routeId}/`.startsWith('/(app)/listings/[id]/move/');
+
 /**
  * The tab a page belongs to, or null for one that belongs to none (the
  * notifications, a landlord's vacancies).
  */
 export function tabOf(
 	routeId: string | null | undefined,
-	{ view, homeTab }: { view?: string | null; homeTab?: Tab | null } = {}
+	{
+		view,
+		homeTab,
+		moving = false
+	}: {
+		view?: string | null;
+		homeTab?: Tab | null;
+		/** The page is about the home that Flytten is about. */
+		moving?: boolean;
+	} = {}
 ): Tab | null {
 	if (!routeId) return null;
 	// The household's own homes on the map.
 	if (routeId === TAB_ROUTE.find) return view === 'saved' ? 'ongoing' : 'find';
+	// Wherever they were opened from: they are what that tab is for.
+	if (moving && isMovingPage(routeId)) return 'move';
 	if (isHomePage(routeId)) return homeTab ?? 'find';
 	return (
 		OWN[routeId] ?? UNDER.find(([prefix]) => `${routeId}/`.startsWith(`${prefix}/`))?.[1] ?? null

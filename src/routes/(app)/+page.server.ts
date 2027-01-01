@@ -24,7 +24,7 @@ import { loadEstimates } from '#lib/server/furniture-estimate.ts';
 import { FEED_LISTING_LIMIT, parseIds } from '#lib/listings/feed.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-/** The day this device last opened on På gång by itself. */
+/** The day this device last opened on På gång or Flytten by itself. */
 const OPENED_COOKIE = 'ongoing-opened';
 
 export const load: PageServerLoad = async ({ locals, parent, url, cookies, isDataRequest }) => {
@@ -37,11 +37,13 @@ export const load: PageServerLoad = async ({ locals, parent, url, cookies, isDat
 		// Something is due today: the app opens there, once a day (spec 7.3).
 		const today = todayIn('Europe/Stockholm');
 		if (params.size === 0 && cookies.get(OPENED_COOKIE) !== today) {
-			const { dueToday } = await parent();
-			if (dueToday > 0) {
+			const { dueToday, move } = await parent();
+			// Not for a late task, or it would open there every day until it is done.
+			const moving = !!move && move.due > 0;
+			if (moving || dueToday > 0) {
 				cookies.set(OPENED_COOKIE, today, { path: '/', maxAge: 86_400 });
 				// The page says why it opened there.
-				redirect(303, '/ongoing?opened=today');
+				redirect(303, moving ? '/move?opened=today' : '/ongoing?opened=today');
 			}
 		}
 	}
