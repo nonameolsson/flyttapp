@@ -143,7 +143,8 @@
 			setBusy(true);
 			// A removal waiting for its undo still takes up one of the places.
 			await settleRemoval();
-			const answer = await kept()(input);
+			// The address says which home to go back to.
+			const answer = await kept({ navigate: false })(input);
 			corrected = '';
 			return async (outcome) => {
 				await answer?.(outcome);
@@ -467,7 +468,7 @@
 	{#if form && 'edited' in form && form.edited}
 		<p class="success" role="status">{m.place_edited({ name: form.edited })}</p>
 	{/if}
-	{#if form && 'added' in form && form.added}
+	{#if form && 'added' in form && form.added && ownPlaces.some((place) => place.name === form.added)}
 		<p class="success" role="status">
 			{m.place_added({ name: form.added })}
 			{#if data.home}
