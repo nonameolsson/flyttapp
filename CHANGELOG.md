@@ -13,6 +13,13 @@ Har ni inte lagt in era möbler än står det på en bostad med planlösning att
 Platser har blivit kortare. När ni har lagt till en plats frågar sidan om restiden ska räknas i din poäng, och du svarar med ett tryck.
 
 Spec: 7.2, 7.8. Page: /search/places.
+## 2027-01-01 — Added — Lista över vem som behöver er nya adress
+
+Bland listorna för flytten kan ni nu hålla reda på vilka ni ska meddela er nya adress, och vilka som redan vet.
+
+Öppna Listor på Flytten och välj Meddela. Där står vilka som får veta genom Skatteverket, så att ni slipper höra av er till dem. Förslagen läggs till med ett tryck, och har ni var sin arbetsgivare frågar appen vems det gäller. Skriv hela adressen en gång, så finns den hos er båda, i ett färdigt meddelande att skicka till vänner och familj.
+
+Spec: 7.19, 8.
 
 ## 2027-01-01 — Added — Betyg när bara en var på visningen
 

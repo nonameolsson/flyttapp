@@ -116,9 +116,9 @@ export class ListSync {
 	};
 
 	/** `later` keeps the order of several added at once: milliseconds after now. */
-	add(list: ListName, name: string, later = 0): string {
+	add(list: ListName, name: string, later = 0, details: ItemDetails = {}): string {
 		const id = crypto.randomUUID();
-		this.#change(id, { list, name: name.trim(), added: nowText(later) });
+		this.#change(id, { ...details, list, name: name.trim(), added: nowText(later) });
 		return id;
 	}
 
