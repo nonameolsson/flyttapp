@@ -311,6 +311,19 @@ export type SharedModelPayload = {
 	model: SharedModelHome | null;
 };
 
+/** Where things go, as a link for helpers shows it (private.helper_payload()): never more. */
+export type HelperPayload = {
+	boxes: { number: number; room: string | null; fragile: boolean; heavy: boolean }[];
+	/** The rooms that boxes go to. */
+	rooms: { name: string; letter: string; tape: Tape | null }[];
+	plans: {
+		/** The drawing's width over its height; null when it is not known. */
+		ratio: number | null;
+		rooms: Json;
+		furniture: { name: string; x: number; y: number }[];
+	}[];
+};
+
 /** One account without a household (public.admin_accounts()). */
 export type AdminAccount = {
 	id: string;
@@ -2084,6 +2097,29 @@ export type Database = {
 				Update: { revoked_at: string };
 				Relationships: [];
 			};
+			helper_link: {
+				Row: {
+					id: string;
+					household_id: string;
+					plan_id: string;
+					token: string;
+					label: string | null;
+					language: Language;
+					created_by: string | null;
+					created_at: string;
+					expires_at: string;
+					revoked_at: string | null;
+				};
+				Insert: never;
+				Update: { revoked_at: string };
+				Relationships: [];
+			};
+			helper_link_view: {
+				Row: { id: number; helper_link_id: string; household_id: string; viewed_at: string };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 			model_link_view: {
 				Row: { id: number; model_link_id: string; household_id: string; viewed_at: string };
 				Insert: never;
@@ -2447,6 +2483,22 @@ export type Database = {
 			shared_model: {
 				Args: { p_token: string; p_log?: boolean };
 				Returns: SharedModelPayload | null;
+			};
+			preview_helper_page: {
+				Args: { p_listing_id: string };
+				Returns: HelperPayload | null;
+			};
+			create_helper_link: {
+				Args: { p_listing_id: string; p_until: string; p_language: Language; p_label?: string };
+				Returns: string;
+			};
+			extend_helper_link: {
+				Args: { p_link_id: string; p_until: string };
+				Returns: undefined;
+			};
+			shared_helper_page: {
+				Args: { p_token: string; p_log?: boolean; p_listing_id?: string };
+				Returns: (HelperPayload & { language: Language }) | null;
 			};
 			shared_shortlist: {
 				Args: { p_token: string; p_log?: boolean };

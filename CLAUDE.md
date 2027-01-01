@@ -465,6 +465,14 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   a home usually fills and which box unpacking shows (`nextToUnpack()`; the box that shows is pinned in
   `unpackAt`). On the boxes' page `packRoom` is the room being packed and `fresh` the box just made for it.
   `src/lib/screen-on.ts` keeps the screen on; call it in an `$effect` and return what it returns.
+- `src/lib/helper-link.ts`: the link for those who help with the move (issue #356, spec
+  7.19): the form and what `src/lib/helpers/WhereTo.svelte` needs, which both the public page
+  `src/routes/helpers/[token]/` and the preview on `listings/[id]/move/helpers/` show. The page
+  reads only `shared_helper_page()`: a field it should show is added in
+  `private.helper_payload()`, never read from the tables, and never an address, a name, a date
+  or what is in a box. `src/lib/server/helper-link.ts` keeps an opened link in a cookie, so
+  that `hooks.server.ts` can answer a label's code with the room in place of the login page.
+  `helpers/[token]/now` answers a page that is open already, without counting a view.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
@@ -1019,6 +1027,22 @@ This GitHub repository is public. Do not commit names, contact details,
 finances or other personal data of the household, real share-link tokens, or
 secrets. Use made-up sample data in fixtures and examples.
 
+## Changing what members see
+
+Before you add or change a feature, look at what it does to the rest of the
+app from a member's point of view, not only in the code:
+
+- Find the pages and workflows it touches, and check that the app still makes
+  sense as one experience. Follow a workflow that exists instead of adding a
+  second way to do the same thing.
+- Prefer improving, merging or moving something that exists over adding
+  something new. Look for what can be simplified or removed: taking something
+  away can also make the experience better.
+- Suggest a removal and wait for a yes before you take away something members
+  can use today, unless the request already covers it.
+- Say briefly in the plan or the pull request which other parts of the app are
+  affected, and what you changed, simplified or suggest removing because of it.
+
 ## Working style
 
 - **Migrations deploy themselves, and must suit the running app.** A
@@ -1053,6 +1077,38 @@ repair`) rather than by editing the database. Name a new migration by the
   migration still needs the `⚠️ Migration` line above at the top of its
   description before it is merged.
 - Write commit messages and code comments in English.
+
+## Issues and pull requests
+
+Keep the GitHub issue you are building up to date:
+
+- **Start:** set its Status to "In Progress" (or the closest one) on its GitHub
+  Projects board. If it is on no board, or you cannot change the board, add the
+  label `in progress` instead, and create the label if it is missing.
+- **Pull request opened:** link the issue in the description, with
+  `Closes #N` only if the pull request finishes the whole issue, otherwise
+  `Part of #N`. Move the issue to the board's review status if it has one.
+- **Merged:** check that a finished issue is closed, set its board status to
+  "Done" and remove the `in progress` label. If parts remain, leave the issue
+  open and comment what is left.
+- **Stopped or put aside:** move the status back, or remove the label.
+
+A pull request with UI changes has before and after screenshots from the
+start, with made-up data:
+
+- Mark each change in the pictures with a number, and put the detailed summary
+  below the picture it belongs to, as a list with the same numbers.
+- Mark by colour, the same in every pull request, and say in the description
+  what the colours mean: **blue** for the feature's own changes, **green** for
+  changes from Laws of UX, **purple** for changes from an Impeccable critique
+  or audit.
+
+A pull request with changes from a review (Laws of UX, an Impeccable critique
+or an audit) also lists each of those changes as it was before and as it is
+after. For Laws of UX, name the law behind each change.
+
+Wherever you mention a law from Laws of UX, link its name to its page, e.g.
+[Mental Model](https://lawsofux.com/mental-model/).
 
 <!-- prettier-ignore-start -->
 <!-- nightjar:begin release=0.10.11 hash=f6cd2319e83c -->

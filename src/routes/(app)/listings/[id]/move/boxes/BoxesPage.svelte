@@ -104,6 +104,7 @@
 	const planUrl = resolve('/(app)/listings/[id]/move', { id: listingId });
 	const labelsUrl = resolve('/(app)/listings/[id]/move/boxes/labels.pdf', { id: listingId });
 	const signsUrl = resolve('/(app)/listings/[id]/move/boxes/signs.pdf', { id: listingId });
+	const helpersUrl = resolve('/(app)/listings/[id]/move/helpers', { id: listingId });
 	const listUrl = resolve('/(app)/listings/[id]/move/boxes/list.pdf', { id: listingId });
 	const sync = untrack(
 		() => new BoxSync({ url: here, key: keptBoxesKey(data.userId, listingId), state: data.boxes })
@@ -1250,7 +1251,13 @@
 	<section class="labels" aria-labelledby="box-papers">
 		<h2 id="box-papers">{m.boxes_papers_title()}</h2>
 		<div class="papers">
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `listUrl` and `signsUrl` -->
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved in `helpersUrl`, `listUrl` and `signsUrl` -->
+			{#if !offline}
+				<p>
+					<a class="tap" href={helpersUrl}>{m.helpers_title()}</a>
+					<span class="small muted">{m.helpers_hint()}</span>
+				</p>
+			{/if}
 			<p>
 				<a
 					class="tap"
