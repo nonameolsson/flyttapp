@@ -4,8 +4,11 @@ import { helperPathFor } from './helper-link.ts';
 const HOME = 'bbbbbbbb-0000-4000-8000-000000000001';
 const TOKEN = 'a'.repeat(64);
 
-function scan(path: string, { token = TOKEN, answer = {} as unknown } = {}) {
-	const rpc = vi.fn(async () => ({ data: answer, error: null }));
+function scan(
+	path: string,
+	{ token = TOKEN, answer = {} }: { token?: string; answer?: object | null } = {}
+) {
+	const rpc = vi.fn(() => Promise.resolve({ data: answer, error: null }));
 	const event = {
 		cookies: { get: () => token },
 		locals: { supabase: { rpc } },
