@@ -3,10 +3,10 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
-	 * Everything the app helps with, by the stage a home is in (spec 7.22): each stage
+	 * What the app helps with, by the stage a home is in (spec 7.22): each stage
 	 * starts with the trouble it saves, then its strongest lines, with the rest under a
-	 * fold that needs no JavaScript. A new feature gets a line here when members
-	 * have it, never before.
+	 * fold that needs no JavaScript. It is not a list of every feature: a new one is
+	 * named only if it helps a visitor decide, by rewording or replacing a line first.
 	 */
 
 	/** The stamps are pressed as the list is scrolled to (arrive.ts). */
@@ -17,14 +17,8 @@
 			stamp: m.status_new,
 			kind: 'new',
 			saves: m.welcome_all_new,
-			top: [m.welcome_all_new_1, m.welcome_all_new_3, m.welcome_all_new_5],
-			rest: [
-				m.welcome_all_new_2,
-				m.welcome_all_new_4,
-				m.welcome_all_new_6,
-				m.welcome_all_new_7,
-				m.welcome_all_new_8
-			]
+			top: [m.welcome_all_new_1, m.welcome_all_new_2, m.welcome_all_new_3],
+			rest: [m.welcome_all_new_4, m.welcome_all_new_5]
 		},
 		{
 			stamp: m.status_saved,
@@ -36,9 +30,7 @@
 				m.welcome_all_saved_5,
 				m.welcome_all_saved_6,
 				m.welcome_all_saved_7,
-				m.welcome_all_saved_8,
-				m.welcome_all_saved_9,
-				m.welcome_all_saved_10
+				m.welcome_all_saved_8
 			]
 		},
 		{
@@ -46,28 +38,28 @@
 			kind: 'status',
 			saves: m.welcome_all_applied,
 			top: [m.welcome_all_applied_1, m.welcome_all_applied_2],
-			rest: [m.welcome_all_applied_3, m.welcome_all_applied_4, m.welcome_all_applied_5]
+			rest: [m.welcome_all_applied_3, m.welcome_all_applied_4]
 		},
 		{
 			stamp: m.status_viewing_booked,
 			kind: 'status',
 			saves: m.welcome_all_viewing,
-			top: [m.welcome_all_viewing_2, m.welcome_all_viewing_3],
-			rest: [m.welcome_all_viewing_1, m.welcome_all_viewing_4, m.welcome_all_viewing_5]
+			top: [m.welcome_all_viewing_1, m.welcome_all_viewing_2],
+			rest: [m.welcome_all_viewing_3, m.welcome_all_viewing_4]
 		},
 		{
 			stamp: m.status_offered,
 			kind: 'status',
 			saves: m.welcome_all_offered,
-			top: [m.welcome_all_offered_1, m.welcome_all_offered_3],
-			rest: [m.welcome_all_offered_2, m.welcome_all_offered_4]
+			top: [m.welcome_all_offered_1, m.welcome_all_offered_2],
+			rest: [m.welcome_all_offered_3, m.welcome_all_offered_4]
 		},
 		{
 			stamp: m.status_signed,
 			kind: 'good',
 			saves: m.welcome_all_signed,
-			top: [m.welcome_all_signed_1, m.welcome_all_signed_4],
-			rest: [m.welcome_all_signed_2, m.welcome_all_signed_3]
+			top: [m.welcome_all_signed_1, m.welcome_all_signed_2],
+			rest: [m.welcome_all_signed_3, m.welcome_all_signed_4]
 		}
 	];
 </script>

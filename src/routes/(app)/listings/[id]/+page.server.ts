@@ -35,7 +35,7 @@ import { listingSigns } from '#lib/listings/warning-signs.ts';
 import { hasPersonnummer } from '#lib/finance/finance.ts';
 import { conditionFor } from '#lib/server/listing-condition.ts';
 import { documentStates, readReply, replyAvailable } from '#lib/server/landlord-reply.ts';
-import { saveNote, saveStatus } from '#lib/server/listing-changes.ts';
+import { keepWaiting, saveNote, saveStatus } from '#lib/server/listing-changes.ts';
 import { loadViewingRows, viewingFlags } from '#lib/server/viewing.ts';
 import { loadViewingPhotos } from '#lib/server/viewing-photos.ts';
 import { linkState } from '#lib/finance/finance.ts';
@@ -405,6 +405,12 @@ export const actions: Actions = {
 		// The page offers to undo exactly this change.
 		return { statusSaved: true, undo: { id, status: change.status } };
 	},
+
+	/** They keep waiting for the landlord's answer (spec 7.7). */
+	wait: async ({ request, locals, params }) =>
+		(await keepWaiting(locals.supabase, params.id, await request.formData()))
+			? { waitSaved: true }
+			: fail(500, { waitError: true }),
 
 	/** Corrects whose queue place an application used (spec 7.14). */
 	queuePlace: async ({ request, locals, params }) => {

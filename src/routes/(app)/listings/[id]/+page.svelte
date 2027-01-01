@@ -28,6 +28,7 @@
 	import QueueAsk from './QueueAsk.svelte';
 	import QueuePlace from './QueuePlace.svelte';
 	import {
+		formatAgo,
 		answerState,
 		contractLabel,
 		earliestAnswerDay,
@@ -66,6 +67,7 @@
 		tellingFacts
 	} from '#lib/listings/facts.ts';
 	import { textLanguage } from '#lib/listings/language.ts';
+	import { countedFrom, followUpDay, timeToFollowUp } from '#lib/follow-up.ts';
 	import { keyboardPick } from '#lib/listings/keyboard-pick.ts';
 	import { pageRows } from '#lib/listings/page-rows.ts';
 	import { decisionIsDue } from '#lib/listings/ongoing.ts';
@@ -93,7 +95,10 @@
 		setQueuePlace,
 		setStatus,
 		statusStep,
+		submitWait,
 		undoStatus,
+		undoWait,
+		waitChanges,
 		type StatusStep
 	} from '#lib/listings/listing-changes.ts';
 	import { changeText, earlierRent, recentChange } from '#lib/home-changes.ts';
@@ -285,7 +290,7 @@
 	let messageFold = $state<FoldHandle>();
 	let composer = $state<{
 		ask: (questions: Question[]) => void;
-		goOn: () => void;
+		write: (kind: 'goOn' | 'followUp') => void;
 		holds: (question: Question) => boolean;
 	}>();
 	let replyFold = $state<FoldHandle>();
@@ -1209,9 +1214,42 @@
 	}
 	/** After the viewing: a short letter that says yes, unless one of their own is under way. */
 	function sayYes() {
-		composer?.goOn();
+		composer?.write('goOn');
 		toLetter();
 	}
+	/** Some time after the application: a short letter that asks how it goes. */
+	function writeAgain() {
+		composer?.write('followUp');
+		toLetter();
+	}
+	// Asked from the same day as the reminder and På gång do (spec 7.7).
+	let application = $derived({
+		appliedAt: current.status?.changed_at ?? '',
+		letterAt: notes.filter((note) => isSentNote(note.body)).at(-1)?.created_at ?? null,
+		closesAt: listing.closes_at,
+		keptWaitingAt: waitChanges.over(listing.id, listing.kept_waiting_at)
+	});
+	let followUpDays = $derived(data.preferences.reminder_follow_up_days);
+	let followsUp = $derived(
+		status === 'applied' &&
+			!byQueue &&
+			!current.hidden &&
+			timeToFollowUp(application, followUpDays, timeZone, new Date())
+	);
+	/** They keep waiting: when the question comes back. */
+	let asksAgain = $derived(
+		status === 'applied' && !byQueue && !followsUp && countedFrom(application, timeZone).waited
+			? followUpDay(application, followUpDays, timeZone)
+			: null
+	);
+	const agoOf = (value: string) => formatAgo(value, timeZone).replace(/(\d) /, '$1\u00a0');
+	const asksAgainText = (day: string) =>
+		m.follow_up_next({ date: shortDate(day).replace(/\.$/, '') });
+	/** The letter sent since the application, to ask how it goes. */
+	let wroteAgain = $derived.by(() => {
+		const from = Date.parse(application.appliedAt) + 60_000;
+		return notes.findLast((note) => isSentNote(note.body) && Date.parse(note.created_at) > from);
+	});
 	/** The letter sent since the viewing: they have said that they want the home. */
 	let saidYes = $derived.by(() => {
 		const seen = current.status?.viewing_at;
@@ -1314,7 +1352,9 @@
 	// with its undo, as on the feed (spec 7.3).
 	type Notice =
 		| { kind: 'status'; status: ListingStatusName; from: 'tag' | 'steps' | 'ask' }
-		| { kind: 'hidden' };
+		| { kind: 'hidden' }
+		/** They keep waiting; `before` is what an undo puts back. */
+		| { kind: 'wait'; before: string | null };
 	let notice = $state<Notice | null>(null);
 	/** The change the slip can undo, and the status it replaced. */
 	let undoable: { step: StatusStep; before: typeof current.status } | null = null;
@@ -1571,6 +1611,14 @@
 	}
 
 	const undoSubmit: SubmitFunction = (input) => {
+		if (notice?.kind === 'wait') {
+			const answer = undoWait(
+				{ id: listing.id, before: notice.before },
+				() => (notice = null)
+			)(input);
+			void refocus(() => nowCard?.querySelector('h2'));
+			return answer;
+		}
 		if (notice?.kind !== 'status' || !undoable) return hideSubmit(false)(input);
 		const { step, before } = undoable;
 		const fromSteps = notice.from === 'steps';
@@ -1702,6 +1750,12 @@
 	// "Write to the landlord" on På gång leads here (#letter).
 	onMount(() => {
 		if (location.hash === '#letter') void tick().then(() => messageFold?.show());
+		// "Write again" there brings the short letter that asks how it goes.
+		if (location.hash === '#follow-up')
+			void tick().then(() => {
+				composer?.write('followUp');
+				void messageFold?.show();
+			});
 	});
 	// "Rate it" on the viewing page leads here (#rating), whatever the status.
 	onMount(() => {
@@ -2121,6 +2175,7 @@
 			<MessageComposer
 				bind:this={composer}
 				{timeZone}
+				asksAfterwards={!byQueue}
 				listingId={listing.id}
 				onresume={() => (messageOpen = folds.application = true)}
 				context={{
@@ -3299,19 +3354,59 @@
 			<p class="box-label now-label">{m.now_label()}</p>
 			{@render cardFailedLine()}
 			{#if status === 'applied'}
-				<h2 tabindex="-1">{m.now_waiting()}</h2>
+				<h2 tabindex="-1">{followsUp ? m.follow_up_title() : m.now_waiting()}</h2>
 				{#if sent}
 					<p>
 						{(byQueue ? m.now_registered : m.now_sent)({
 							date: shortDate(sent.changed_at),
 							who: memberName(sent.changed_by)
 						})}
+						{#if followsUp && !wroteAgain}{m.follow_up_ago({
+								ago: agoOf(sent.changed_at)
+							})}{/if}
+					</p>
+				{/if}
+				{#if wroteAgain}
+					<p>
+						{m.going_on_written({
+							date: shortDate(wroteAgain.created_at),
+							who: memberName(wroteAgain.author_id)
+						})}
+						{#if followsUp}{m.follow_up_ago({ ago: agoOf(wroteAgain.created_at) })}{/if}
+					</p>
+				{/if}
+				{#if asksAgain}
+					<p class="muted small">
+						{asksAgainText(asksAgain)}
 					</p>
 				{/if}
 				{#if byQueue && listing.closes_at}<p class="muted small">{m.queue_apply_next()}</p>{/if}
 				{@render queuePlace()}
 				<div class="now-actions">
-					{@render nextButton()}
+					{#if followsUp}
+						<button type="button" onclick={writeAgain}>{m.ongoing_write_again()}</button>
+					{/if}
+					{@render nextButton(followsUp)}
+					{#if followsUp}
+						<form
+							method="POST"
+							action="?/wait"
+							use:enhance={submitWait(
+								{ id: listing.id, name: listingName(listing) },
+								{
+									onstart: () => {
+										notice = { kind: 'wait', before: application.keptWaitingAt };
+										void refocus(() => nowCard?.querySelector('h2'));
+									},
+									onfailed: () => {
+										if (notice?.kind === 'wait') notice = null;
+									}
+								}
+							)}
+						>
+							<button type="submit" class="link">{m.follow_up_wait()}</button>
+						</form>
+					{/if}
 					{#if ratingPlace === 'link' && !seenIt}
 						<button type="button" class="link" onclick={sawIt}>{m.rating_seen_link()}</button>
 					{/if}
@@ -3420,9 +3515,9 @@
 	{/if}
 {/snippet}
 
-{#snippet nextButton()}
+{#snippet nextButton(second = false)}
 	{#if mainStep === 'reply' || mainStep === 'heard'}
-		<button type="button" onclick={toMainStep}>
+		<button type="button" class:secondary={second} onclick={toMainStep}>
 			{mainStep === 'reply' ? m.listing_paste_reply() : m.now_heard()}
 		</button>
 	{/if}
@@ -4300,6 +4395,8 @@
 		<span class="undo-text">
 			{#if notice.kind === 'hidden'}
 				{m.listing_hidden_notice()}
+			{:else if notice.kind === 'wait'}
+				{asksAgain ? asksAgainText(asksAgain) : ''}
 			{:else}
 				{notice.status === 'new'
 					? m.feed_saved_undone()
@@ -4309,9 +4406,16 @@
 		</span>
 		<form
 			method="POST"
-			action={notice.kind === 'status' ? '?/undoStatus' : '?/unhide'}
+			action={notice.kind === 'status'
+				? '?/undoStatus'
+				: notice.kind === 'wait'
+					? '?/wait'
+					: '?/unhide'}
 			use:enhance={undoSubmit}
 		>
+			{#if notice.kind === 'wait'}
+				<input type="hidden" name="before" value={notice.before ?? ''} />
+			{/if}
 			<button type="submit" class="link">{m.feed_undo()}</button>
 		</form>
 		{#if notice.kind === 'hidden'}
@@ -4515,6 +4619,7 @@
 
 	.now h2 {
 		margin: 0 0 0.35rem;
+		hyphens: auto;
 	}
 
 	.now h2.pressing {
@@ -4536,6 +4641,14 @@
 	.now-actions > * {
 		display: inline-flex;
 		align-items: center;
+		min-height: 2.75rem;
+	}
+
+	.now-actions > form {
+		margin: 0;
+	}
+
+	.now-actions > form button {
 		min-height: 2.75rem;
 	}
 
