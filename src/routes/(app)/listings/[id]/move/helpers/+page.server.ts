@@ -12,7 +12,7 @@ import {
 } from '#lib/helper-link.ts';
 import { addDays } from '#lib/move-plan.ts';
 import { INVITE_DEFAULTS, keptUntil, lastDayOf, sinceYes, withRoute } from '#lib/invite.ts';
-import { photoCounts } from '#lib/memories.ts';
+import { photoCounts, SEND_DAYS } from '#lib/memories.ts';
 import { changedSince } from '#lib/invite-messages.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { todayIn } from '#lib/queues.ts';
@@ -54,7 +54,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 	const { id: planId, move_in_on: moveOn } = plan.data;
 
-	const [links, parts, invite, people, heavy, furniture, jobs, items, weather, photos] =
+	const [links, parts, invite, people, heavy, furniture, jobs, items, weather, photos, recap] =
 		await Promise.all([
 			locals.supabase
 				.from('helper_link')
@@ -108,7 +108,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				.from('move_photo')
 				.select('saved_at')
 				.eq('plan_id', planId)
-				.not('uploaded_at', 'is', null)
+				.not('uploaded_at', 'is', null),
+			locals.supabase
+				.from('move_recap')
+				.select('token, expires_at, language')
+				.eq('plan_id', planId)
+				.gt('expires_at', new Date().toISOString())
+				.maybeSingle()
 		]);
 	if (
 		links.error ||
@@ -124,6 +130,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	// The page is the same without them.
 	if (weather.error) console.error('Loading the weather of a move failed', weather.error.message);
 	if (photos.error) console.error('Counting the photos of a move failed', photos.error.message);
+	if (recap.error) console.error('Loading the recap of a move failed', recap.error.message);
 	// Counted by the database, one link at a time: rows fetched to be counted
 	// here would stop at the API's row limit.
 	const views = await Promise.all(
@@ -169,6 +176,13 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			photos.data?.length
 				? photoCounts(photos.data ?? [])
 				: null,
+		/** What a thank-you can hold: the page with the photos, or the way to send some. */
+		recap: recap.data && {
+			url: new URL(`/memories/${recap.data.token}`, url.origin).href,
+			until: todayIn('Europe/Stockholm', new Date(recap.data.expires_at)),
+			language: recap.data.language
+		},
+		takesPhotos: settings.photos && from > lastDay && from <= addDays(lastDay, SEND_DAYS),
 		parts: withRoute(parts.data).map((part) => ({
 			...part,
 			forecast: weather.data?.[part.id] ?? null

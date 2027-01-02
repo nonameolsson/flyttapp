@@ -33,6 +33,8 @@
 	const planUrl = $derived(
 		inTab ? resolve('/(app)/move') : resolve('/(app)/listings/[id]/move', { id: data.listing.id })
 	);
+	/** All of it is behind them: what is left to write is a thank-you. */
+	const moved = $derived(data.today > data.lastDay);
 	const ahead = $derived(data.parts.some(({ day }) => day >= data.today));
 	const answers = $derived(form && 'about' in form ? form : null);
 	/** When friends see the address that is being written. */
@@ -328,7 +330,7 @@
 				{#if working}{m.invite_open_links()}{/if}
 			</p>
 		{/if}
-		{#if data.open && working && (ahead || cancelled.length > 0)}
+		{#if moved || (data.open && working && (ahead || cancelled.length > 0))}
 			<InviteMessages
 				bind:this={messages}
 				parts={data.parts}
@@ -343,6 +345,9 @@
 				}}
 				settings={data.settings}
 				today={data.today}
+				{moved}
+				recap={data.recap}
+				takesPhotos={data.takesPhotos}
 				links={active}
 				asked={data.message}
 				language={data.language}

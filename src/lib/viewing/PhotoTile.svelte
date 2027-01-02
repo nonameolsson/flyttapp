@@ -66,6 +66,9 @@
 	.missing {
 		display: grid;
 		place-items: center;
+		/* With large text it grows, so that no line is cut. */
+		min-height: auto;
+		overflow: visible;
 		padding: 0.25rem;
 		border-style: dashed;
 		color: var(--color-muted);

@@ -10,7 +10,7 @@ import type { Database, Language, PendingPhotoNotice } from '#lib/supabase/datab
 export const MAX_FRIEND_PHOTOS = 30;
 export const MAX_OWN_PHOTOS = 50;
 /** As private.takes_photos() and prune_move_photos() count, from the last day of the move. */
-const SEND_DAYS = 14;
+export const SEND_DAYS = 14;
 const KEEP_DAYS = 30;
 
 /** A photo as the page reads it; its files have their own addresses. */
@@ -139,6 +139,19 @@ export const photoCounts = (photos: readonly Pick<MovePhoto, 'saved_at'>[]) => {
 	return { saved, fresh: photos.length - saved };
 };
 export type PhotoCounts = ReturnType<typeof photoCounts>;
+
+/** From when the row says that the link to the shared page ends. */
+const LINK_DAYS = 5;
+/** What the row says of the page to share: make one, or that its link ends soon. */
+export function recapAsks(
+	{ fresh, saved }: PhotoCounts,
+	until: string | null,
+	today: string
+): { what: 'make' } | { what: 'ends'; on: string } | null {
+	// What waits to be looked at comes first.
+	if (until === null) return fresh === 0 && saved > 0 ? { what: 'make' } : null;
+	return today <= until && today >= addDays(until, -LINK_DAYS) ? { what: 'ends', on: until } : null;
+}
 
 /** The same in words, for a row: what waits comes first. */
 export function photosSay({ fresh, saved }: PhotoCounts): string {

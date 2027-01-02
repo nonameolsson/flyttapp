@@ -275,6 +275,29 @@ export type SharedShortlistPayload = {
 };
 
 /** A home in 3D as a link shows it (private.model_payload()): these fields, never more. */
+/** A time as the recap tells it: the day of the move, counted from its first, and the clock. */
+/** `when` tells the days of the move from those before and after it. */
+export type RecapTime = { day: number; time: string; when: 'before' | 'move' | 'after' };
+export type RecapPhoto = { id: string } & (RecapTime | { day: null; time: null; when: null });
+/** Only of what was ticked; null when too few ticks stand behind it. */
+export type RecapNumbers = {
+	boxes: number | null;
+	rooms: number | null;
+	pieces: number | null;
+	minutes: number | null;
+	first: RecapTime | null;
+	half: RecapTime | null;
+	last: RecapTime | null;
+};
+export type SharedMoveRecap = {
+	language: Language;
+	greeting: string | null;
+	expires_at: string;
+	photos: RecapPhoto[];
+	cover: string | null;
+	numbers: RecapNumbers | null;
+};
+
 export type SharedModelHome = {
 	/** Null when only what is measured gives the scale. */
 	scale: { ax: number; ay: number; bx: number; by: number; length_cm: number } | null;
@@ -2515,6 +2538,27 @@ export type Database = {
 				Update: { uploaded_at?: string; saved_at?: string; taken_at?: string | null };
 				Relationships: [];
 			};
+			/** The link that shows a move's photos to those who helped; one per move. */
+			move_recap: {
+				Row: {
+					plan_id: string;
+					household_id: string;
+					token: string;
+					language: Language;
+					greeting: string | null;
+					photo_ids: string[];
+					cover_id: string | null;
+					show_numbers: boolean;
+					created_by: string | null;
+					created_at: string;
+					expires_at: string;
+					views: number;
+					viewed_at: string | null;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 			move_photo_notice: {
 				Row: { plan_id: string; user_id: string; day: string };
 				Insert: { plan_id: string; user_id: string; day: string };
@@ -3437,6 +3481,32 @@ export type Database = {
 			sent_move_photos: { Args: { p_token: string; p_guest: string }; Returns: string[] };
 			/** Server only (secret key): who to tell that friends' photos wait to be looked at. */
 			pending_photo_notices: { Args: { p_now?: string }; Returns: PendingPhotoNotice[] };
+			/** All saved photos of the household's own move, and its numbers; null without a plan. */
+			preview_move_recap: {
+				Args: { p_listing_id: string };
+				Returns: { photos: RecapPhoto[]; numbers: RecapNumbers; all_boxes: number } | null;
+			};
+			save_move_recap: {
+				Args: {
+					p_listing_id: string;
+					p_photo_ids: string[];
+					p_cover_id: string | null;
+					p_greeting: string;
+					p_language: Language;
+					p_show_numbers: boolean;
+				};
+				Returns: undefined;
+			};
+			extend_move_recap: { Args: { p_listing_id: string }; Returns: undefined };
+			shared_move_recap: {
+				Args: { p_token: string; p_log?: boolean };
+				Returns: SharedMoveRecap | null;
+			};
+			/** Server only (secret key): the files of a photo on a recap that works. */
+			shared_recap_photo: {
+				Args: { p_token: string; p_photo: string };
+				Returns: { path: string; small_path: string }[];
+			};
 			/** Server only (secret key): how many photos that nobody saved were deleted. */
 			prune_move_photos: { Args: Record<never, never>; Returns: number };
 			/** Server only (secret key): how many people were deleted. */

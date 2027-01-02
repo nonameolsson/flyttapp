@@ -3,7 +3,7 @@ import { resolve } from '$app/paths';
 import { daySpan } from '#lib/day-screen.ts';
 import { progress } from '#lib/inspection.ts';
 import { inviteRow, lastDayOf, sinceYes } from '#lib/invite.ts';
-import { goesSoon, photoCounts, photosTakeRow } from '#lib/memories.ts';
+import { goesSoon, photoCounts, photosTakeRow, recapAsks } from '#lib/memories.ts';
 import { listCounts } from '#lib/move-lists.ts';
 import { todayIn } from '#lib/queues.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
@@ -27,59 +27,74 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const { plan, available_from, id, title, address, type } = move;
 	const listing = { id, title, address, type };
-	const [members, tasks, boxes, inspection, sources, links, things, parts, people, invite, photos] =
-		await Promise.all([
-			supabase.from('profile').select('id, display_name, email').order('created_at'),
-			plan
-				? supabase.from('move_task').select(TASK_COLUMNS).eq('plan_id', plan.id)
-				: { data: [], error: null },
-			plan
-				? supabase.from('moving_box').select('out_at, in_at, done_as').eq('plan_id', plan.id)
-				: { data: [], error: null },
-			supabase
-				.from('move_in_inspection')
-				.select('inspected_on, inspection_room (condition)')
-				.eq('listing_id', id)
-				.maybeSingle(),
-			supabase
-				.from('listing_source')
-				.select('floor_plans:raw_payload->floorPlans')
-				.eq('listing_id', id),
-			plan
-				? supabase
-						.from('helper_link')
-						.select('expires_at')
-						.eq('plan_id', plan.id)
-						.is('revoked_at', null)
-				: { data: [], error: null },
-			plan
-				? supabase.from('move_item').select('list, done_at').eq('plan_id', plan.id)
-				: { data: [], error: null },
-			plan
-				? supabase
-						.from('move_part')
-						.select('id, kind, name, day, starts_at, ends_at')
-						.eq('plan_id', plan.id)
-				: { data: [], error: null },
-			plan
-				? supabase
-						.from('move_helper')
-						.select(
-							'id, name, from_link, told_apart, declined, move_helper_part (part_id, day, starts_at, time_known)'
-						)
-						.eq('plan_id', plan.id)
-				: { data: [], error: null },
-			plan
-				? supabase.from('move_invite').select('open').eq('plan_id', plan.id).maybeSingle()
-				: { data: null, error: null },
-			plan
-				? supabase
-						.from('move_photo')
-						.select('saved_at')
-						.eq('plan_id', plan.id)
-						.not('uploaded_at', 'is', null)
-				: { data: [], error: null }
-		]);
+	const [
+		members,
+		tasks,
+		boxes,
+		inspection,
+		sources,
+		links,
+		things,
+		parts,
+		people,
+		invite,
+		photos,
+		recap
+	] = await Promise.all([
+		supabase.from('profile').select('id, display_name, email').order('created_at'),
+		plan
+			? supabase.from('move_task').select(TASK_COLUMNS).eq('plan_id', plan.id)
+			: { data: [], error: null },
+		plan
+			? supabase.from('moving_box').select('out_at, in_at, done_as').eq('plan_id', plan.id)
+			: { data: [], error: null },
+		supabase
+			.from('move_in_inspection')
+			.select('inspected_on, inspection_room (condition)')
+			.eq('listing_id', id)
+			.maybeSingle(),
+		supabase
+			.from('listing_source')
+			.select('floor_plans:raw_payload->floorPlans')
+			.eq('listing_id', id),
+		plan
+			? supabase
+					.from('helper_link')
+					.select('expires_at')
+					.eq('plan_id', plan.id)
+					.is('revoked_at', null)
+			: { data: [], error: null },
+		plan
+			? supabase.from('move_item').select('list, done_at').eq('plan_id', plan.id)
+			: { data: [], error: null },
+		plan
+			? supabase
+					.from('move_part')
+					.select('id, kind, name, day, starts_at, ends_at')
+					.eq('plan_id', plan.id)
+			: { data: [], error: null },
+		plan
+			? supabase
+					.from('move_helper')
+					.select(
+						'id, name, from_link, told_apart, declined, move_helper_part (part_id, day, starts_at, time_known)'
+					)
+					.eq('plan_id', plan.id)
+			: { data: [], error: null },
+		plan
+			? supabase.from('move_invite').select('open').eq('plan_id', plan.id).maybeSingle()
+			: { data: null, error: null },
+		plan
+			? supabase
+					.from('move_photo')
+					.select('saved_at')
+					.eq('plan_id', plan.id)
+					.not('uploaded_at', 'is', null)
+			: { data: [], error: null },
+		plan
+			? supabase.from('move_recap').select('expires_at').eq('plan_id', plan.id).maybeSingle()
+			: { data: null, error: null }
+	]);
 	if (members.error || tasks.error) {
 		console.error('Loading the plan failed', (members.error ?? tasks.error)?.message);
 		error(500, 'The move could not be loaded');
@@ -94,7 +109,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		parts,
 		people,
 		invite,
-		photos
+		photos,
+		recap
 	])
 		if (failed) console.error('Loading a part of Flytten failed', failed.code, failed.message);
 
@@ -153,7 +169,14 @@ export const load: PageServerLoad = async ({ locals }) => {
 			)
 				? {
 						...counts,
-						goes: goesSoon(counts, lastDayOf(plan.move_in_on, parts.data ?? []), swedishToday)
+						goes: goesSoon(counts, lastDayOf(plan.move_in_on, parts.data ?? []), swedishToday),
+						share: recap.error
+							? null
+							: recapAsks(
+									counts,
+									recap.data && todayIn('Europe/Stockholm', new Date(recap.data.expires_at)),
+									swedishToday
+								)
 					}
 				: null,
 		/** Started is not done: how many of its rooms have been looked at. */

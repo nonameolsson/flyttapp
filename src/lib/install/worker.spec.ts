@@ -3,7 +3,7 @@ import { keepsApp } from './worker.ts';
 
 describe('keepsApp', () => {
 	it('does not put the app on the phone of someone who opened a link', () => {
-		for (const path of ['/helpers/abc', '/homes/abc', '/3d/abc', '/s/abc']) {
+		for (const path of ['/helpers/abc', '/homes/abc', '/3d/abc', '/memories/abc', '/s/abc']) {
 			expect(keepsApp(path), path).toBe(false);
 		}
 	});

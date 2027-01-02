@@ -240,8 +240,14 @@
 	});
 
 	/** What is not saved goes away by itself: said when the day is near, red at the very end. */
-	function photosAnswer({ goes, ...counts }: NonNullable<typeof data.photos>) {
-		const answer = photosSay(counts);
+	function photosAnswer({ goes, share, ...counts }: NonNullable<typeof data.photos>) {
+		const answer = [
+			photosSay(counts),
+			share?.what === 'make' && m.recap_answer_make(),
+			share?.what === 'ends' && m.recap_answer_ends({ date: date(share.on) })
+		]
+			.filter(Boolean)
+			.join(' · ');
 		if (!goes) return { answer };
 		const until = m.memories_row_until({ date: date(goes.on) });
 		return goes.late ? { answer, alert: until } : { answer: `${answer} · ${until}` };

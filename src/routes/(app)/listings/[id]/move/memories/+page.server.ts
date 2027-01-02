@@ -35,7 +35,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	if (!plan.data) redirect(303, resolve('/(app)/listings/[id]/move', { id: params.id }));
 
 	const { id: planId, move_in_on: moveOn } = plan.data;
-	const [photos, parts, links, invite] = await Promise.all([
+	const [photos, parts, links, invite, recap] = await Promise.all([
 		locals.supabase
 			.from('move_photo')
 			.select(MOVE_PHOTO_COLUMNS)
@@ -46,9 +46,14 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			.from('helper_link')
 			.select('id, label, language, expires_at, revoked_at')
 			.eq('plan_id', planId),
-		locals.supabase.from('move_invite').select('photos').eq('plan_id', planId).maybeSingle()
+		locals.supabase.from('move_invite').select('photos').eq('plan_id', planId).maybeSingle(),
+		locals.supabase
+			.from('move_recap')
+			.select('expires_at, photo_ids')
+			.eq('plan_id', planId)
+			.maybeSingle()
 	]);
-	if (photos.error || parts.error || links.error || invite.error)
+	if (photos.error || parts.error || links.error || invite.error || recap.error)
 		error(500, 'The photos could not be loaded');
 
 	// As the database counts the days of a move.
@@ -74,6 +79,13 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				.map((link) => todayIn('Europe/Stockholm', new Date(link.expires_at))),
 			today
 		}),
-		keptUntil: keptUntilDay(last)
+		keptUntil: keptUntilDay(last),
+		/** The page that is shared, by the last day its link works. */
+		recap: recap.data && {
+			until: todayIn('Europe/Stockholm', new Date(recap.data.expires_at)),
+			active: new Date(recap.data.expires_at) > new Date(),
+			photos: recap.data.photo_ids
+		},
+		moved: today > last
 	};
 };

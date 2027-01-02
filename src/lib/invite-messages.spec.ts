@@ -15,6 +15,7 @@ import {
 	saysAddress,
 	withAddresses,
 	withoutAddresses,
+	withNewLink,
 	withPlan
 } from './invite-messages.ts';
 
@@ -198,6 +199,45 @@ describe('the messages', () => {
 		expect(withAddresses(ticked, block)).toBe(ticked);
 		expect(withoutAddresses(ticked, block)).toBe(text);
 		expect(saysAddress('Kom till exempelgatan 1', about.parts)).toBe(true);
+	});
+});
+
+describe('the thank-you', () => {
+	const after = { ...about, today: '2031-05-20', moved: true };
+
+	it('is what is left to write when the move is over, also without parts or a link', () => {
+		expect(offeredMessages(after)).toEqual(['thanks']);
+		expect(firstMessage(['thanks'], null, after)).toBe('thanks');
+		expect(offeredMessages({ ...after, parts: [] })).toEqual(['thanks']);
+		expect(makeMessage('thanks', { ...after, url: '', takesPhotos: true }, 'sv')).toBe(
+			'Tack för all hjälp med flytten!'
+		);
+		expect(offeredMessages({ ...about, moved: false })).not.toContain('thanks');
+	});
+
+	it('has the page with the photos, or else asks for some', () => {
+		const recap = { url: 'https://example.com/memories/made-up', until: '2031-06-19' };
+		const shared = makeMessage('thanks', { ...after, takesPhotos: true, recap }, 'en');
+		expect(shared).toContain(recap.url);
+		expect(shared).toContain('19 June');
+		expect(shared).not.toContain(url);
+		expect(makeMessage('thanks', { ...after, takesPhotos: true }, 'sv')).toContain(url);
+		expect(makeMessage('thanks', after, 'sv')).not.toContain(url);
+	});
+});
+
+describe('withNewLink', () => {
+	const old = 'Thanks!\n\nPhotos until 1 June: https://example.com/memories/old';
+	const now = 'Thanks!\n\nPhotos until 9 June: https://example.com/memories/new';
+
+	it('changes the sentence, or the address in one of their own, or adds it', () => {
+		expect(withNewLink(old.replace('Thanks', 'You rock'), old, now)).toBe(
+			now.replace('Thanks', 'You rock')
+		);
+		expect(withNewLink('Look: https://example.com/memories/old', old, now)).toBe(
+			'Look: https://example.com/memories/new'
+		);
+		expect(withNewLink('You rock!', 'Thanks!', now)).toBe(now.replace('Thanks', 'You rock'));
 	});
 });
 

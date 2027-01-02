@@ -42,7 +42,8 @@ export const MESSAGE_KINDS = [
 	'jobs',
 	'addresses',
 	'weather',
-	'reminder'
+	'reminder',
+	'thanks'
 ] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
@@ -112,6 +113,12 @@ type About = {
 	missing?: (locale: Language) => string[];
 	settings: InviteSettings;
 	today: string;
+	/** The last day of the move has passed. */
+	moved?: boolean;
+	/** The page with the photos, while its link works, and the last day it does. */
+	recap?: { url: string; until: string } | null;
+	/** Friends can still send photos through the link in the message. */
+	takesPhotos?: boolean;
 };
 
 const ahead = ({ parts, today }: Pick<About, 'parts' | 'today'>) =>
@@ -124,10 +131,11 @@ const REMIND_DAYS = 7;
 export function offeredMessages(about: About): MessageKind[] {
 	const left = ahead(about);
 	const cancelled: MessageKind[] = about.cancelled?.length ? ['cancelled'] : [];
-	if (left.length === 0) return cancelled;
+	if (left.length === 0) return about.moved ? [...cancelled, 'thanks'] : cancelled;
 	const { changed, settings, today, parts } = about;
 	return MESSAGE_KINDS.filter((kind) => {
 		if (kind === 'cancelled') return cancelled.length > 0;
+		if (kind === 'thanks') return false;
 		if (kind === 'change') return left.some(({ id }) => changed.some((one) => one.id === id));
 		if (kind === 'jobs')
 			return partsOf('jobs', about).length > 0 || (about.missing?.('sv').length ?? 0) > 0;
@@ -153,6 +161,7 @@ export function firstMessage(
 	if (wanted) return wanted;
 	if (offered.includes('cancelled')) return 'cancelled';
 	if (offered.includes('change')) return 'change';
+	if (offered.includes('thanks')) return 'thanks';
 	const [next] = ahead(about);
 	return offered.includes('reminder') && daysBetween(about.today, next.day) <= 1
 		? 'reminder'
@@ -189,6 +198,8 @@ export function addressBlock(parts: readonly Part[], locale: Language): string {
 /** Which parts a message is about. */
 export function partsOf(kind: MessageKind, about: About): Part[] {
 	if (kind === 'cancelled') return [...(about.cancelled ?? [])].sort(byTime);
+	// To everyone, about all of it.
+	if (kind === 'thanks') return [];
 	const left = ahead(about);
 	if (kind === 'change') return left.filter(({ id }) => about.changed.some((one) => one.id === id));
 	if (kind === 'jobs')
@@ -215,6 +226,18 @@ export function makeMessage(
 	const { parts, changed, settings, today, url } = about;
 	const some = partsOf(kind, about);
 	const join = (...blocks: (string | null)[]) => blocks.filter(Boolean).join('\n\n');
+	if (kind === 'thanks')
+		return join(
+			m.invite_message_thanks({}, options),
+			about.recap
+				? m.invite_message_thanks_recap(
+						{ url: about.recap.url, date: fullDay(about.recap.until, today, locale) },
+						options
+					)
+				: about.takesPhotos && url
+					? m.invite_message_thanks_photos({ url }, options)
+					: null
+		);
 	if (kind === 'jobs') {
 		const missing = about.missing?.(locale) ?? [];
 		return join(
@@ -427,6 +450,20 @@ export function withPlan(
 	const there = had !== '' && text.includes(had);
 	const now = there ? (block ? text.replace(had, () => block) : withoutAddresses(text, had)) : text;
 	return { text: now, old: said(from) !== said(made) || (had !== '' && !there && had !== block) };
+}
+
+/**
+ * The member's thank-you with the sentence that has the link as it is now: in place of the old
+ * one where that is untouched, else in place of the old address, else last.
+ */
+export function withNewLink(text: string, from: string, made: string): string {
+	const sentence = (one: string) => one.split('\n\n').slice(1).join('\n\n');
+	const address = (one: string) => one.match(/https?:\/\/\S+/)?.[0];
+	const [had, now] = [sentence(from), sentence(made)];
+	if (had && text.includes(had)) return text.replace(had, () => now);
+	const [old, url] = [address(had), address(now)];
+	if (old && url && text.includes(old)) return text.replaceAll(old, () => url);
+	return `${text.trimEnd()}\n\n${now}`;
 }
 
 /** Removes what is kept on this device: what is too old, or everything at sign-out. */

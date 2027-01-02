@@ -17,6 +17,7 @@
 		onempty,
 		stayed = false,
 		problem = null,
+		within,
 		action
 	}: {
 		photos: GridPhoto[];
@@ -32,6 +33,8 @@
 		stayed?: boolean;
 		/** What went wrong with one photo, said while it is the one looked at. */
 		problem?: { id: string; text: string } | null;
+		/** Where the photos' tiles are, on a page that shows the same photo in two places. */
+		within?: HTMLElement;
 		/** What else can be done with the photo, before its removal. */
 		action?: Snippet<[GridPhoto]>;
 	} = $props();
@@ -81,7 +84,7 @@
 		const id = photos[index]?.id;
 		if (id === undefined) return null;
 		if (opener?.isConnected && opener.dataset.photo === id) return opener;
-		return document.querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
+		return (within ?? document).querySelector<HTMLElement>(`[data-photo="${CSS.escape(id)}"]`);
 	}
 
 	/** Back to the photo that was shown last, where it was opened if it is there too. */
