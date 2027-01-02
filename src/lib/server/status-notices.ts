@@ -415,7 +415,8 @@ export function tellOfGivenTask(origin: string, planId: string): void {
 	tellLater(origin, GIVEN_MS, (admin, send) => sendTaskNotices(admin, send, { planId }));
 }
 
-function tellLater(
+/** Runs `tell` with the server's own client, so long after the answer has gone out. */
+export function tellLater(
 	origin: string,
 	after: number,
 	tell: (admin: SupabaseClient<Database>, send: PushSender | null) => Promise<unknown>

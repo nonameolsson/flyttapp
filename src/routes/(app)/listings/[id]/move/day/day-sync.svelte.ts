@@ -2,7 +2,9 @@ import {
 	keepTicks,
 	parseTicks,
 	tickBody,
+	withHere,
 	withTicks,
+	type DayPart,
 	type DayState,
 	type DayTask,
 	type PendingTicks
@@ -69,6 +71,11 @@ export class DaySync {
 		return withTicks(this.day.tasks, this.pending);
 	}
 
+	/** The parts, with who is here as the member has ticked it. */
+	get parts(): DayPart[] {
+		return withHere(this.day.parts, this.pending);
+	}
+
 	/** The page was loaded again, as after a form. */
 	loaded(day: DayState) {
 		if (day === this.#options.day) return;
@@ -120,10 +127,11 @@ export class DaySync {
 		void this.#flush();
 	};
 
-	tick(task: string, done: boolean) {
+	/** `key` is a task's id, or `hereKey()` for a friend who has come. */
+	tick(key: string, done: boolean) {
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once, as text
 		const now = new Date();
-		this.pending[task] = { done, at: now.toISOString() };
+		this.pending[key] = { done, at: now.toISOString() };
 		this.#keep();
 		this.send();
 	}
@@ -183,7 +191,12 @@ export class DaySync {
 				this.#version += 1;
 				// Saved, but not read: what it became is asked for next.
 				if (day) this.#heard(day);
-				else this.day = { ...this.day, tasks: withTicks(this.day.tasks, { [id]: sent }) };
+				else
+					this.day = {
+						...this.day,
+						tasks: withTicks(this.day.tasks, { [id]: sent }),
+						parts: withHere(this.day.parts, { [id]: sent })
+					};
 			} catch {
 				return 'offline';
 			}

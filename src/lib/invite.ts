@@ -20,7 +20,8 @@ import type {
 	MoveStay,
 	PendingAddressNotice,
 	PendingHelperAnswers,
-	PendingMoveEve
+	PendingMoveEve,
+	PendingMoveLate
 } from '#lib/supabase/database.types.ts';
 
 /** In the order they usually happen; 'other' has a name of its own. */
@@ -315,6 +316,32 @@ export function addressUrl({ street, town }: Pick<MovePartAddress, 'street' | 't
 	return url.href;
 }
 
+/** The way there, in the phone's maps. */
+export function directionsUrl({ street, town }: Pick<MovePartAddress, 'street' | 'town'>): string {
+	const url = new URL('https://www.google.com/maps/dir/');
+	url.searchParams.set('api', '1');
+	url.searchParams.set('destination', [street, town].filter(Boolean).join(', '));
+	return url.href;
+}
+
+/** What a friend helps with today, as their page leads with it: the first that is not over, and the next. */
+export function partsToday<
+	T extends Pick<MovePartFields, 'day' | 'starts_at' | 'ends_at'> & { stay?: MoveStay | null }
+>(parts: readonly T[], today: string, time: string): { now: T | null; then: T | null } {
+	const ahead = [...parts].sort(byTime).filter(({ day, ends_at, stay }, i, all) => {
+		if (day !== today) return day > today;
+		// Over for them when they leave.
+		const end = stay?.until ?? ends_at;
+		if (end) return end.slice(0, 5) > time;
+		// Without an end it is over when their next one begins.
+		return !all
+			.slice(i + 1)
+			.some((next) => next.day === today && next.starts_at && next.starts_at.slice(0, 5) <= time);
+	});
+	const [now = null, then = null] = ahead;
+	return { now, then: then && now && then.day === now.day ? then : null };
+}
+
 /** In the order they happen. */
 export function byTime(
 	a: Pick<MovePartFields, 'day' | 'starts_at'>,
@@ -528,6 +555,8 @@ export type InvitePerson = {
 	moved: string[];
 	/** Those that have another day: a yes was for its day, so they do not count until they say it again. */
 	unconfirmed: string[];
+	/** Today: the parts they have come to, or are late for and when they come. */
+	onDay?: { part_id: string; late: string | null }[];
 };
 
 /** What a friend said yes to beside what the part is now. */
@@ -891,6 +920,30 @@ export function eveNotice({
 		// Who has not said whether the new day suits them needs to hear of it first.
 		url: messagePath(listing_id, coming > 0 ? 'reminder' : 'change'),
 		tag: `helper-eve-${listing_id}`,
+		kind: 'helper_answer',
+		listingId: null
+	};
+}
+
+/** Who is late today, or comes in time after all: to both members, who stand there waiting. */
+export function lateNotice({
+	language,
+	listing_id,
+	lates
+}: Pick<PendingMoveLate, 'language' | 'listing_id' | 'lates'>): Notice {
+	const options = { locale: language };
+	const says = ({ name, to }: (typeof lates)[number]) =>
+		to
+			? m.late_notice_comes({ name, time: to }, options)
+			: m.late_notice_in_time({ name }, options);
+	const [first] = lates;
+	const about = partName({ kind: first.kind, name: first.part }, language);
+	return {
+		title: lates.length > 1 ? m.late_notice_title({ count: lates.length }, options) : says(first),
+		body: lates.length > 1 ? lates.map(says).join('. ') : about,
+		url: `/listings/${listing_id}/move/day`,
+		// The newest stands for what was said before it.
+		tag: `helper-late-${listing_id}`,
 		kind: 'helper_answer',
 		listingId: null
 	};

@@ -260,7 +260,9 @@
 			}
 			sending = null;
 			await tick();
-			if (result.type === 'success') focus('answered');
+			// On the day their part leads the page, above the fold that this is in.
+			if (result.type === 'success')
+				focus(document.getElementById('day-top') ? 'day-top' : 'answered');
 			else if (!lost && wrong.name) focus('answer-name');
 			else if (!lost && wrong.note) focus('answer-note');
 			else if (!lost && wrong.parts) focus('answer-parts');

@@ -6,10 +6,19 @@
 	import { iBring } from '#lib/bring.ts';
 	import { dropCopy, keepCopy, KEPT_AT, renewCopy } from '#lib/helpers/copy.ts';
 	import { hasBoxes } from '#lib/helper-link.ts';
+	import FriendDay from '#lib/helpers/FriendDay.svelte';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
 	import PartAddresses from '#lib/helpers/PartAddresses.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
-	import { boxesFirst, partName, partWhen, partWhere, thanks } from '#lib/invite.ts';
+	import {
+		boxesFirst,
+		newDay,
+		partName,
+		partsToday,
+		partWhen,
+		partWhere,
+		thanks
+	} from '#lib/invite.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { todayIn } from '#lib/queues.ts';
 	import type { SharedHelperPage } from '#lib/server/helper-link.ts';
@@ -32,6 +41,7 @@
 		void work.catch((error: unknown) => console.warn('The copy of the page', error));
 	async function ask() {
 		today = todayIn('Europe/Stockholm');
+		time = timeNow();
 		if (document.hidden || Date.now() - asked < 2_000) return;
 		await askNow();
 	}
@@ -58,6 +68,7 @@
 	onMount(() => {
 		// The phone's copy can be opened on a later day.
 		today = todayIn('Europe/Stockholm');
+		time = timeNow();
 		// Opened from the phone's copy, or brought back by the browser.
 		const old = !navigator.onLine || Date.now() - seen.getTime() > EVERY_MS;
 		if (!link) quietly(dropCopy());
@@ -77,6 +88,14 @@
 	}
 	const options = $derived(link ? { locale: link.locale } : undefined);
 	let today = $state(untrack(() => data.today));
+	/** The clock where the move is. */
+	const timeNow = () =>
+		new Date().toLocaleTimeString('en-GB', {
+			hour: '2-digit',
+			minute: '2-digit',
+			timeZone: 'Europe/Stockholm'
+		});
+	let time = $state(timeNow());
 	/** Opened from a box's label, or with a number typed before. */
 	const scanned = untrack(() => page.url.searchParams.has('box'));
 	const invite = $derived(link?.invite?.parts.length ? link.invite : null);
@@ -102,13 +121,26 @@
 	const problem = $derived(form && 'problem' in form ? form.problem : null);
 	let changing = $state(untrack(() => problem !== null));
 	const answered = $derived(link?.mine && (!invite || !changing) && !data.own ? link.mine : null);
+	/** On the day: what they help with now, and then. A new day they have not said yes to is none. */
+	const now = $derived(
+		partsToday(
+			yes.filter((part) => !newDay(part)),
+			today,
+			time
+		)
+	);
+	const dayPart = $derived(!data.own && now.now?.day === today ? now.now : null);
+	/** Where nothing is packed, the day leads on its own. */
+	const dayLead = $derived(dayPart !== null && !boxesLead && !closedNow);
+	/** The heading above the day stays while the answer further down is changed. */
+	const thanked = $derived(dayPart ? (link?.mine ?? null) : answered);
 	const title = $derived(
 		!link
 			? m.shared_gone_title()
-			: boxesLead
+			: boxesLead && (scanned || !dayPart)
 				? m.helpers_page_title({}, options)
-				: answered && (invite || yes.length > 0)
-					? thanks(answered, { locale: link.locale }, today)
+				: thanked && (invite || yes.length > 0)
+					? thanks(thanked, { locale: link.locale }, today)
 					: invite
 						? m.invite_page_title({}, options)
 						: m.invite_page_closed_title({}, options)
@@ -207,11 +239,40 @@
 	{/if}
 {/snippet}
 
+{#snippet onTheDay({ mine, locale }: SharedHelperPage)}
+	{#if dayPart}
+		{#key dayPart.id}
+			<FriendDay
+				part={dayPart}
+				then={now.then}
+				bring={mine?.bring}
+				van={mine?.van ?? null}
+				{today}
+				{time}
+				{locale}
+				onsent={sent}
+				onrefused={askNow}
+			/>
+		{/key}
+	{/if}
+{/snippet}
+
 {#if link}
 	<main class="narrow" lang={link.locale}>
-		<h1 id={!boxesLead && answered ? 'answered' : undefined} tabindex="-1">{title}</h1>
+		<h1
+			id={dayPart && !scanned
+				? 'day-top'
+				: !boxesLead && !dayLead && answered
+					? 'answered'
+					: undefined}
+			tabindex="-1"
+		>
+			{title}
+		</h1>
+		{#if dayLead && old}<p class="old">{old}</p>{/if}
+		{#if dayPart && !scanned && (boxesLead || dayLead)}{@render onTheDay(link)}{/if}
 		{#if boxesLead}
-			{#if next.length > 0}
+			{#if !dayPart && next.length > 0}
 				<div class="yours">
 					<p>{m.invite_page_yours({}, options)}</p>
 					{#each next as part (part.id)}
@@ -243,7 +304,10 @@
 					{/if}
 				</div>
 			{/if}
+			{#if dayPart && !scanned}<h2>{m.helpers_page_title({}, options)}</h2>{/if}
 			{@render whereTo(link)}
+			<!-- Who has scanned a label wants the room first. -->
+			{#if dayPart && scanned}{@render onTheDay(link)}{/if}
 			{#if invite || yes.length > 0}
 				<details class="other" open={problem ? true : undefined}>
 					<summary>
@@ -257,6 +321,17 @@
 				<p class="muted small closed">
 					{m.invite_page_closed_title({}, options)}. {m.invite_page_closed({}, options)}
 				</p>
+			{/if}
+		{:else if dayLead}
+			<details class="other" open={problem ? true : undefined}>
+				<summary>{m.invite_page_lead_day({}, options)}</summary>
+				{@render answer(link, false)}
+			</details>
+			{#if placed}
+				<details class="other">
+					<summary>{m.invite_page_where({}, options)}</summary>
+					{@render whereTo(link)}
+				</details>
 			{/if}
 		{:else}
 			{#if old}<p class="old">{old}</p>{/if}

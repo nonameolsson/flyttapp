@@ -1,8 +1,9 @@
-import { addressUrl, partStay } from '#lib/invite.ts';
+import { addressUrl, partStay, staySays } from '#lib/invite.ts';
 import type { Contact } from '#lib/move-calls.ts';
 import { addDays } from '#lib/move-plan.ts';
 import { daysBetween } from '#lib/queues.ts';
 import type {
+	Language,
 	Listing,
 	MovePartFields,
 	MovePartPlace,
@@ -43,7 +44,15 @@ export type DayPart = MovePartFields &
 	};
 /** A job in a part, with the names of those who come and do it. */
 export type DayJob = { id: string; name: string; needed: number; who: string[] };
-export type Comer = { name: string; stay: MoveStay | null };
+export type Comer = {
+	id: string;
+	name: string;
+	stay: MoveStay | null;
+	/** When a member ticked that they have come: not ticked is never "missing". */
+	here_at: string | null;
+	/** "09:15:00" when they have said that they are late. */
+	late_to: string | null;
+};
 export type DayContact = Contact & {
 	/** What they are to be called about, when they have no role. */
 	about: Pick<MoveTaskRow, 'kind' | 'title' | 'home_of'>;
@@ -61,6 +70,8 @@ export type DayState = {
 	inspection: { checked: number; total: number } | null;
 	/** The furniture stands on a drawing that can be printed. */
 	print: boolean;
+	/** The link to where the van is, for the friends. */
+	van: string | null;
 };
 
 /** All that the page needs, also from the phone. */
@@ -274,8 +285,104 @@ export function dayAddresses(
 	];
 }
 
-/** "Kim", "Bo (till 15:00)": only the part of the time that is not all of it. */
-export const stayOf = (part: DayPart, { stay }: Comer) => partStay(part, stay);
+// ---------------------------------------------------------------------------
+// Who is here
+// ---------------------------------------------------------------------------
+
+/** When they come, when that is later than the part starts or not for all of it. */
+export function comes(
+	part: DayPart,
+	{ stay, here_at, late_to }: Comer
+): { late: string | null; stay: MoveStay | null } {
+	return { late: here_at ? null : clock(late_to), stay: partStay(part, stay) };
+}
+
+/** "Kim", "Bo (till 15:00)", "Lo (kommer 09:15)": `late` words the last. */
+export function comerSays(
+	part: DayPart,
+	one: Comer,
+	locale: Language,
+	late: (time: string) => string
+): string {
+	const is = comes(part, one);
+	const says = [is.stay && staySays(is.stay, locale), is.late && late(is.late)].filter(Boolean);
+	return says.length > 0 ? `${one.name} (${says.join(', ')})` : one.name;
+}
+
+/** People come early: they are ticked from this long before a part. */
+const EARLY_MINUTES = 60;
+
+/**
+ * The parts whose people are ticked on the card for now: today's that are on or begin within
+ * an hour, else the next. The card's own part comes first.
+ */
+export function crewNow<P extends PartTime = DayPart>(
+	days: readonly { entries: readonly Entry<P>[] }[],
+	{ next, going, then }: ReturnType<typeof nextUp<P>>,
+	today: string,
+	time: string
+): P[] {
+	const all = days.flatMap(({ entries }) => entries).filter(({ day }) => day === today);
+	const on = all.filter(
+		(entry) =>
+			entry.part &&
+			entry.from &&
+			!isOver(entry, all, today, time) &&
+			minutes(entry.from) - minutes(time) <= EARLY_MINUTES
+	);
+	const found = (on.length > 0 ? on : [next?.entry, going, then]).flatMap((entry) =>
+		entry?.part && entry.day === today ? [entry.part] : []
+	);
+	const own = next?.entry.part;
+	return own && found.includes(own)
+		? [own, ...found.filter((part) => part !== own)]
+		: found.slice(0, on.length || 1);
+}
+
+/** Who has come to another part of the day, for a part where they are not ticked yet. */
+export const hereEarlier = (parts: readonly DayPart[], part: DayPart, one: Comer): boolean =>
+	!one.here_at &&
+	parts.some(
+		({ id, day, coming }) =>
+			id !== part.id &&
+			day === part.day &&
+			coming.some((other) => other.id === one.id && other.here_at)
+	);
+
+/** Whether friends see the van's link today, as the database decides it, and if not why. */
+export function vanSeen(
+	parts: readonly DayPart[],
+	today: string,
+	addressesShow: boolean
+): 'shown' | 'hidden' | 'nobody' | 'no_street' {
+	if (!addressesShow) return 'hidden';
+	const now = parts.filter(({ day, coming }) => day === today && coming.length > 0);
+	if (now.length === 0) return 'nobody';
+	// The trip has the addresses of both homes.
+	const homes = now.some(({ kind }) => kind === 'trip')
+		? [...now, ...parts.filter(({ kind }) => kind === 'out' || kind === 'in')]
+		: now;
+	return homes.some(({ street }) => street) ? 'shown' : 'no_street';
+}
+
+/**
+ * The Google Maps link in what was pasted, which may have words around it as when a
+ * phone shares it. Null for any other site; the database has the same rule.
+ */
+export function mapsLink(text: string): string | null {
+	const found = /(?:https:\/\/|(?<![\w.@/-])(?=(?:maps|goo|www|google)\.))\S+/.exec(text)?.[0];
+	const link = found?.replace(/^(?!https:)/, 'https://').replace(/[.,)>\]]+$/, '');
+	return link &&
+		link.length <= 500 &&
+		/^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|maps\.google\.com\/|(www\.)?google\.(com|se)\/maps[/?])./.test(
+			link
+		)
+		? link
+		: null;
+}
+
+/** A tick's place among those that wait: a task's id, or whose and for which part. */
+export const hereKey = (helper: string, part: string) => `${helper}:${part}`;
 
 // ---------------------------------------------------------------------------
 // Prepared in advance
@@ -308,15 +415,18 @@ export function leftToPrepare(
 export type Tick = { done: boolean; at: string };
 export type PendingTicks = Record<string, Tick>;
 
-const tickSchema = z.strictObject({
-	task: z.uuid(),
-	done: z.boolean(),
-	at: z.iso.datetime()
-});
+const ticked = { done: z.boolean(), at: z.iso.datetime() };
+const tickSchema = z.union([
+	z.strictObject({ task: z.uuid(), ...ticked }),
+	z.strictObject({ helper: z.uuid(), part: z.uuid(), ...ticked })
+]);
 export type TickChange = z.infer<typeof tickSchema>;
 
-/** What the page sends: a task and whether it is done, and never anything else. */
-export const tickBody = (task: string, { done, at }: Tick): TickChange => ({ task, done, at });
+/** What the page sends: a task or a friend who comes, whether it is ticked, and never anything else. */
+export function tickBody(key: string, { done, at }: Tick): TickChange {
+	const [id, part] = key.split(':');
+	return part ? { helper: id, part, done, at } : { task: id, done, at };
+}
 
 export function parseTick(body: unknown): TickChange | null {
 	return tickSchema.safeParse(body).data ?? null;
@@ -342,6 +452,22 @@ export function withTicks<T extends Pick<DayTask, 'id' | 'done_at'>>(
 	});
 }
 
+/** The parts with the ticks of who is here that are not sent yet. */
+export function withHere<T extends Pick<DayPart, 'id' | 'coming'>>(
+	parts: readonly T[],
+	pending: PendingTicks
+): T[] {
+	if (!Object.keys(pending).some((key) => key.includes(':'))) return [...parts];
+	return parts.map((part) => ({
+		...part,
+		coming: part.coming.map((one) => {
+			const tick = pending[hereKey(one.id, part.id)];
+			if (!tick || tick.done === !!one.here_at) return one;
+			return { ...one, here_at: tick.done ? tick.at : null };
+		})
+	}));
+}
+
 // ---------------------------------------------------------------------------
 // Kept on the phone
 // ---------------------------------------------------------------------------
@@ -349,7 +475,7 @@ export function withTicks<T extends Pick<DayTask, 'id' | 'done_at'>>(
 /** How long after the last day of the move the phone keeps it. */
 export const KEPT_DAYS = 3;
 /** Changes with the shape of the copy, so that an older one is never shown. */
-const COPY_VERSION = 1;
+const COPY_VERSION = 2;
 const COPY_PREFIX = 'flyttapp:day-copy:';
 const OWN_PREFIX = 'flyttapp:day-own:';
 const TICKS_PREFIX = 'flyttapp:day-ticks:';

@@ -441,11 +441,15 @@ export type MoveAnswer = {
 	keep_days: number;
 	/** None in a page kept since before. */
 	bring?: MoveBring;
+	/** Where the van is, on the day, to those who see the address. */
+	van?: string | null;
 	/** `was` is when it was as they said yes, if it has been moved since. */
 	parts: (MovePartPayload & {
 		was: Pick<MovePartFields, 'day' | 'starts_at'> | null;
 		/** Only when it is not the whole part. */
 		stay: MoveStay | null;
+		/** Whether they can say now that they are late, and when they have said they come. None in a page kept since before. */
+		late?: { open: boolean; to: string | null };
 		/** Theirs, and while the invite is open those they can take. None in a page kept since before. */
 		jobs?: MoveJob[];
 	})[];
@@ -496,6 +500,19 @@ export type PendingMoveEve = Omit<PendingHelperAnswers, 'told_until' | 'until' |
 	coming: number;
 	/** Who said yes to another day, and has not said whether this one suits. */
 	unsaid: number;
+};
+
+/** One entry of public.pending_move_lates(): who is late today, or comes in time after all. */
+export type PendingMoveLate = Omit<PendingHelperAnswers, 'answers'> & {
+	/** Somebody is to be there within three hours: quiet hours do not hold it. */
+	soon: boolean;
+	lates: {
+		name: string;
+		/** Null: in time after all. */
+		to: string | null;
+		kind: MovePartKind;
+		part: string | null;
+	}[];
 };
 
 /** One account without a household (public.admin_accounts()). */
@@ -2073,6 +2090,13 @@ export type Database = {
 				Update: { day: string };
 				Relationships: [];
 			};
+			/** Until when a member has been told who is late. Server only. */
+			move_late_notice: {
+				Row: { plan_id: string; user_id: string; told_until: string };
+				Insert: { plan_id: string; user_id: string; told_until: string };
+				Update: { told_until: string };
+				Relationships: [];
+			};
 			/** Opened, closed and set by functions. */
 			move_invite: {
 				Row: InviteSettings & {
@@ -2083,6 +2107,8 @@ export type Database = {
 					/** What friends are asked to bring, and about food; null asks nothing. */
 					asks: MoveThing[];
 					food_question: string | null;
+					/** A Google Maps link to where the van is. */
+					van_url: string | null;
 				};
 				Insert: never;
 				Update: never;
@@ -2206,6 +2232,11 @@ export type Database = {
 					/** When they can; null is from its start, or to its end. */
 					stays_from: string | null;
 					stays_until: string | null;
+					/** When a member ticked that they have come. */
+					here_at: string | null;
+					/** When they have said they will be there, if they are late. */
+					late_to: string | null;
+					late_said_at: string | null;
 				};
 				Insert: never;
 				Update: never;
@@ -3218,6 +3249,22 @@ export type Database = {
 				};
 				Returns: undefined;
 			};
+			/** Null: they come in time after all. */
+			say_move_late: {
+				Args: { p_token: string; p_guest: string; p_part_id: string; p_minutes: number | null };
+				Returns: undefined;
+			};
+			/** Null: the tick is taken back. */
+			set_move_helper_here: {
+				Args: { p_helper_id: string; p_part_id: string; p_here_at: string | null };
+				Returns: undefined;
+			};
+			set_move_van: {
+				Args: { p_listing_id: string; p_url: string | null };
+				Returns: undefined;
+			};
+			/** Server only (secret key). */
+			pending_move_lates: { Args: { p_plan?: string }; Returns: PendingMoveLate[] };
 			name_move_helper: {
 				Args: { p_token: string; p_guest: string; p_named: boolean };
 				Returns: undefined;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import doorCode from '../routes/(app)/listings/[id]/move/day/DoorCode.svelte?raw';
 import {
+	comerSays,
+	crewNow,
 	dayAddresses,
 	dayAt,
 	dayCopy,
@@ -13,15 +15,21 @@ import {
 	keepDayCopy,
 	keepDayOwn,
 	keepTicks,
+	hereEarlier,
+	hereKey,
 	keptThrough,
 	leftToPrepare,
+	mapsLink,
 	nextUp,
 	parseDayOwn,
 	parseTick,
 	parseTicks,
 	tickBody,
 	tickedAt,
+	vanSeen,
+	withHere,
 	withTicks,
+	type Comer,
 	type DayCopy,
 	type DayPart,
 	type DayState,
@@ -69,6 +77,7 @@ const state = (over: Partial<DayState> = {}): DayState => ({
 	boxes: null,
 	inspection: null,
 	print: false,
+	van: null,
 	...over
 });
 const copy = (over: Partial<DayState> = {}): DayCopy => ({
@@ -317,5 +326,91 @@ describe('what the phone keeps', () => {
 	it('knows its own address', () => {
 		expect(dayAt('/listings/home/move/day')).toBe('home');
 		expect(dayAt('/listings/home/move/boxes')).toBeNull();
+	});
+});
+
+describe('who is here', () => {
+	const PART = '00000000-0000-4000-8000-000000000002';
+	const comer = (over: Partial<Comer> = {}): Comer => ({
+		id: ID,
+		name: 'Kim',
+		stay: null,
+		here_at: null,
+		late_to: null,
+		...over
+	});
+	const late = (time: string) => `kommer ${time}`;
+
+	it('says when somebody comes, until they are there', () => {
+		const one = comer({ late_to: '09:15:00', stay: { from: null, until: '11:00:00' } });
+		const out = part({ ends_at: '12:00:00' });
+		expect(comerSays(out, comer(), 'sv', late)).toBe('Kim');
+		expect(comerSays(out, one, 'sv', late)).toBe('Kim (till 11:00, kommer 09:15)');
+		expect(comerSays(out, { ...one, here_at: 'x' }, 'sv', late)).toBe('Kim (till 11:00)');
+	});
+
+	it('ticks the part that is on, and the next one before it begins', () => {
+		const day = state({
+			tasks: [task({ at_time: '08:30' })],
+			parts: [
+				part({ ends_at: '12:00' }),
+				part({ id: 'in', kind: 'in', starts_at: '11:00', ends_at: '15:00' })
+			]
+		});
+		const crew = (on: string, time: string) => {
+			const days = dayEntries(day);
+			return crewNow(days, nextUp(days, on, time), on, time).map((p) => p.id);
+		};
+		const at = (time: string) => crew(DAY, time);
+		expect(at('08:35')).toEqual(['out']);
+		expect(at('09:30')).toEqual(['out']);
+		expect(at('11:30')).toEqual(['in', 'out']);
+		expect(crew('2027-01-31', '20:00')).toEqual([]);
+	});
+
+	it('keeps a tick that is not sent, and sends only whose and for what', () => {
+		const at = '2027-02-01T08:05:00.000Z';
+		const key = hereKey(ID, PART);
+		const parts = [part({ id: PART, coming: [comer()] }), part({ coming: [comer()] })];
+		const [there, other] = withHere(parts, { [key]: { done: true, at } });
+		expect(there.coming[0].here_at).toBe(at);
+		expect(other.coming[0].here_at).toBeNull();
+		const body = tickBody(key, { done: true, at });
+		expect(parseTick(body)).toEqual({ helper: ID, part: PART, done: true, at });
+		expect(parseTick({ ...body, task: ID })).toBeNull();
+	});
+
+	it('says who has been here earlier today, and whether friends see the van', () => {
+		const kim = comer();
+		const out = part({ id: 'out', street: null, coming: [{ ...kim, here_at: 'x' }] });
+		const later = part({ id: 'in', kind: 'in', street: 'Exempelgatan 1', coming: [kim] });
+		expect(hereEarlier([out, later], later, kim)).toBe(true);
+		expect(hereEarlier([{ ...out, day: '2027-01-31' }, later], later, kim)).toBe(false);
+		expect(vanSeen([out], DAY, true)).toBe('no_street');
+		expect(vanSeen([out, later], DAY, true)).toBe('shown');
+		expect(vanSeen([out, later], DAY, false)).toBe('hidden');
+		expect(vanSeen([out, later], '2027-02-03', true)).toBe('nobody');
+	});
+
+	it('takes only links to Google Maps', () => {
+		expect(mapsLink('Följ resan: https://maps.app.goo.gl/abc123.')).toBe(
+			'https://maps.app.goo.gl/abc123'
+		);
+		expect(mapsLink('maps.app.goo.gl/abc123')).toBe('https://maps.app.goo.gl/abc123');
+		expect(mapsLink('https://www.google.com/maps?q=55.5,14.3')).toBe(
+			'https://www.google.com/maps?q=55.5,14.3'
+		);
+		for (const url of [
+			'https://example.com/maps/x',
+			'http://maps.app.goo.gl/x',
+			'https://maps.app.goo.gl.example.com/x',
+			'https://maps.app.goo.gl@example.com/x',
+			'https://www.google.com/url?q=https://example.com',
+			'https://example.com/?u=maps.app.goo.gl/x',
+			'https://www.google.com/mapsx',
+			'javascript:alert(1)',
+			''
+		])
+			expect(mapsLink(url)).toBeNull();
 	});
 });

@@ -4,6 +4,12 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-01 — Added — Se vilka vänner som är här, och vem som blir sen
+
+Under Flyttdagen kan ni bocka av vännerna när de kommer, och den som blir sen kan säga det på er länk.
+
+Den som hjälper till ser först vad som är på gång, med adressen och vägen dit. Blir någon sen räcker ett tryck, och ni får båda en notis med den nya tiden. Ni kan också klistra in en länk från Google Maps, så ser vännerna var bilen är.
+
 ## 2027-01-01 — Added — Vännerna säger vad de kan ta med
 
 Under Medhjälpare kan ni fråga vännerna om bil, verktyg och mat, och se vem som tar med vad.

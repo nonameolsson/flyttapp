@@ -25,4 +25,11 @@
 
 <!-- The page itself is a component, as it also opens from the phone without reception
      (src/lib/no-page/NoPage.svelte). -->
-<DayPage {data} {form} {inTab} town={data.town} addressRule={rule} />
+<DayPage
+	{data}
+	{form}
+	{inTab}
+	town={data.town}
+	addressRule={rule}
+	addressesShow={data.invite.show_addresses !== 'never'}
+/>

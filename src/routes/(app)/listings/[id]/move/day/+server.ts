@@ -30,15 +30,23 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	if (plan === undefined) error(500, 'failed');
 	if (!plan) error(404, 'Not found');
 	// Sent again after a lost answer, or ticked by both: the database keeps the first.
-	const { error: saveError } = await locals.supabase
-		.from('move_task')
-		.update({ done_at: tick.done ? tickedAt(tick.at, Date.now()) : null })
-		.eq('id', tick.task)
-		.eq('plan_id', plan);
+	const at = tick.done ? tickedAt(tick.at, Date.now()) : null;
+	const { error: saveError } =
+		'task' in tick
+			? await locals.supabase
+					.from('move_task')
+					.update({ done_at: at })
+					.eq('id', tick.task)
+					.eq('plan_id', plan)
+			: await locals.supabase.rpc('set_move_helper_here', {
+					p_helper_id: tick.helper,
+					p_part_id: tick.part,
+					p_here_at: at
+				});
 	if (saveError) {
-		console.error('Ticking a task on moving day failed', saveError.code, saveError.message);
+		console.error('Saving a tick on moving day failed', saveError.code, saveError.message);
 		error(500, 'failed');
 	}
-	// A task that is gone is nothing to try again for. Null when only the reading failed.
+	// A task or a friend that is gone is nothing to try again for. Null when only the reading failed.
 	return json({ day: (await loadDay(locals.supabase, params.id)) ?? null });
 };

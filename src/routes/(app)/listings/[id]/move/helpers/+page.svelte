@@ -274,6 +274,7 @@
 		{/if}
 	</div>
 	<InvitePeople
+		dayUrl={resolve('/(app)/listings/[id]/move/day', { id: data.listing.id })}
 		people={data.people}
 		parts={data.parts}
 		jobs={data.jobs}
