@@ -40,6 +40,7 @@
 		wasTap,
 		type Trace
 	} from '#lib/listings/viewer.ts';
+	import { photoLanguage } from '#lib/viewing/language.ts';
 
 	let {
 		images,
@@ -69,6 +70,7 @@
 		/** Called after the viewer closed, with the photo it was on, and its id if it is gone. */
 		onclose?: (index: number, gone?: string) => void;
 	} = $props();
+	const language = photoLanguage();
 
 	let dialog: HTMLDialogElement | undefined = $state();
 	let track: HTMLDivElement | undefined = $state();
@@ -463,8 +465,8 @@
 
 	function drawingName(image: string) {
 		return drawings.length > 1
-			? m.floor_plan_n({ n: drawings.indexOf(image) + 1, total: drawings.length })
-			: m.floor_plan_title();
+			? m.floor_plan_n({ n: drawings.indexOf(image) + 1, total: drawings.length }, language())
+			: m.floor_plan_title({}, language());
 	}
 
 	/** Another try at a photo that could not be loaded. */
@@ -746,7 +748,7 @@
 	class="viewer"
 	class:pulling={pulled > 0}
 	data-zoomable
-	aria-label={m.listing_photos_title({ title })}
+	aria-label={m.listing_photos_title({ title }, language())}
 	onkeydown={onKeydown}
 	onclick={onClick}
 	onclose={onDialogClose}
@@ -773,10 +775,10 @@
 					{planName}
 				{:else}
 					<span aria-hidden="true">
-						{m.listing_photo_count({ n: index + 1, total: photoCount })}
+						{m.listing_photo_count({ n: index + 1, total: photoCount }, language())}
 					</span>
 					<span class="visually-hidden">
-						{m.listing_photo_position({ n: index + 1, total: photoCount })}
+						{m.listing_photo_position({ n: index + 1, total: photoCount }, language())}
 					</span>
 				{/if}
 			</p>
@@ -785,7 +787,7 @@
 			bind:this={closeButton}
 			type="button"
 			class="key close"
-			aria-label={m.listing_photo_close()}
+			aria-label={m.listing_photo_close({}, language())}
 			onclick={close}
 		>
 			<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" /></svg>
@@ -810,9 +812,13 @@
 					{#if failed[image]}
 						<div class="missing">
 							<p role="status">
-								{drawings.includes(image) ? m.floor_plan_failed() : m.listing_photo_failed()}
+								{drawings.includes(image)
+									? m.floor_plan_failed({}, language())
+									: m.listing_photo_failed({}, language())}
 							</p>
-							<button type="button" onclick={() => retry(image)}>{m.error_retry()}</button>
+							<button type="button" onclick={() => retry(image)}>
+								{m.error_retry({}, language())}
+							</button>
 						</div>
 					{:else}
 						{@const size = waiting[image] ?? sizes[image]}
@@ -820,7 +826,7 @@
 							src={shownImage(i)}
 							alt={drawings.includes(image)
 								? `${drawingName(image)}, ${title}`
-								: m.listing_photo_alt({ n: i + 1, total: photoCount, title })}
+								: m.listing_photo_alt({ n: i + 1, total: photoCount, title }, language())}
 							class:drawing={drawings.includes(image)}
 							loading={Math.abs(i - index) <= 1 ? 'eager' : 'lazy'}
 							decoding="async"
@@ -846,11 +852,11 @@
 		{/if}
 	</div>
 
-	<p class="slow" role="status">{slow ? m.listing_photo_slow() : ''}</p>
+	<p class="slow" role="status">{slow ? m.listing_photo_slow({}, language()) : ''}</p>
 	{#if zoomHint && !slow}
 		<p class="slow zoom-hint" aria-hidden="true">
-			<span class="by-touch">{m.floor_plan_zoom_touch()}</span>
-			<span class="by-mouse">{m.floor_plan_zoom_mouse()}</span>
+			<span class="by-touch">{m.floor_plan_zoom_touch({}, language())}</span>
+			<span class="by-mouse">{m.floor_plan_zoom_mouse({}, language())}</span>
 		</p>
 	{/if}
 
@@ -862,7 +868,7 @@
 		<button
 			type="button"
 			class="key step prev"
-			aria-label={m.listing_photo_prev()}
+			aria-label={m.listing_photo_prev({}, language())}
 			aria-disabled={index === 0}
 			onclick={() => go(index - 1)}
 		>
@@ -871,7 +877,7 @@
 		<button
 			type="button"
 			class="key step next"
-			aria-label={m.listing_photo_next()}
+			aria-label={m.listing_photo_next({}, language())}
 			aria-disabled={index === images.length - 1}
 			onclick={() => go(index + 1)}
 		>

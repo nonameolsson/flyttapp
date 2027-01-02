@@ -3,12 +3,18 @@
 	// What is picked waits on the phone until it has arrived, and can be removed here.
 	import { onMount, tick, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { MAX_FRIEND_PHOTOS } from '#lib/memories.ts';
+	import { leftOut, MAX_FRIEND_PHOTOS, notArrived } from '#lib/memories.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Language } from '#lib/supabase/database.types.ts';
 	import { dropKeptPhotos } from '#lib/viewing/kept-photos.ts';
+	import { setPhotoLanguage } from '#lib/viewing/language.ts';
+	import type { GridPhoto } from '#lib/viewing/photo.ts';
+	import PhotoGrid from '#lib/viewing/PhotoGrid.svelte';
 	import { PhotoQueue } from '#lib/viewing/photo-queue.svelte.ts';
+	import PhotoStage from '#lib/viewing/PhotoStage.svelte';
+	import { focusPhoto, Removal } from '#lib/viewing/removal.svelte.ts';
 	import { takenAt } from '#lib/viewing/taken.ts';
+	import UndoSlip from '#lib/viewing/UndoSlip.svelte';
 
 	let {
 		token,
@@ -43,111 +49,115 @@
 	);
 	let arrived = $state<string[]>([]);
 	let removed = $state<string[]>([]);
-	let removing = $state<string | null>(null);
 	onMount(() => {
 		// Nobody signs out here, which is when the app clears what is kept.
 		void dropKeptPhotos('old').catch(() => {});
 		return queue.start();
 	});
+	const removal = new Removal<string>((id) =>
+		queue.removeHidden(id, (done) => (removed = [...removed, done]))
+	);
+	setPhotoLanguage(() => locale);
 
 	const url = (photo: string) => resolve('/helpers/[token]/photos/[photo]', { token, photo });
-	const there = $derived([...new Set([...sent, ...arrived])].filter((id) => !removed.includes(id)));
-	const photos = $derived([
+	const away = $derived([...removed, ...queue.hidden]);
+	const there = $derived([...new Set([...sent, ...arrived])].filter((id) => !away.includes(id)));
+	const waiting = $derived(
+		queue.waiting.filter(({ id }) => !away.includes(id) && !there.includes(id))
+	);
+	const caption = $derived(m.friend_photos_caption({}, options));
+	const badge = $derived(
+		queue.failed || queue.full
+			? m.friend_photos_not_sent({}, options)
+			: m.viewing_photo_on_its_way({}, options)
+	);
+	const photos = $derived<GridPhoto[]>([
 		...there.map((id) => ({
 			id,
+			item: null,
+			src: queue.local[id]?.photo ?? url(id),
 			small: queue.local[id]?.small ?? `${url(id)}?size=small`,
-			waits: false
+			caption
 		})),
-		...queue.waiting
-			.filter(({ id }) => !there.includes(id))
-			.map(({ id }) => ({ id, small: queue.local[id].small, waits: true }))
+		...waiting.map(({ id }) => ({
+			id,
+			item: null,
+			src: queue.local[id].photo,
+			small: queue.local[id].small,
+			caption: `${caption}. ${badge}`,
+			badge
+		}))
 	]);
 	const takes = $derived(open && !queue.refused);
-	const space = $derived(MAX_FRIEND_PHOTOS - photos.length - queue.preparing);
+	// A photo whose removal can still be undone keeps its place.
+	const space = $derived(MAX_FRIEND_PHOTOS - photos.length - queue.preparing - queue.hidden.length);
 
 	let input = $state<HTMLInputElement>();
 	let add = $state<HTMLButtonElement>();
-	/** What came of the last thing done here. */
-	let problem = $state('');
-	/** That a photo could not be removed is no longer true once there is a connection again. */
-	let removeFailed = $state(false);
-	/** Without a picture, until there is a connection again. */
-	let missing = $state<string[]>([]);
-	function online() {
-		missing = [];
-		if (removeFailed) problem = '';
-		removeFailed = false;
-	}
-	let said = $state('');
+	let stage = $state<{ open: (id: string, opener: HTMLElement) => void }>();
+	/** What did not come along of the last pick. */
+	let pick = $state({ over: 0, unreadable: 0 });
+	const problem = $derived(
+		leftOut(
+			{
+				over: pick.over,
+				max: MAX_FRIEND_PHOTOS,
+				unreadable: pick.unreadable + queue.unreadable
+			},
+			options
+		)
+	);
 
 	async function picked(field: HTMLInputElement) {
 		const files = [...(field.files ?? [])];
 		// Emptied, so that the same photo can be picked again.
 		field.value = '';
 		if (files.length === 0) return;
-		problem = '';
 		const fit = files.slice(0, Math.max(0, space));
-		const unreadable = await queue.add(fit, null);
-		problem = [
-			unreadable > 0 && m.friend_photos_unreadable({ count: unreadable }, options),
-			fit.length < files.length &&
-				m.friend_photos_left_out({ count: files.length - fit.length }, options)
-		]
-			.filter(Boolean)
-			.join(' ');
+		// Said at once: making the photos small can take a while.
+		pick = { over: files.length - fit.length, unreadable: 0 };
+		queue.unreadable = 0;
+		pick.unreadable = await queue.add(fit, null);
 	}
 
-	async function remove(id: string, at: number) {
-		problem = said = '';
-		removeFailed = false;
-		removing = id;
-		const done = await queue.remove(id);
-		removing = null;
-		if (!done) {
-			problem = m.friend_photos_remove_failed({}, options);
-			removeFailed = true;
-			return;
-		}
-		removed = [...removed, id];
-		said = m.friend_photos_removed({}, options);
-		await tick();
-		// The next one's button takes the keyboard's place, or what is left when there is none.
-		const buttons = list?.querySelectorAll<HTMLButtonElement>('button');
-		(
-			buttons?.[Math.min(at, buttons.length - 1)] ??
-			add ??
-			document.getElementById('photos-title')
-		)?.focus({ preventScroll: true });
+	function hide(id: string) {
+		queue.hide(id);
+		removal.start(id);
 	}
-	let list = $state<HTMLUListElement>();
+	function undo() {
+		const last = removal.take();
+		if (last) queue.restore(last);
+		return last;
+	}
+	/** No photo is left to give the focus back to. */
+	const toButton = () =>
+		void tick().then(() =>
+			(add ?? document.getElementById('photos-title'))?.focus({ preventScroll: true })
+		);
 
-	const progress = $derived(
-		queue.refused
-			? queue.lost === 1
+	const progress = $derived.by(() => {
+		if (queue.refused)
+			return queue.lost === 1
 				? m.friend_photos_lost_one({}, options)
-				: m.friend_photos_lost({ count: queue.lost }, options)
-			: queue.full
-				? m.friend_photos_full({}, options)
-				: queue.count > 0
-					? queue.failed
-						? queue.answered
-							? m.friend_photos_again({}, options)
-							: m.friend_photos_waiting({}, options)
-						: m.friend_photos_sending(
-								{ n: queue.sent + 1, total: queue.sent + queue.count },
-								options
-							)
-					: there.length === 1
-						? m.friend_photos_sent_one({}, options)
-						: there.length > 1
-							? m.friend_photos_sent({ count: there.length }, options)
-							: ''
-	);
+				: m.friend_photos_lost({ count: queue.lost }, options);
+		const left = waiting.length + queue.preparing;
+		const late = notArrived({ sent: there.length, waiting: left, state: queue }, options);
+		if (late) return late;
+		if (left > 0)
+			return m.friend_photos_sending(
+				{ n: queue.sent + 1, total: queue.sent + queue.count },
+				options
+			);
+		if (there.length === 0) return '';
+		return there.length === 1
+			? m.friend_photos_sent_one({}, options)
+			: m.friend_photos_sent({ count: there.length }, options);
+	});
 </script>
 
-<svelte:window ononline={online} />
+<svelte:window ononline={() => (removal.stayed = false)} onpagehide={removal.settle} />
 
-{#if takes || photos.length > 0 || queue.refused}
+{#if takes || photos.length > 0 || queue.refused || removal.what !== null}
 	<section aria-labelledby="photos-title" class:leads>
 		{#if !leads}
 			<h2 id="photos-title" tabindex="-1">{m.friend_photos_title({}, options)}</h2>
@@ -171,46 +181,42 @@
 				>
 					{photos.length > 0 ? m.friend_photos_more({}, options) : m.friend_photos_add({}, options)}
 				</button>
+				<p class="muted small room">{m.friend_photos_room({ max: MAX_FRIEND_PHOTOS }, options)}</p>
 			{:else}
 				<p>{m.friend_photos_most({ max: MAX_FRIEND_PHOTOS }, options)}</p>
 			{/if}
 		{/if}
 		<p class="state" role="status">{progress}</p>
 		{#if problem}<p class="error" role="alert">{problem}</p>{/if}
-		<p class="visually-hidden" role="status">{said}</p>
 		{#if photos.length > 0}
-			<details>
-				<summary>{m.friend_photos_yours({ count: photos.length }, options)}</summary>
-				<ul bind:this={list}>
-					{#each photos as { id, small, waits }, i (id)}
-						<li>
-							{#if missing.includes(id)}
-								<p class="missing">{m.viewing_photo_tile_failed({}, options)}</p>
-							{:else}
-								<img
-									src={small}
-									alt={m.friend_photos_one({ n: i + 1 }, options)}
-									width="120"
-									height="120"
-									loading="lazy"
-									class:waits
-									onerror={() => (missing = [...missing, id])}
-								/>
-							{/if}
-							<button
-								type="button"
-								class="link"
-								disabled={removing === id}
-								aria-label={m.friend_photos_remove_one({ n: i + 1 }, options)}
-								onclick={() => remove(id, i)}
-							>
-								{m.friend_photos_remove({}, options)}
-							</button>
-						</li>
-					{/each}
-				</ul>
-			</details>
+			<svelte:element this={leads ? 'h2' : 'h3'} class="yours">
+				{m.friend_photos_yours({ count: photos.length }, options)}
+			</svelte:element>
+			<PhotoGrid
+				{photos}
+				latest
+				onopen={(id: string, opener: HTMLElement) => stage?.open(id, opener)}
+			/>
+			<p class="muted small">{m.friend_photos_take_back({}, options)}</p>
 		{/if}
+		<PhotoStage
+			bind:this={stage}
+			{photos}
+			title={m.friend_photos_title({}, options)}
+			onremove={hide}
+			removed={removal.what}
+			onundo={undo}
+			onempty={toButton}
+			stayed={removal.stayed}
+		/>
+		<UndoSlip
+			{removal}
+			text={() => m.viewing_photo_removed({}, options)}
+			onundo={() => {
+				const last = undo();
+				if (last) void tick().then(() => focusPhoto(document.body, last));
+			}}
+		/>
 	</section>
 {/if}
 
@@ -231,50 +237,16 @@
 		margin: 0;
 	}
 
-	summary {
-		min-height: 2.75rem;
-		padding-block: 0.6rem;
+	.error {
+		margin-top: 0.75rem;
 	}
 
-	ul {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(6rem, 45%), 1fr));
-		gap: 0.75rem 0.5rem;
-		margin: 0;
-		padding: 0;
-		list-style: none;
+	.room {
+		margin-top: 0.5rem;
 	}
 
-	img {
-		display: block;
-		width: 100%;
-		height: auto;
-		aspect-ratio: 1;
-		object-fit: cover;
-		border-radius: var(--radius);
-	}
-
-	/* No picture: the dashed frame of missing data, saying so. */
-	.missing {
-		display: grid;
-		place-items: center;
-		aspect-ratio: 1;
-		margin: 0;
-		padding: 0.25rem;
-		border: 1px dashed var(--color-keyline);
-		border-radius: var(--radius);
-		color: var(--color-muted);
-		font-size: 0.8rem;
-		text-align: center;
-		overflow-wrap: anywhere;
-	}
-
-	.waits {
-		opacity: 0.55;
-	}
-
-	li button {
-		min-width: 2.75rem;
-		min-height: 2.75rem;
+	.yours {
+		margin-block: 1.25rem 0.75rem;
+		font-size: 1rem;
 	}
 </style>

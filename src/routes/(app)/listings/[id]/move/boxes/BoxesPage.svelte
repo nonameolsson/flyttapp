@@ -1744,6 +1744,7 @@
 		removed={removedPhoto}
 		onundo={undoRemove}
 		onempty={() => document.getElementById('box-title')?.focus({ preventScroll: true })}
+		stayed={removal.stayed}
 	/>
 
 	<!-- Always in reach: the next box, and whether everything is saved. -->

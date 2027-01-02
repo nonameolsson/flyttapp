@@ -3,7 +3,7 @@ import { resolve } from '$app/paths';
 import { daySpan } from '#lib/day-screen.ts';
 import { progress } from '#lib/inspection.ts';
 import { inviteRow, lastDayOf, sinceYes } from '#lib/invite.ts';
-import { photoCounts, photosTakeRow } from '#lib/memories.ts';
+import { goesSoon, photoCounts, photosTakeRow } from '#lib/memories.ts';
 import { listCounts } from '#lib/move-lists.ts';
 import { todayIn } from '#lib/queues.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
@@ -151,7 +151,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 				swedishToday,
 				Boolean(helpers)
 			)
-				? counts
+				? {
+						...counts,
+						goes: goesSoon(counts, lastDayOf(plan.move_in_on, parts.data ?? []), swedishToday)
+					}
 				: null,
 		/** Started is not done: how many of its rooms have been looked at. */
 		inspection: inspection.data && {

@@ -1,7 +1,7 @@
 import type { Notice } from '#lib/alerts.ts';
 import { addDays } from '#lib/move-plan.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { Database, PendingPhotoNotice } from '#lib/supabase/database.types.ts';
+import type { Database, Language, PendingPhotoNotice } from '#lib/supabase/database.types.ts';
 
 // Photos of a move (issue #436, spec 7.19): friends send theirs through the helpers' link, and
 // the members choose which to keep beside their own. Pure; the limits are the database's
@@ -70,6 +70,68 @@ export function sending({
 
 /** The last day friends' photos are there unless they are saved. */
 export const keptUntilDay = (last: string) => addDays(last, KEEP_DAYS);
+
+/** What the browser's queue says of the photos that are not on the server yet. */
+type Underway = { failed: boolean; answered: boolean; busy: boolean; full: boolean };
+
+/**
+ * Why photos have not arrived, and how many of them have; empty when all is well.
+ * `sent` counts those that are there, so that nobody sends them again.
+ */
+export function notArrived(
+	{ sent, waiting, state }: { sent: number; waiting: number; state: Underway },
+	options?: { locale: Language }
+): string {
+	if (waiting === 0 || !(state.full || state.failed)) return '';
+	const counts = { sent, total: sent + waiting };
+	if (state.full)
+		return sent > 0
+			? m.friend_photos_full_rest(counts, options)
+			: m.friend_photos_full({}, options);
+	if (state.busy)
+		return sent > 0
+			? m.friend_photos_busy_rest(counts, options)
+			: m.friend_photos_busy({}, options);
+	if (state.answered)
+		return sent > 0
+			? m.friend_photos_again_rest(counts, options)
+			: waiting === 1
+				? m.friend_photos_again_one({}, options)
+				: m.friend_photos_again({}, options);
+	return sent > 0
+		? m.friend_photos_waiting_rest(counts, options)
+		: waiting === 1
+			? m.friend_photos_waiting_one({}, options)
+			: m.friend_photos_waiting({}, options);
+}
+
+/** What of a pick did not come along: too many, or not a photo that can be read. */
+export function leftOut(
+	{ over, max, unreadable }: { over: number; max: number; unreadable: number },
+	options?: { locale: Language }
+): string {
+	return [
+		over === 1 && m.friend_photos_left_out_one({ max }, options),
+		over > 1 && m.friend_photos_left_out({ max, count: over }, options),
+		unreadable === 1 && m.friend_photos_unreadable_one({}, options),
+		unreadable > 1 && m.friend_photos_unreadable({ count: unreadable }, options)
+	]
+		.filter(Boolean)
+		.join(' ');
+}
+
+/** From when the row on Flytten says that what is not saved goes away, and when it is red. */
+const SAY_DAYS = 10;
+const LATE_DAYS = 3;
+export function goesSoon(
+	{ fresh }: PhotoCounts,
+	last: string,
+	today: string
+): { on: string; late: boolean } | null {
+	const on = keptUntilDay(last);
+	if (fresh === 0 || today < addDays(on, -SAY_DAYS)) return null;
+	return { on, late: today >= addDays(on, -LATE_DAYS) };
+}
 
 /** How many wait and how many are kept. */
 export const photoCounts = (photos: readonly Pick<MovePhoto, 'saved_at'>[]) => {

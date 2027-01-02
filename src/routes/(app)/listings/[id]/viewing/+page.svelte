@@ -1256,6 +1256,7 @@
 		removed={removedPhoto}
 		onundo={undoRemove}
 		onempty={() => photoHeading?.focus({ preventScroll: true })}
+		stayed={removal.stayed}
 	/>
 
 	<!-- Always in reach: the camera, the note and the way on. It speaks only when something

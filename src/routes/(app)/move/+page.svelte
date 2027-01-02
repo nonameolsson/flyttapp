@@ -239,6 +239,14 @@
 		};
 	});
 
+	/** What is not saved goes away by itself: said when the day is near, red at the very end. */
+	function photosAnswer({ goes, ...counts }: NonNullable<typeof data.photos>) {
+		const answer = photosSay(counts);
+		if (!goes) return { answer };
+		const until = m.memories_row_until({ date: date(goes.on) });
+		return goes.late ? { answer, alert: until } : { answer: `${answer} · ${until}` };
+	}
+
 	/** Who comes and helps, from the day there is a plan until the move is well over. */
 	let helpers = $derived.by((): AnswerRow | null => {
 		if (data.photos)
@@ -246,7 +254,7 @@
 				href: resolve('/(app)/listings/[id]/move/memories', { id }),
 				label: m.memories_title(),
 				icon: 'photo' as const,
-				answer: photosSay(data.photos)
+				...photosAnswer(data.photos)
 			};
 		if (!data.helpers) return null;
 		const row = {

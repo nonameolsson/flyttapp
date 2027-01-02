@@ -199,11 +199,19 @@
 		<!-- Seen by everyone in the chat: never when or where. -->
 		<meta
 			property="og:title"
-			content={invite ? m.invite_page_title({}, options) : m.helpers_page_title({}, options)}
+			content={photosLead
+				? m.friend_photos_title({}, options)
+				: invite
+					? m.invite_page_title({}, options)
+					: m.helpers_page_title({}, options)}
 		/>
 		<meta
 			property="og:description"
-			content={invite ? m.invite_page_preview({}, options) : m.helpers_page_lead({}, options)}
+			content={photosLead
+				? m.friend_photos_preview({}, options)
+				: invite
+					? m.invite_page_preview({}, options)
+					: m.helpers_page_lead({}, options)}
 		/>
 		<meta property="og:image" content={data.preview} />
 	{/if}

@@ -61,6 +61,10 @@ export class PhotoQueue<Saved> {
 	refused = $state(false);
 	/** How many were let go that way, so that the page can say it. */
 	lost = $state(0);
+	/** So many photos come in from everyone that the server asks for a pause. */
+	busy = $state(false);
+	/** Reached the server, which could not read them: let go, as no new try would help. */
+	unreadable = $state(0);
 	/** Sent since nothing waited, for "photo 3 of 14". */
 	sent = $state(0);
 	/** Reached the server in this visit, for the page that comes after this one. */
@@ -263,6 +267,11 @@ export class PhotoQueue<Saved> {
 				this.failed = false;
 				this.full = false;
 				this.#retryMs = RETRY_MIN_MS;
+				if (outcome === 'unreadable') {
+					this.unreadable += 1;
+					await this.#done(photo.id);
+					continue;
+				}
 				if (outcome === 'gone') {
 					this.refused = true;
 					this.lost += 1;
@@ -283,8 +292,8 @@ export class PhotoQueue<Saved> {
 		}
 	}
 
-	async #put(photo: Waiting): Promise<Saved | 'full' | 'gone' | 'failed'> {
-		this.answered = false;
+	async #put(photo: Waiting): Promise<Saved | 'full' | 'gone' | 'unreadable' | 'failed'> {
+		this.answered = this.busy = false;
 		try {
 			let { item } = photo;
 			if (this.#options.resolveItem) {
@@ -311,6 +320,8 @@ export class PhotoQueue<Saved> {
 			if (response.status === 409) return 'full';
 			// What it shows was removed, and the photo with it.
 			if (response.status === 410) return 'gone';
+			if (response.status === 415) return 'unreadable';
+			this.busy = response.status === 429;
 			if (!response.ok) return 'failed';
 			return ((await response.json()) as { photo: Saved }).photo;
 		} catch {

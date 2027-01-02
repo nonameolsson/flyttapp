@@ -3,6 +3,7 @@
 	// tap from full size.
 	import { m } from '#lib/paraglide/messages.js';
 	import type { GridPhoto } from '#lib/viewing/photo.ts';
+	import { photoLanguage } from '#lib/viewing/language.ts';
 
 	let {
 		photo,
@@ -13,6 +14,7 @@
 		label: string;
 		onopen: (id: string, opener: HTMLElement) => void;
 	} = $props();
+	const language = photoLanguage();
 
 	/** Without a picture, until there is a connection again. */
 	let missing = $state(false);
@@ -29,11 +31,11 @@
 	type="button"
 	class:missing
 	data-photo={photo.id}
-	aria-label={missing ? `${label}. ${m.viewing_photo_tile_failed()}` : label}
+	aria-label={missing ? `${label}. ${m.viewing_photo_tile_failed({}, language())}` : label}
 	onclick={(event) => onopen(photo.id, event.currentTarget)}
 >
 	{#if missing}
-		<span>{m.viewing_photo_tile_failed()}</span>
+		<span>{m.viewing_photo_tile_failed({}, language())}</span>
 	{:else}
 		<img
 			src={photo.small}

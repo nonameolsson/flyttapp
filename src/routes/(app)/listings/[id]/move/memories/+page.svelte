@@ -8,8 +8,10 @@
 	import { reloadPage } from '#lib/instant/instant.ts';
 	import { formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import {
+		leftOut,
 		MAX_OWN_PHOTOS,
 		newPhotos,
+		notArrived,
 		savedPhotos,
 		type MovePhoto,
 		type PhotoGroup
@@ -130,7 +132,7 @@
 	/** The one the server has just saved, for a screen reader in the viewer. */
 	let savedLast = $state<string | null>(null);
 	/** What is done with a whole group, and what of it did not arrive, said beside its buttons. */
-	let busy = $state(false);
+	let busy = $state<{ link: string | null; what: 'save' | 'remove' } | null>(null);
 	let failed = $state<{ link: string | null; text: string } | null>(null);
 	async function sort(ids: string[], what: 'save' | 'remove'): Promise<boolean> {
 		try {
@@ -172,10 +174,12 @@
 		const ids = group.map(({ id }) => id);
 		const one = ids.length === 1;
 		failed = null;
-		busy = true;
+		busy = { link, what };
+		said = what === 'save' ? m.memories_saving() : m.memories_removing();
 		const done = await sort(ids, what);
-		busy = false;
+		busy = null;
 		if (!done) {
+			said = '';
 			failed = {
 				link,
 				text: what === 'save' ? m.memories_save_failed() : m.memories_remove_failed()
@@ -214,7 +218,15 @@
 	}
 
 	let input = $state<HTMLInputElement>();
-	let problem = $state('');
+	/** What did not come along of the last pick. */
+	let pick = $state({ over: 0, unreadable: 0 });
+	const problem = $derived(
+		leftOut({
+			over: pick.over,
+			max: MAX_OWN_PHOTOS,
+			unreadable: pick.unreadable + queue.unreadable
+		})
+	);
 	const own = $derived(
 		photos.filter(({ from_friend }) => !from_friend).length + queue.waiting.length + queue.preparing
 	);
@@ -225,13 +237,10 @@
 		if (files.length === 0) return;
 		removal.settle();
 		const fit = files.slice(0, Math.max(0, MAX_OWN_PHOTOS - own));
-		const unreadable = await queue.add(fit, null);
-		problem = [
-			unreadable > 0 && m.viewing_photo_unreadable(),
-			fit.length < files.length && m.friend_photos_left_out({ count: files.length - fit.length })
-		]
-			.filter(Boolean)
-			.join(' ');
+		// Said at once: making the photos small can take a while.
+		pick = { over: files.length - fit.length, unreadable: 0 };
+		queue.unreadable = 0;
+		pick.unreadable = await queue.add(fit, null);
 	}
 	const shows = $derived(
 		resolve('/(app)/listings/[id]/move/helpers/shows', { id: data.listing.id })
@@ -267,6 +276,12 @@
 
 <p class="visually-hidden" role="status">{said}</p>
 
+<!-- Both texts in one place, so the button keeps its width and the next one its place. -->
+{#snippet either(before: string, after: string, now: boolean)}
+	<span class:off={now}>{before}</span>
+	<span class:off={!now}>{after}</span>
+{/snippet}
+
 {#if groups.length > 0}
 	<section class="card" aria-labelledby="new-title">
 		<h2 id="new-title" tabindex="-1">{m.memories_new_title()}</h2>
@@ -286,18 +301,31 @@
 					onopen={(id: string, opener: HTMLElement) => open(tiles, id, opener)}
 				/>
 				<div class="actions">
-					<button type="button" aria-disabled={busy} onclick={() => sortAll(group, 'save')}>
-						{group.photos.length === 1
-							? m.memories_save()
-							: m.memories_save_all({ count: group.photos.length })}
+					<button
+						type="button"
+						class="both"
+						aria-disabled={busy !== null}
+						onclick={() => sortAll(group, 'save')}
+					>
+						{@render either(
+							group.photos.length === 1
+								? m.memories_save()
+								: m.memories_save_all({ count: group.photos.length }),
+							m.memories_saving(),
+							busy?.link === group.link && busy?.what === 'save'
+						)}
 					</button>
 					<button
 						type="button"
-						class="secondary"
-						aria-disabled={busy}
+						class="secondary both"
+						aria-disabled={busy !== null}
 						onclick={() => sortAll(group, 'remove')}
 					>
-						{group.photos.length === 1 ? m.viewing_photo_remove() : m.memories_remove_all()}
+						{@render either(
+							group.photos.length === 1 ? m.viewing_photo_remove() : m.memories_remove_all(),
+							m.memories_removing(),
+							busy?.link === group.link && busy?.what === 'remove'
+						)}
 					</button>
 				</div>
 				{#if failed?.link === group.link}<p class="error" role="alert">{failed.text}</p>{/if}
@@ -315,6 +343,9 @@
 		photos={keptTiles}
 		onopen={(id: string, opener: HTMLElement) => open(keptTiles, id, opener)}
 	/>
+	{#if kept.some(({ from_friend }) => from_friend)}
+		<p class="muted small">{m.memories_take_back()}</p>
+	{/if}
 	<div class="actions">
 		<button
 			type="button"
@@ -327,9 +358,11 @@
 	</div>
 	<p role="status" class="progress">
 		{#if queue.full}{m.memories_most({ max: MAX_OWN_PHOTOS })}
-		{:else if queue.count > 0 && queue.failed}{queue.answered
-				? m.friend_photos_again()
-				: m.friend_photos_waiting()}
+		{:else if queue.count > 0 && queue.failed}{notArrived({
+				sent: queue.sent,
+				waiting: queue.count,
+				state: queue
+			})}
 		{:else if queue.count > 0}{m.viewing_photo_sending({
 				n: queue.sent + 1,
 				total: queue.sent + queue.count
@@ -357,6 +390,8 @@
 	removed={removal.what}
 	onundo={undo}
 	onempty={toHeading}
+	stayed={removal.stayed}
+	problem={failedOn === null ? null : { id: failedOn, text: m.memories_save_failed() }}
 >
 	{#snippet action(photo: GridPhoto)}
 		{@const row = photos.find(({ id }) => id === photo.id)}
@@ -364,15 +399,13 @@
 			{#if row.saved_at && !savedNow.includes(row.id)}
 				<span class="done">{m.memories_is_saved()}</span>
 			{:else}
-				{#if failedOn === row.id}<span role="alert">{m.memories_save_failed()}</span>{/if}
 				<button
 					type="button"
-					class="save"
+					class="save both"
 					aria-disabled={savedNow.includes(row.id)}
 					onclick={() => keep(row.id)}
 				>
-					<span class:off={savedNow.includes(row.id)}>{m.memories_save()}</span>
-					<span class:off={!savedNow.includes(row.id)}>{m.memories_is_saved()}</span>
+					{@render either(m.memories_save(), m.memories_is_saved(), savedNow.includes(row.id))}
 				</button>
 			{/if}
 		{/if}
@@ -407,7 +440,7 @@
 		margin-top: 1rem;
 	}
 
-	.group .error {
+	.error {
 		margin-top: 0.75rem;
 	}
 
@@ -415,18 +448,22 @@
 		margin-bottom: 1rem;
 	}
 
-	/* Both texts in one place, so the button keeps its width and the next one its place. */
-	.save {
+	.both {
 		display: inline-grid;
 		place-items: center;
 	}
 
-	.save > span {
+	.both > span {
 		grid-area: 1 / 1;
 	}
 
-	.save .off {
+	.both .off {
 		visibility: hidden;
+	}
+
+	.actions [aria-disabled='true'] {
+		opacity: 0.6;
+		cursor: default;
 	}
 
 	.save[aria-disabled='true'] {

@@ -2,10 +2,11 @@
 	// The viewing's photos at full size (spec 7.15), with what each one shows
 	// and, on the checklist, a way to remove it. Where the photos are shown
 	// small is up to the page: any tile opens this one.
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { GridPhoto } from '#lib/viewing/photo.ts';
+	import { photoLanguage } from '#lib/viewing/language.ts';
 
 	let {
 		photos,
@@ -14,6 +15,8 @@
 		removed = null,
 		onundo,
 		onempty,
+		stayed = false,
+		problem = null,
 		action
 	}: {
 		photos: GridPhoto[];
@@ -25,16 +28,19 @@
 		onundo?: () => void;
 		/** No photo is left to give the focus back to. */
 		onempty?: () => void;
+		/** A removal did not reach the server, so the photo is back (`Removal.stayed`). */
+		stayed?: boolean;
+		/** What went wrong with one photo, said while it is the one looked at. */
+		problem?: { id: string; text: string } | null;
 		/** What else can be done with the photo, before its removal. */
 		action?: Snippet<[GridPhoto]>;
 	} = $props();
+	const language = photoLanguage();
 
 	let viewer: { open: (at: number) => void; follow: (id: string) => void } | undefined = $state();
 	let opener: HTMLElement | undefined;
 	/** The last photo, removed here: the viewer closes as for any photo that is gone. */
 	let removedHere: string | undefined;
-	/** A photo was removed since the viewer opened: from then on its undo has a row. */
-	let undoRow = $state(false);
 	/** The other member removed the photo being looked at. */
 	let gone = $state(false);
 
@@ -42,7 +48,6 @@
 		const at = photos.findIndex((photo) => photo.id === id);
 		if (at < 0) return;
 		gone = false;
-		undoRow = false;
 		opener = from;
 		viewer?.open(at);
 	}
@@ -54,14 +59,22 @@
 		const next = photos[at + 1] ?? photos[at - 1];
 		if (next) viewer?.follow(next.id);
 		else removedHere = photo.id;
-		undoRow = true;
 		onremove?.(photo.id);
 	}
 
 	function undo() {
 		if (removed) viewer?.follow(removed);
 		onundo?.();
+		// The button that was pressed is gone.
+		void tick().then(() => removeButton?.focus({ preventScroll: true }));
 	}
+
+	let removeButton = $state<HTMLButtonElement>();
+	let notes = $state<HTMLElement>();
+	// With very large text the part under the photo scrolls, and this is at its top.
+	$effect(() => {
+		if (removed || stayed || problem) notes?.scrollIntoView({ block: 'nearest' });
+	});
 
 	/** A photo's tile on the page: the one that opened the viewer, if it is that photo's. */
 	function tileOf(index: number): HTMLElement | null | undefined {
@@ -81,7 +94,7 @@
 	}
 </script>
 
-<p class="small gone" role="status">{gone ? m.viewing_photo_gone() : ''}</p>
+<p class="small gone" role="status">{gone ? m.viewing_photo_gone({}, language()) : ''}</p>
 
 <PhotoViewer
 	bind:this={viewer}
@@ -95,11 +108,19 @@
 		{@const photo = photos[index]}
 		{#if photo}
 			{#if onremove}
-				<div class="undo" class:kept={undoRow} role="status">
-					{#if removed}
-						<span>{m.viewing_photo_removed()}</span>
-						<button type="button" class="link" onclick={undo}>{m.feed_undo()}</button>
+				<div class="notes" bind:this={notes}>
+					<div class="undo" role="status">
+						{#if removed}
+							<span>{m.viewing_photo_removed({}, language())}</span>
+							<button type="button" class="link" onclick={undo}>
+								{m.feed_undo({}, language())}
+							</button>
+						{/if}
+					</div>
+					{#if stayed && !removed}
+						<p role="alert">{m.viewing_photo_remove_failed({}, language())}</p>
 					{/if}
+					{#if problem?.id === photo.id}<p role="alert">{problem.text}</p>{/if}
 				</div>
 			{/if}
 			<div class="context">
@@ -107,8 +128,13 @@
 				<div class="do">
 					{@render action?.(photo)}
 					{#if onremove}
-						<button type="button" class="remove" onclick={(event) => remove(event, photo)}>
-							{m.viewing_photo_remove()}
+						<button
+							type="button"
+							class="remove"
+							bind:this={removeButton}
+							onclick={(event) => remove(event, photo)}
+						>
+							{m.viewing_photo_remove({}, language())}
 						</button>
 					{/if}
 				</div>
@@ -121,10 +147,6 @@
 	/* Out of the way but still there, so a screen reader hears it fill. */
 	.gone:empty {
 		position: absolute;
-	}
-
-	.gone {
-		margin: 0;
 	}
 
 	.context,
@@ -143,18 +165,20 @@
 		gap: 0.5rem;
 	}
 
-	.context p {
+	p {
 		margin: 0;
 	}
 
-	/* Above the button, which must not move under a thumb; the row stays until
-	   the photos are closed, so the photo keeps its size. */
-	.undo {
-		justify-content: flex-start;
+	/* What has just happened, above the buttons, which must not move under a thumb. It has
+	   its row from the start, so the photo keeps its size. */
+	.notes {
+		display: grid;
+		align-content: center;
+		min-height: 2.75rem;
 	}
 
-	.undo.kept {
-		min-height: 2.75rem;
+	.undo {
+		justify-content: flex-start;
 	}
 
 	.undo .link {

@@ -5,6 +5,7 @@
 	import type { GridPhoto } from '#lib/viewing/photo.ts';
 	import PhotoTile from '#lib/viewing/PhotoTile.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { photoLanguage } from '#lib/viewing/language.ts';
 
 	let {
 		photos,
@@ -21,6 +22,7 @@
 		latest?: boolean;
 		onopen: (id: string, opener: HTMLElement) => void;
 	} = $props();
+	const language = photoLanguage();
 
 	/** Two rows on a phone: more would push away what comes after. */
 	const FOLDED = 6;
@@ -38,19 +40,29 @@
 			<li>
 				<PhotoTile
 					{photo}
-					label={m.viewing_photo_open({
-						n: all.findIndex(({ id }) => id === photo.id) + 1,
-						total: all.length,
-						caption: photo.caption
-					})}
+					label={m.viewing_photo_open(
+						{
+							n: all.findIndex(({ id }) => id === photo.id) + 1,
+							total: all.length,
+							caption: photo.caption
+						},
+						language()
+					)}
 					{onopen}
 				/>
 			</li>
 		{/each}
 	</ul>
 	{#if folds}
-		<button type="button" class="link tap" onclick={() => (unfolded = !unfolded)}>
-			{unfolded ? m.viewing_photos_fewer() : m.viewing_photos_all({ count: photos.length })}
+		<button
+			type="button"
+			class="link tap"
+			aria-expanded={unfolded}
+			onclick={() => (unfolded = !unfolded)}
+		>
+			{unfolded
+				? m.viewing_photos_fewer({}, language())
+				: m.viewing_photos_all({ count: photos.length }, language())}
 		</button>
 	{/if}
 {/if}
@@ -74,9 +86,9 @@
 		gap: 0.4rem;
 	}
 
-	/* Clear of the photos above it, which the thumb's room would lay it against. */
+	/* Clear of what is above and under it, which the thumb's room would lay it against. */
 	button.link.tap {
-		margin-top: 0;
+		margin-block: 0;
 	}
 
 	/* One line whatever the number: the next check stays where it was. */

@@ -11,6 +11,8 @@ Date: 2027-01-02. Status: 🟡 Default (first part of issue #436). Affects: §7.
   and all that came by it removed at once.
 - **Two states: saved or not.** A photo is looked at and saved, or it goes by itself. No albums, hearts or
   comments.
+- **A friend can take back a photo that is saved.** It is their photo, and both pages say
+  so.
 - **Only the two see them.** Friends do not see each other's photos until the household chooses to show
   some, in the recap that is the second part. The friend's page says already now that this can happen,
   since it has to be said before a photo is sent.
