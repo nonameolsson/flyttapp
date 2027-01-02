@@ -1,0 +1,14 @@
+{
+	"name": "room-scan",
+	"version": "0.0.0",
+	"private": true,
+	"files": [
+		"ios",
+		"Package.swift"
+	],
+	"capacitor": {
+		"ios": {
+			"src": "ios"
+		}
+	}
+}

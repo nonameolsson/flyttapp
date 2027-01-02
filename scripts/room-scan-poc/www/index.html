@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="sv">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<title>Rumsskanning</title>
+		<link rel="stylesheet" href="style.css" />
+		<script type="module" src="app.js"></script>
+	</head>
+	<body>
+		<main>
+			<h1>Rumsskanning</h1>
+			<p>Ett test av om telefonens LiDAR kan mäta ett rum. Det här är inte Flyttapp.</p>
+			<div class="buttons">
+				<button id="scan" class="main">Skanna ett rum</button>
+				<button id="example">Visa ett påhittat rum</button>
+			</div>
+			<p id="status" role="status"></p>
+			<section id="result" hidden>
+				<h2 id="title" tabindex="-1"></h2>
+				<svg id="plan" role="img" aria-labelledby="title"></svg>
+				<h2>Väggar</h2>
+				<p>Mät med måttband och skriv in, så ser du hur mycket det skiljer.</p>
+				<table>
+					<thead>
+						<tr>
+							<th>Vägg</th>
+							<th>Skanning</th>
+							<th>Måttband (cm)</th>
+							<th>Skillnad</th>
+						</tr>
+					</thead>
+					<tbody id="walls"></tbody>
+				</table>
+				<p id="accuracy" role="status"></p>
+				<h2>Hittat i rummet</h2>
+				<ul id="found"></ul>
+				<button id="copy">Kopiera resultatet</button>
+				<p>Kopian har bara mått, inga bilder.</p>
+			</section>
+		</main>
+	</body>
+</html>
