@@ -1761,6 +1761,52 @@ export type Database = {
 					}
 				];
 			};
+			plan_photo_reading: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					photos_hash: string;
+					compared: Json | null;
+					model: string | null;
+					failed: boolean;
+					attempts: number;
+					updated_at: string;
+				};
+				Insert: never;
+				Update: { compared?: Json; model?: string; failed?: boolean };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_photo_reading_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			plan_photo_no: {
+				Row: {
+					household_id: string;
+					listing_id: string;
+					plan_url: string;
+					kind: string;
+					x: number;
+					y: number;
+					updated_at: string;
+				};
+				Insert: { listing_id: string; plan_url: string; kind: string; x: number; y: number };
+				Update: { listing_id?: string; plan_url?: string; kind?: string; x?: number; y?: number };
+				Relationships: [
+					{
+						foreignKeyName: 'plan_photo_no_listing_id_fkey';
+						columns: ['listing_id'];
+						isOneToOne: false;
+						referencedRelation: 'listing';
+						referencedColumns: ['id'];
+					}
+				];
+			};
 			plan_materials: {
 				Row: {
 					household_id: string;
@@ -3319,6 +3365,10 @@ export type Database = {
 				Args: { p_plan_url: string; p_ratio: number };
 				Returns: undefined;
 			};
+			claim_plan_photos: {
+				Args: { p_listing_id: string; p_plan_url: string; p_photos_hash: string };
+				Returns: boolean;
+			};
 			claim_plan_materials: {
 				Args: { p_listing_id: string; p_plan_url: string; p_photos_hash: string };
 				Returns: boolean;
@@ -3708,6 +3758,7 @@ export type ListingNote = Database['public']['Tables']['listing_note']['Row'];
 export type PushSubscriptionRow = Database['public']['Tables']['push_subscription']['Row'];
 export type Alert = Database['public']['Tables']['alert']['Row'];
 export type PlanReadingRow = Database['public']['Tables']['plan_reading']['Row'];
+export type PlanPhotoReadingRow = Database['public']['Tables']['plan_photo_reading']['Row'];
 export type PlanMaterialsReadingRow = Database['public']['Tables']['plan_materials_reading']['Row'];
 export type MessageTemplateRow = Database['public']['Tables']['message_template']['Row'];
 export type SearchAreaRow = Database['public']['Tables']['search_area']['Row'];

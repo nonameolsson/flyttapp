@@ -1971,7 +1971,7 @@
 	"privacy_sharing_processors": "The data is stored with Supabase (database, sign-in and photos from viewings and move-in inspections) and the app runs on Vercel, both in the EU (Frankfurt). They process it on the app's behalf.",
 	"privacy_sharing_push": "Notifications go through your browser's push service (for example Apple, Google or Mozilla).",
 	"privacy_sharing_travel": "For travel times, the coordinates of the homes and your places, and the address you type for a place, are sent to OpenRouteService. When a fetched listing has no position, its street address and town are sent there too. For bus and train, the coordinates and the time you want to arrive are sent to ResRobot (Trafiklab). For what is nearby and for the view in 3D, the approximate position of the homes and the centre of your search areas are sent to a server with OpenStreetMap's map data (Private.coffee, ovp.dresel.systems or overpass-api.de). For the view, the map around the home is also fetched from OpenFreeMap. Nothing about who you are or what the place is called goes with them.",
-	"privacy_sharing_ai": "When you use the AI features, what they need is sent to Anthropic: the listing's text, also one you paste in yourself (with the names and contact details in it), and the listing's photos and floor plan with the names of its rooms, a photo you take of a note about a home (with the names and phone numbers on it; the photo is not kept), your questions about the listings, what you write when you describe what you are looking for, what you tell about a viewing, a landlord's reply you paste (with the names and contact details in it), the homes you compare with both members' wishes, weights and ratings and, when you let AI write an application, the message and only the finance details you tick. If you fill in a landlord's form with the shortcut, the questions the app does not recognise are sent, never the answers. Personal identity numbers are taken out or stopped before anything is sent, and the app has no bank details about you to send. If you dictate with the microphone button, your browser turns the speech into text, and some browsers send the sound to their maker to do so. The app never receives the sound.",
+	"privacy_sharing_ai": "When you use the AI features, what they need is sent to Anthropic: the listing's text, also one you paste in yourself (with the names and contact details in it), and the listing's photos and floor plan with the names of its rooms, your own photos from the viewing only when you choose them to compare with the floor plan, a photo you take of a note about a home (with the names and phone numbers on it; the photo is not kept), your questions about the listings, what you write when you describe what you are looking for, what you tell about a viewing, a landlord's reply you paste (with the names and contact details in it), the homes you compare with both members' wishes, weights and ratings and, when you let AI write an application, the message and only the finance details you tick. If you fill in a landlord's form with the shortcut, the questions the app does not recognise are sent, never the answers. Personal identity numbers are taken out or stopped before anything is sent, and the app has no bank details about you to send. If you dictate with the microphone button, your browser turns the speech into text, and some browsers send the sound to their maker to do so. The app never receives the sound.",
 	"privacy_cookies_title": "Cookies",
 	"privacy_cookies": "The app uses only the cookies it needs: one for signing in, one for the language, one for the colour scheme and, if you share a listing while signed out, one that remembers it for at most an hour while you sign in. If you fill in what you are looking for on the start page, a cookie remembers it for at most an hour, so that it is there when you create an account. Your browser also remembers it until you close the tab or sign out. A cookie remembers for a day that the app has opened on Under way or Moving today, so that it does so at most once a day. If you open a link for helpers with a move while signed out, a cookie remembers the link for at most a year, so that the code on a moving box shows which room it goes to. If you answer an invite to help, a cookie remembers a random number for as long, so that you can change your answer. The phone also keeps the page, so that it opens without reception for at most two days. No tracking and no third-party analytics.",
 	"privacy_retention_title": "How long",
@@ -5201,6 +5201,96 @@
 	"opening_dismiss_label": "Remove: {name}",
 	"opening_save": "Save",
 	"opening_leave": "Your corrections are not saved. Leave the page anyway?",
+	"photos_title": "Compare with photos",
+	"photos_how": "AI looks for windows, doors and balconies that are missing or in the wrong place. Nothing changes until you say yes.",
+	"photos_ad": "The ad's photos",
+	"photos_own": "Your own photos",
+	"photos_pick": "Choose your own photos",
+	"photos_pick_how": "Choose up to {max} photos that show windows, doors or the balcony.",
+	"photos_pick_sent": "Only the photos you choose are sent to the AI service (Anthropic). The app does not save the answer.",
+	"photos_compare": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "Compare {count} photo",
+				"countPlural=other": "Compare {count} photos"
+			}
+		}
+	],
+	"photos_asking_ad": "AI is comparing the ad's photos with the drawing. It can take a minute.",
+	"photos_asking_own": "AI is comparing your photos with the drawing. It can take a minute. Stay on the page until the answer comes.",
+	"photos_failed": "The comparison failed. Try again, or correct the drawing yourselves.",
+	"photos_failed_last": "These photos cannot be compared. Correct the drawing yourselves.",
+	"photos_none": "The photos agree with the drawing, as far as AI can see.",
+	"photos_unsure": "The photos do not show whether the drawing is right. Have a look when you are there.",
+	"photos_done": "No more suggestions.",
+	"photos_done_save": "No more suggestions. Press Save to keep the changes.",
+	"photos_window_missing": "Add a window?",
+	"photos_window_missing_text": "{photo} shows a window that is not on the drawing.",
+	"photos_window_rough": "Its place is approximate. It is {width} cm wide until you change it.",
+	"photos_door_missing": "Add a door?",
+	"photos_door_missing_text": "{photo} shows a door that is not on the drawing.",
+	"photos_rough": "Its place is approximate.",
+	"photos_window_extra": "Remove the window?",
+	"photos_window_extra_text": "{photo} shows no window here.",
+	"photos_door_extra": "Remove the door?",
+	"photos_door_extra_text": "{photo} shows no door here.",
+	"photos_balcony_missing": "Add the balcony?",
+	"photos_balcony_moved": "Move the balcony?",
+	"photos_balcony_text": "{photo} shows the balcony outside this wall.",
+	"photos_mirrored": "Mirror the drawing?",
+	"photos_mirrored_text": "{photo} shows the home the other way round from the drawing, left to right.",
+	"photos_mirrored_unsaved": "Save first, or what you have changed is lost.",
+	"photos_no": "No",
+	"photos_adjust": "Adjust it yourself",
+	"photos_enlarge": "Show larger: {photo}",
+	"photos_gone": "A photo",
+	"photos_noes": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "You have said no to 1 suggestion.",
+				"countPlural=other": "You have said no to {count} suggestions."
+			}
+		}
+	],
+	"photos_again": "Try again",
+	"photos_show": "Show the suggestions",
+	"photos_compare_none": "Compare",
+	"photos_pick_back": "Back",
+	"photos_turned": "The drawing is mirrored. Compare again to see whether anything is missing or in the wrong place.",
+	"photos_no_unsaved": "Your no was not saved, so the suggestion may come back.",
+	"photos_no_again": "Save the no again",
+	"photos_stop": "Stop comparing",
+	"photos_left": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} more suggestion.",
+				"countPlural=other": "{count} more suggestions."
+			}
+		}
+	],
+	"photos_back": "Show the suggestions ({count})",
+	"photos_key": "Suggested by a photo",
+	"photos_yes_add": "Yes, add it",
+	"photos_yes_remove": "Yes, remove it",
+	"photos_yes_move": "Yes, move it",
+	"photos_yes_mirror": "Yes, mirror it",
+	"photos_no_undo": "Take the no back",
+	"photos_found": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} suggestion from the photos.",
+				"countPlural=other": "{count} suggestions from the photos."
+			}
+		}
+	],
 	"fix_north": "North",
 	"fix_north_none": "The app does not know where north is. It is needed to show the sun and the view.",
 	"sun_title": "The sun",

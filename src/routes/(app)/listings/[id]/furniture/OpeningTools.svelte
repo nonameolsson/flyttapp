@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { DOOR_M } from '#lib/plan-model.ts';
 	import type { Openings } from './openings.svelte.ts';
+	import { land } from './plan-photos.svelte.ts';
 	import { MAX_ROOM_NAME, type Room } from '#lib/furniture.ts';
 	import PlanInput from './PlanInput.svelte';
 
@@ -16,7 +17,11 @@
 		onaim,
 		onstop,
 		onsaved,
-		onremoved
+		onremoved,
+		onback,
+		suggestions,
+		left = 0,
+		waiting = false
 	}: {
 		openings: Openings;
 		plan: string;
@@ -28,9 +33,23 @@
 		onsaved: () => void;
 		/** The button went with what it removed: the keyboard's place is to go to what undoes it. */
 		onremoved: () => void;
+		/** Back to what the photos show. */
+		onback: () => void;
+		/** What photos show that the plan does not; asks right under the drawing while it has a question. */
+		suggestions?: Snippet;
+		/** How many of its questions are left. */
+		left?: number;
+		/** They came while something else was going on, and wait to be asked for. */
+		waiting?: boolean;
 	} = $props();
 
 	const thing = $derived(openings.thing);
+	const asks = $derived(left > 0 && !waiting);
+	function backToPhotos() {
+		onback();
+		openings.chosen = null;
+		void land();
+	}
 	const missing = $derived({
 		windows: openings.missing.filter(({ kind }) => kind === 'window').length,
 		doors: openings.missing.filter(({ kind }) => kind === 'door').length
@@ -138,8 +157,16 @@
 	<input type="hidden" name="doors" value={openings.sent.doors} />
 	<input type="hidden" name="rooms" value={openings.sent.rooms} />
 
+	<!-- Always here: the questions come while something else may be going on. -->
+	<p class="visually-hidden" role="status">
+		{thing && waiting && left > 0 ? m.photos_found({ count: left }) : ''}
+	</p>
 	<!-- What is missing is most of what is corrected: right under the drawing until something is chosen. -->
-	{#if !thing}{@render adds()}{/if}
+	{#if !thing}
+		{#if asks}{@render suggestions?.()}{/if}
+		{@render adds()}
+		{#if !asks}{@render suggestions?.()}{/if}
+	{/if}
 	{#if thing}
 		{#if thing.left}<p>{m.opening_no_wall()}</p>{/if}
 		{#if isArea}
@@ -268,6 +295,11 @@
 		</section>
 	{/if}
 
+	{#if thing && left > 0}
+		<button type="button" class="link tap" onclick={backToPhotos}>
+			{m.photos_back({ count: left })}
+		</button>
+	{/if}
 	{#if thing}{@render adds()}{/if}
 	{#if failed}<p class="error" role="alert">{m.error_generic()}</p>{/if}
 	<div class="bar buttons">

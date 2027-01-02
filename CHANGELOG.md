@@ -9,6 +9,13 @@ Datumen är dagen funktionen kom till main.
 Under Flyttdagen kan ni bocka av vännerna när de kommer, och den som blir sen kan säga det på er länk.
 
 Den som hjälper till ser först vad som är på gång, med adressen och vägen dit. Blir någon sen räcker ett tryck, och ni får båda en notis med den nya tiden. Ni kan också klistra in en länk från Google Maps, så ser vännerna var bilen är.
+## 2027-01-01 — Added — Foton visar vad som är fel på planritningen
+
+AI kan jämföra planritningen med foton av bostaden och föreslå fönster, dörrar och balkonger som saknas eller sitter fel.
+
+Öppna Rätta ritningen och tryck på Jämför med foton. Välj annonsens foton eller era egna från visningen. Ni får ett förslag i taget, med fotot bredvid, och svarar ja eller nej eller justerar själva. Inget ändras innan ni säger ja. Era egna foton skickas bara när ni väljer dem, och appen sparar inget om dem.
+
+Spec: 7.21, 8, 9, 10.
 
 ## 2027-01-01 — Added — Vännerna säger vad de kan ta med
 

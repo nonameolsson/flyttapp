@@ -671,6 +671,8 @@ export type Mark = {
 	kind: 'window' | 'door' | 'balcony';
 	box: Line;
 	gone: boolean;
+	/** What a photo suggests, while a member is asked about it. */
+	asked?: boolean;
 	/** A moved balcony's place among the rooms. */
 	room?: number;
 };

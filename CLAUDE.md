@@ -816,7 +816,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   Light in a room comes from a fixed number of lamps at its windows (`light()`, every picture; `sharesOfLight()` mixes two rooms in a doorway; another number makes the phone
   prepare every material again). Soft shadows are painted on: `src/lib/plan-shades.ts` says where (pure, also the
   skirting boards) and `src/lib/plan-painted.ts` draws them (three.js too). What must keep its exact colour is `toneMapped: false`.
-  A photo of the household's own is never sent.
+  A photo of the household's own is never sent for this.
   Measured lengths (issue #346) are taken on the viewing page (`viewing/MeasurePart.svelte`, saved by
   `ViewingSync`, table `plan_measure`, `src/lib/server/plan-measures.ts`) and correct the plan in
   `src/lib/plan-measure.ts` (`correctPlan()`, pure): never saved over the rooms. A change sends what the member
@@ -844,6 +844,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   sessionStorage (`dropKeptOpenings()` at sign-out), and `marksOf()` is what the drawing shows of a saved correction. A mirrored plan is only `plan_correction.mirrored`: everything is saved as the landlord's drawing has it,
   turned when it is loaded and back when it is saved (`src/lib/plan-mirror.ts`). Whoever loads something with a place on a plan turns it
   too, a form that saves one has `PlanInput.svelte`, and whatever shows the picture flips it.
+  Photos that show what is wrong on a plan (issue #403) are `src/lib/plan-photos.ts` (prompt, checks, `placeSuggestion()` what a
+  suggestion does to the plan as it is now; pure), `src/lib/server/plan-photos.ts` and `furniture/photos/+server.ts`; beside the page
+  `plan-photos.svelte.ts` holds the questions and `PhotoSuggestions.svelte` asks them, inside the correction. A yes goes through
+  `accept()` in `openings.svelte.ts`, never to the database, and a no is `plan_photo_no`. The household's own photos are sent only
+  here, those picked for that one question, and nothing about them is stored.
   The furniture on a photo of a room is `RoomPhoto.svelte` and `RoomPhotoTools.svelte`, which share
   `RoomPhotos` (`room-photos.svelte.ts`): `src/lib/photo-camera.ts` works out the camera from the
   far wall's marked corners and the room's size (pure, tested), and `src/lib/photo-marks.ts` keeps

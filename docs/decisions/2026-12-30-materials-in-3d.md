@@ -24,4 +24,7 @@ which asked nothing more of AI than the rooms and doors.
   rooms are changed, and AI's reading can be taken back.
 - Only the ad's photos are used. The household's own from a viewing are not sent to AI:
   that would be a choice of its own.
+  (Changed for comparing with the floor plan: see
+  [the later decision](2027-01-01-photos-correct-the-plan.md). Materials still use
+  only the ad's.)
 - Not tried on real homes yet: the app's model could not be called where this was built.
