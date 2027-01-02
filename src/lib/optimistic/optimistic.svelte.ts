@@ -233,8 +233,8 @@ export function kept({
 	lost?: () => string;
 	/** Runs whatever happened, also without an answer: a button that was off comes on again. */
 	settled?: () => void;
-	/** Runs when the page shows the answer. */
-	after?: (type: 'success' | 'redirect' | 'failure') => void;
+	/** Runs when the page shows the answer, with what a refusal said. */
+	after?: (type: 'success' | 'redirect' | 'failure', refusal?: Record<string, unknown>) => void;
 } = {}): SubmitFunction {
 	return () => {
 		saveFailure.clear();
@@ -246,7 +246,8 @@ export function kept({
 			}
 			await update({ reset, navigate });
 			settled?.();
-			after?.(result.type);
+			if (result.type === 'failure') after?.(result.type, result.data);
+			else after?.(result.type);
 		};
 	};
 }

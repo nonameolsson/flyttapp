@@ -565,6 +565,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   `private.recap_photos()` or `private.recap_numbers()`, which also decides when too few ticks stand behind a number. A photo
   on any shared page goes through `sharedPhoto()` (`src/lib/server/shared-photo.ts`). The thank-you is the kind `thanks` in `invite-messages.ts`.
   What is changed on the page and not saved is kept by `src/lib/kept-recap.ts` (`dropRecapDrafts()` at sign-out).
+- `src/lib/move-costs.ts`: what the move costs (issue #425, spec 7.19): the lines (`costsOf()`), the sum, who owes whom
+  (`balanceOf()`) and the form; pure. `listings/[id]/move/costs/` is the page and `src/lib/server/move-costs.ts` loads it, also for
+  the plan's one line (`inShort()`). A `move_cost` row is only what a member has said about a line: what the app knows is worked out
+  each time, never saved. Written only through the database functions, which are given what the member saw (`p_seen`, `p_sum`) and
+  refuse with `cost_changed`. Never on a shared link. The notice before a friend's name is deleted is `pending_cost_names()`, in the stage `helper_answers`.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

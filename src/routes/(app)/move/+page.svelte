@@ -498,7 +498,8 @@
 					inspected: data.inspection !== null,
 					boxCount: data.boxes?.count ?? 0,
 					boxesLeft: data.boxes ? data.boxes.count - data.boxes.done : 0,
-					furnishing: data.furnishing
+					furnishing: data.furnishing,
+					costs: data.costs
 				}}
 				{form}
 				inTab
