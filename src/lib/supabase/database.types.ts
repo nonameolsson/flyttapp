@@ -566,6 +566,24 @@ export type PendingPhotoNotice = Omit<PendingHelperAnswers, 'told_until' | 'unti
 	count: number;
 };
 
+/** One entry of public.pending_cost_names(): friends are owed money, and their names are deleted soon. */
+export type PendingCostNames = Omit<PendingHelperAnswers, 'told_until' | 'until' | 'answers'> & {
+	told: string | null;
+	/** The last day the names are kept. */
+	day: string;
+	friends: { name: string; amount: number }[];
+};
+
+export type MoveCostKind =
+	| 'first_rent'
+	| 'deposit'
+	| 'double_rent'
+	| 'movers'
+	| 'things'
+	| 'cleaning'
+	| 'custom'
+	| 'old_deposit';
+
 /** One entry of public.pending_move_lates(): who is late today, or comes in time after all. */
 export type PendingMoveLate = Omit<PendingHelperAnswers, 'answers'> & {
 	/** Somebody is to be there within three hours: quiet hours do not hold it. */
@@ -2559,6 +2577,48 @@ export type Database = {
 				Update: never;
 				Relationships: [];
 			};
+			move_cost: {
+				Row: {
+					id: string;
+					plan_id: string;
+					household_id: string;
+					kind: MoveCostKind;
+					home_of: string | null;
+					/** Only for the members' own lines. */
+					name: string | null;
+					/** Null: what the app works out, or not known. */
+					amount: number | null;
+					old_rent: number | null;
+					/** Paid, or received for the old deposit; null until then. */
+					paid_amount: number | null;
+					payer: 'member' | 'both' | 'friend' | null;
+					payer_id: string | null;
+					payer_helper: string | null;
+					payer_name: string | null;
+					repaid_at: string | null;
+					repaid_by: string | null;
+					settled_at: string | null;
+					created_at: string;
+					updated_at: string;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: 'move_cost_payer_helper_fkey';
+						columns: ['payer_helper'];
+						isOneToOne: false;
+						referencedRelation: 'move_helper';
+						referencedColumns: ['id'];
+					}
+				];
+			};
+			move_cost_notice: {
+				Row: { plan_id: string; user_id: string; day: string };
+				Insert: { plan_id: string; user_id: string; day: string };
+				Update: { day: string };
+				Relationships: [];
+			};
 			move_photo_notice: {
 				Row: { plan_id: string; user_id: string; day: string };
 				Insert: { plan_id: string; user_id: string; day: string };
@@ -3486,6 +3546,45 @@ export type Database = {
 				Args: { p_listing_id: string };
 				Returns: { photos: RecapPhoto[]; numbers: RecapNumbers; all_boxes: number } | null;
 			};
+			/** One line of what the move costs, as the member's form has it (spec 7.19). */
+			save_move_cost: {
+				Args: {
+					p_listing_id: string;
+					p_kind: MoveCostKind;
+					p_id: string | null;
+					p_home_of: string | null;
+					p_name: string | null;
+					p_amount: number | null;
+					p_old_rent: number | null;
+					p_paid_amount: number | null;
+					p_payer: 'member' | 'both' | 'friend' | null;
+					p_payer_id: string | null;
+					p_payer_helper: string | null;
+					p_payer_name: string | null;
+					p_seen: string | null;
+				};
+				Returns: undefined;
+			};
+			remove_move_cost: {
+				Args: { p_listing_id: string; p_id: string; p_seen: string };
+				Returns: undefined;
+			};
+			/** How many lines were settled; p_repaid_by is who paid a friend back. */
+			settle_move_costs: {
+				Args: {
+					p_listing_id: string;
+					p_ids: string[];
+					p_sum: number;
+					p_repaid_by: string | null;
+				};
+				Returns: number;
+			};
+			unsettle_move_costs: {
+				Args: { p_listing_id: string; p_ids: string[]; p_whole: boolean };
+				Returns: undefined;
+			};
+			/** Server only (secret key). */
+			pending_cost_names: { Args: { p_now?: string }; Returns: PendingCostNames[] };
 			save_move_recap: {
 				Args: {
 					p_listing_id: string;

@@ -196,4 +196,11 @@ describe('kept', () => {
 		expect(settled).toHaveBeenCalledOnce();
 		expect(saveFailure.current).toBeNull();
 	});
+
+	it('passes on what a refusal said', async () => {
+		const after = vi.fn();
+		const data = { line: 'movers', problem: 'changed' };
+		await send({ type: 'failure', status: 400, data }, { after });
+		expect(after).toHaveBeenCalledWith('failure', data);
+	});
 });

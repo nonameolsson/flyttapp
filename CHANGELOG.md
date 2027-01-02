@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-02 — Added — Vad flytten kostar
+
+Se en summa för hela flytten, och vem av er som ska betala vem.
+
+Öppna den från flyttplanen. Hyran och depositionen ur annonsen, dagarna med dubbel hyra och priserna på listan Köpa är redan med, och resten skriver ni själva. Saknas något står det vad. Säger ni vem som har betalat räknar appen ut vad ni är skyldiga varandra, och vad en vän ska få tillbaka. Bara ni i hushållet ser det.
+
+Spec: 7.19, 8, 10.
+
 ## 2027-01-02 — Added — Dela minnena från flytten
 
 Gör en sida med bilderna från flytten och skicka länken till dem som hjälpte till.

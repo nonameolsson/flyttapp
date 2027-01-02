@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Notice } from '#lib/alerts.ts';
 import { addressNotice, answersNotice, eveNotice, weatherNotice } from '#lib/invite.ts';
+import { costNamesNotice } from '#lib/move-costs.ts';
 import { photosNotice } from '#lib/memories.ts';
 import { remindersHeld } from '#lib/reminders.ts';
 import type { Database, PendingAddressNotice } from '#lib/supabase/database.types.ts';
@@ -38,6 +39,8 @@ export type HelperAnswersRunResult = {
 	lates: number;
 	/** Members told that friends' photos wait to be looked at. */
 	photos: number;
+	/** Members told that the name of a friend they owe money is deleted soon. */
+	costNames: number;
 	/** People deleted because their move is over. */
 	pruned: number;
 	/** Friends' photos deleted because nobody saved them. */
@@ -62,6 +65,7 @@ export async function sendHelperAnswers(
 		weathers: 0,
 		lates: 0,
 		photos: 0,
+		costNames: 0,
 		pruned: 0,
 		prunedPhotos: 0
 	};
@@ -154,6 +158,14 @@ export async function sendHelperAnswers(
 		day: ({ day }) => day,
 		notice: photosNotice
 	});
+	result.costNames = await tellOnce(admin, send, now, result, {
+		what: 'a notice of friends who are owed money',
+		load: () => admin.rpc('pending_cost_names'),
+		table: 'move_cost_notice',
+		row: (day) => ({ day }),
+		day: ({ day }) => day,
+		notice: costNamesNotice
+	});
 	try {
 		result.lates = await sendLateNotices(admin, send, now);
 	} catch (err) {
@@ -179,7 +191,12 @@ async function tellOnce<T extends Due>(
 	about: {
 		what: string;
 		load: () => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
-		table: 'move_address_notice' | 'move_eve_notice' | 'move_weather_notice' | 'move_photo_notice';
+		table:
+			| 'move_address_notice'
+			| 'move_eve_notice'
+			| 'move_weather_notice'
+			| 'move_photo_notice'
+			| 'move_cost_notice';
 		/** The column that says which day a member knows of. */
 		row: (day: string) => { shown_on: string } | { day: string };
 		day: (recipient: T) => string;

@@ -19,6 +19,8 @@
 		type Contact,
 		type ContactErrors
 	} from '#lib/move-calls.ts';
+	import type { CostsInShort } from '#lib/move-costs.ts';
+	import { formatAmount } from '#lib/listings/labels.ts';
 	import { travellingMark } from '#lib/motion/tab-mark.ts';
 	import {
 		doubleRent,
@@ -102,6 +104,8 @@
 			/** Boxes that are not unpacked yet, when Flytten knows. */
 			boxesLeft?: number;
 			furnishing: Furnishing;
+			/** What the move costs so far; null when it could not be read. */
+			costs: CostsInShort | null;
 		};
 		/** What a form of the plan came back with. */
 		form: Record<string, unknown> | null;
@@ -121,6 +125,7 @@
 	const inspectable = $derived(data.signed || data.inspected);
 	const boxesUrl = $derived(resolve('/(app)/listings/[id]/move/boxes', { id: data.listing.id }));
 	const dayUrl = $derived(resolve('/(app)/listings/[id]/move/day', { id: data.listing.id }));
+	const costsUrl = $derived(resolve('/(app)/listings/[id]/move/costs', { id: data.listing.id }));
 	const listsUrl = $derived(resolve('/(app)/listings/[id]/move/lists', { id: data.listing.id }));
 	const boxesLink = $derived(
 		data.boxCount === 0
@@ -256,6 +261,17 @@
 			};
 		})
 	);
+
+	/** What the move costs, in the one line that leads to its page. */
+	const costsText = $derived.by(() => {
+		if (!data.costs || (data.costs.total === 0 && !data.costs.done)) return m.costs_line_none();
+		const amount = { amount: formatAmount(data.costs.total) };
+		return data.costs.done
+			? m.costs_line_done(amount)
+			: data.costs.least
+				? m.costs_line_least(amount)
+				: m.costs_line(amount);
+	});
 
 	const date = (day: string) => formatQueueDate(day, language);
 
@@ -745,6 +761,11 @@
 
 <p class="visually-hidden" role="status">{announced}</p>
 
+{#snippet costsLink()}
+	<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in `costsUrl` -->
+	<a class="tap" href={costsUrl}>{costsText} →</a>
+{/snippet}
+
 {#snippet furnishing()}
 	{#if data.furnishing.state === 'ready'}
 		<PrintFurnishing
@@ -1045,6 +1066,7 @@
 					{m.move_calls_left({ count: calls.length })}
 				</button>
 			{/if}
+			{@render costsLink()}
 		</div>
 	</section>
 {:else}
@@ -1069,6 +1091,7 @@
 	{#each rents as rent (rent.key)}
 		<p class="rent"><strong class="figure">{rent.days}</strong> {rent.text}</p>
 	{/each}
+	<p>{@render costsLink()}</p>
 	{#if rescheduled && !changingDate}
 		<p class="success" role="status">{m.move_date_saved(rescheduled)}</p>
 	{/if}

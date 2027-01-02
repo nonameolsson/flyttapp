@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
 	Database,
 	PendingAddressNotice,
+	PendingCostNames,
 	PendingHelperAnswers,
 	PendingMoveEve,
 	PendingMoveWeather,
@@ -59,7 +60,8 @@ function fakeAdmin(
 	addresses: PendingAddressNotice[] = [],
 	eves: PendingMoveEve[] = [],
 	weathers: PendingMoveWeather[] = [],
-	photos: PendingPhotoNotice[] = []
+	photos: PendingPhotoNotice[] = [],
+	costNames: PendingCostNames[] = []
 ) {
 	const writes: { table: string; op: string; value?: unknown }[] = [];
 	const wrote = (table: string, op: string, value?: unknown) => {
@@ -80,7 +82,8 @@ function fakeAdmin(
 										pending_move_eves: eves,
 										pending_move_lates: [],
 										pending_move_weather: weathers,
-										pending_photo_notices: photos
+										pending_photo_notices: photos,
+										pending_cost_names: costNames
 									}[name] ?? recipients,
 								error: null
 							}
@@ -148,6 +151,22 @@ describe('sendHelperAnswers', () => {
 		const result = await sendHelperAnswers(admin, sender('sent'), DAY);
 		expect(result.sent).toBe(1);
 		expect(result.error).toContain('made up');
+	});
+
+	it('tells once that the name of a friend who is owed money goes', async () => {
+		const { answers, told_until, until, ...member } = recipient();
+		void [answers, told_until, until];
+		const { admin, writes } = fakeAdmin(
+			[],
+			null,
+			[],
+			[],
+			[],
+			[],
+			[{ ...member, told: null, day: '2027-02-01', friends: [{ name: 'Kim', amount: 240 }] }]
+		);
+		expect(await sendHelperAnswers(admin, sender('sent'), DAY)).toMatchObject({ costNames: 1 });
+		expect(writes[0]).toMatchObject({ table: 'move_cost_notice', value: { day: '2027-02-01' } });
 	});
 
 	it('tells once that photos wait, and says how many were deleted', async () => {

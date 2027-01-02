@@ -4,8 +4,10 @@ import { daySpan } from '#lib/day-screen.ts';
 import { progress } from '#lib/inspection.ts';
 import { inviteRow, lastDayOf, sinceYes } from '#lib/invite.ts';
 import { goesSoon, photoCounts, photosTakeRow, recapAsks } from '#lib/memories.ts';
+import { inShort } from '#lib/move-costs.ts';
 import { listCounts } from '#lib/move-lists.ts';
 import { todayIn } from '#lib/queues.ts';
+import { loadCosts } from '#lib/server/move-costs.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
 import { planActions, TASK_COLUMNS } from '#lib/server/plan-actions.ts';
 import { loadFurnishingState } from '#lib/server/plan-print.ts';
@@ -39,7 +41,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		people,
 		invite,
 		photos,
-		recap
+		recap,
+		costs
 	] = await Promise.all([
 		supabase.from('profile').select('id, display_name, email').order('created_at'),
 		plan
@@ -93,7 +96,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 			: { data: [], error: null },
 		plan
 			? supabase.from('move_recap').select('expires_at').eq('plan_id', plan.id).maybeSingle()
-			: { data: null, error: null }
+			: { data: null, error: null },
+		plan ? loadCosts(supabase, id, plan.id) : null
 	]);
 	if (members.error || tasks.error) {
 		console.error('Loading the plan failed', (members.error ?? tasks.error)?.message);
@@ -144,6 +148,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 		freeFrom: !plan && available_from && available_from >= today ? available_from : null,
 		plan: plan && { id: plan.id, move_in_on: plan.move_in_on, tasks: tasks.data },
 		members: members.data,
+		/** What the move costs so far, as one sum. */
+		costs:
+			plan &&
+			costs &&
+			inShort({ ...costs, moveIn: plan.move_in_on, tasks: tasks.data, today: swedishToday }),
 		/** The days things are carried, when they are more than the move-in day. */
 		daySpan: plan ? daySpan(plan.move_in_on, parts.data ?? []) : null,
 		parts: parts.data ?? [],

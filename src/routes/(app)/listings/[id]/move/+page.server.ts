@@ -1,7 +1,9 @@
 import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { currentStatus } from '#lib/listings/status.ts';
+import { inShort } from '#lib/move-costs.ts';
 import { furnishingOf } from '#lib/plan-print.ts';
+import { loadCosts } from '#lib/server/move-costs.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
 import { planActions, TASK_COLUMNS } from '#lib/server/plan-actions.ts';
 import { loadFurnishingState } from '#lib/server/plan-print.ts';
@@ -61,6 +63,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (!listing.data) error(404, 'Not found');
 
 	const { listing_status, listing_source, ...home } = listing.data;
+	const costs = plan.data && (await loadCosts(locals.supabase, home.id, plan.data.id));
 	return {
 		listing: home,
 		inspected: Boolean(inspection.data),
@@ -77,6 +80,16 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			tasks: plan.data.move_task
 		},
 		members: members.data,
+		/** What the move costs so far, as one sum. */
+		costs:
+			plan.data &&
+			costs &&
+			inShort({
+				...costs,
+				moveIn: plan.data.move_in_on,
+				tasks: plan.data.move_task,
+				today: current.today
+			}),
 		today: current.today,
 		timeZone: current.timeZone
 	};

@@ -279,31 +279,51 @@ export function rescheduledDates(
 	});
 }
 
+/** What a task has to say about when an old home's lease ends. */
+export type OverlapTask = Pick<
+	MoveTaskRow,
+	'kind' | 'notice_months' | 'home_of' | 'due_on' | 'due_changed' | 'done_at'
+>;
+
+type LeaseOverlap = { home_of: string | null; days: number | null; ends: string | null };
+
 /**
- * For how long both homes are paid for after the move, per rented home whose
- * lease runs on. Before notice is given it follows from the date it is planned
- * for; after that, from the day the keys are due.
+ * For how long both homes are paid for, per rented home: 0 days when its lease
+ * ends before the move. Before notice is given it follows from the date it is
+ * planned for; after that, from the day the keys are due, unless that was set by
+ * hand: then nobody has said when the lease ends, and both are null.
  */
-export function doubleRent(
-	tasks: readonly Movable[],
+export function leaseOverlaps(
+	tasks: readonly OverlapTask[],
 	moveIn: string,
 	today: string
-): { home_of: string | null; days: number; ends: string }[] {
-	return tasks.flatMap((task) => {
+): LeaseOverlap[] {
+	return tasks.flatMap((task): LeaseOverlap[] => {
 		if (task.kind !== 'notice' || !task.notice_months) return [];
 		let ends: string;
 		if (task.done_at) {
 			const keys = tasks.find((t) => t.kind === 'keys' && t.home_of === task.home_of);
-			if (!keys?.due_on || keys.due_changed) return [];
+			if (!keys?.due_on || keys.due_changed)
+				return [{ home_of: task.home_of, days: null, ends: null }];
 			ends = addDays(keys.due_on, -1);
 		} else if (task.due_changed && task.due_on) {
 			ends = leaseEnd(task.due_on < today ? today : task.due_on, task.notice_months);
 		} else {
 			ends = noticeAdvice(moveIn, task.notice_months, today).ends;
 		}
-		const days = daysBetween(moveIn, ends) + 1;
-		return days > 0 && ends >= today ? [{ home_of: task.home_of, days, ends }] : [];
+		return [{ home_of: task.home_of, days: Math.max(0, daysBetween(moveIn, ends) + 1), ends }];
 	});
+}
+
+/** The old homes whose lease runs on after the move, while it still does. */
+export function doubleRent(
+	tasks: readonly OverlapTask[],
+	moveIn: string,
+	today: string
+): { home_of: string | null; days: number; ends: string }[] {
+	return leaseOverlaps(tasks, moveIn, today).flatMap(({ home_of, days, ends }) =>
+		days && ends && ends >= today ? [{ home_of, days, ends }] : []
+	);
 }
 
 /** `waiting` is for someone else's answer after a call, until the day to ask again. */
