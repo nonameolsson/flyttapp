@@ -10,6 +10,10 @@
 		dayCopyKey,
 		dayEntries,
 		dayOwnKey,
+		comerSays,
+		crewNow,
+		hereEarlier,
+		hereKey,
 		dayTicksKey,
 		daySpan,
 		keepDayCopy,
@@ -20,7 +24,8 @@
 		LOOK_THROUGH,
 		nextUp,
 		parseDayOwn,
-		stayOf,
+		vanSeen,
+		type Comer,
 		type DayContact,
 		type DayCopy,
 		type DayJob,
@@ -29,7 +34,7 @@
 		type Entry
 	} from '#lib/day-screen.ts';
 	import PartForm from '#lib/helpers/PartForm.svelte';
-	import { jobStands, partName, partStands, partWhere, staySays } from '#lib/invite.ts';
+	import { jobStands, partName, partStands, partWhere } from '#lib/invite.ts';
 	import { formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import type { ContactErrors } from '#lib/move-calls.ts';
 	import ContactForm from '#lib/move-plan/ContactForm.svelte';
@@ -47,6 +52,8 @@
 	import { DaySync } from './day-sync.svelte.ts';
 	import DoorCode from './DoorCode.svelte';
 	import TimeForm from './TimeForm.svelte';
+	import VanLink from './VanLink.svelte';
+	import WhoIsHere from './WhoIsHere.svelte';
 	import '#lib/finance/finance.css';
 
 	/**
@@ -61,6 +68,7 @@
 		inTab = false,
 		town = null,
 		addressRule = () => '',
+		addressesShow = true,
 		keptAt = null
 	}: {
 		data: DayCopy;
@@ -72,6 +80,8 @@
 		town?: string | null;
 		/** When friends see an address that is written here. */
 		addressRule?: (part: { id?: string; kind: MovePartKind; day: string }) => string;
+		/** Friends see the addresses on the day, and so where the van is. */
+		addressesShow?: boolean;
 		/** When the data was kept on this phone: the page then stands in for one that did not come. */
 		keptAt?: number | null;
 	} = $props();
@@ -135,10 +145,12 @@
 	};
 	const list = $derived(new Intl.ListFormat(language === 'sv' ? 'sv-SE' : 'en-GB'));
 
-	const day = $derived({ ...sync.day, tasks: sync.tasks });
+	const day = $derived({ ...sync.day, tasks: sync.tasks, parts: sync.parts });
 	const span = $derived(daySpan(day.moveOn, day.parts));
 	const days = $derived(dayEntries(day));
 	const up = $derived(nextUp(days, today, time));
+	/** The parts that are on or next today, whose friends are ticked as they come. */
+	const crews = $derived(crewNow(days, up, today, time).filter((part) => part.coming.length > 0));
 	const homes = $derived(dayAddresses(day, data.listing.address));
 	/** The home they are at now, or go to next: its address and code are wanted at the door. */
 	const at = $derived.by(() => {
@@ -167,14 +179,23 @@
 				? m.move_who_you()
 				: (data.members[task.assignee_id] ?? '')
 			: '';
+	const lateSays = (to: string) =>
+		to > time ? m.day_comer_late({ time: to }) : m.day_comer_late_passed({ time: to });
 	/** "Kim och Bo (till 15:00)". */
 	const coming = (part: DayPart) =>
-		list.format(
-			part.coming.map((one) => {
-				const stay = stayOf(part, one);
-				return stay ? `${one.name} (${staySays(stay, language)})` : one.name;
-			})
-		);
+		list.format(part.coming.map((one) => comerSays(part, one, language, lateSays)));
+	const hereOf = (part: DayPart) => part.coming.filter(({ here_at }) => here_at).length;
+	function setHere(part: DayPart, one: Comer, here: boolean) {
+		sync.tick(hereKey(one.id, part.id), here);
+		const count = part.coming.length;
+		announced = here
+			? m.day_here_said({
+					name: one.name,
+					here: hereOf(part) + (one.here_at ? 0 : 1),
+					count
+				})
+			: m.day_here_unsaid({ name: one.name });
+	}
 	/** "Bo" or "Bo, 1 till behövs": who does a job, and how many it lacks until its part is over. */
 	const jobSays = ({ who, needed }: DayJob, over: boolean) =>
 		[
@@ -518,7 +539,7 @@
 				<span class="what">{nameOf(entry)}</span>
 			</h2>
 			{#if entry.task?.note}<p class="text">{entry.task.note}</p>{/if}
-			{#if entry.part && entry.part.coming.length > 0}
+			{#if entry.part && entry.part.coming.length > 0 && !crews.includes(entry.part)}
 				<p>{m.day_coming({ names: coming(entry.part) })}</p>
 			{/if}
 			{#if up.going}
@@ -537,6 +558,15 @@
 						<strong class="code">{codes[at.home]}</strong>{/if}
 				</p>
 			{/if}
+			{#each crews as part (part.id)}
+				<WhoIsHere
+					{part}
+					named={crews.length > 1 || part.id !== entry.part?.id}
+					{lateSays}
+					earlier={(one: Comer) => hereEarlier(day.parts, part, one)}
+					ontick={(one: Comer, here: boolean) => setHere(part, one, here)}
+				/>
+			{/each}
 			<div class="ways">
 				{#if entry.task}
 					{@const task = entry.task}
@@ -604,13 +634,43 @@
 								{/if}
 								{#if task.note}<p class="small text">{task.note}</p>{/if}
 							{:else if entry.part}
-								<p class="small">
-									{entry.part.coming.length > 0
-										? m.day_coming({ names: coming(entry.part) })
-										: entry.part.needed
-											? partStands({ ...entry.part, coming: 0 }, language)
-											: ''}
-								</p>
+								{#if entry.part.coming.length > 0 && on === today && !crews.includes(entry.part)}
+									{@const part = entry.part}
+									<!-- Somebody who came early, or a wrong tick from before. -->
+									<details class="here">
+										<summary>
+											<span>
+												{m.day_here_count({ here: hereOf(part), count: part.coming.length })} · {m.day_coming(
+													{ names: coming(part) }
+												)}
+											</span>
+										</summary>
+										<WhoIsHere
+											{part}
+											counted={false}
+											{lateSays}
+											earlier={(one: Comer) => hereEarlier(day.parts, part, one)}
+											ontick={(one: Comer, here: boolean) => setHere(part, one, here)}
+										/>
+									</details>
+								{:else}
+									<p class="small">
+										{entry.part.coming.length > 0
+											? [
+													hereOf(entry.part) > 0 &&
+														m.day_here_count({
+															here: hereOf(entry.part),
+															count: entry.part.coming.length
+														}),
+													m.day_coming({ names: coming(entry.part) })
+												]
+													.filter(Boolean)
+													.join(' · ')
+											: entry.part.needed
+												? partStands({ ...entry.part, coming: 0 }, language)
+												: ''}
+									</p>
+								{/if}
 								{#if entry.part.jobs?.length}
 									{@const over = isOver(entry, entries, today, time)}
 									<ul class="plain small jobs" aria-label={m.invite_jobs_title()}>
@@ -762,6 +822,15 @@
 				: m.day_code_hint({ date: formatQueueDate(keptThrough(day), language) })}
 		</p>
 	</section>
+
+	{#if !offline && today >= span.first && today <= span.last && day.parts.some((part) => part.coming.length > 0)}
+		<VanLink
+			van={day.van}
+			seen={vanSeen(day.parts, today, addressesShow)}
+			{form}
+			onsaid={(text: string) => (announced = text)}
+		/>
+	{/if}
 
 	{#if day.contacts.length > 0}
 		<section class="card" aria-labelledby="call-title">
@@ -1051,6 +1120,15 @@
 	.name {
 		font-size: 1.05rem;
 		font-weight: 700;
+	}
+
+	.here summary {
+		min-height: 2.75rem;
+		padding-block: 0.6rem;
+		font: inherit;
+		font-size: 0.9rem;
+		letter-spacing: normal;
+		text-transform: none;
 	}
 
 	.jobs {

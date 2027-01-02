@@ -42,7 +42,9 @@ import {
 	standing,
 	type InvitePerson,
 	whoComes,
-	withRoute
+	withRoute,
+	lateNotice,
+	partsToday
 } from './invite.ts';
 
 const TODAY = '2031-05-01';
@@ -708,5 +710,57 @@ describe('the jobs', () => {
 			expect(looksLikeAddress(text), text).toBe(true);
 		for (const text of ['Bära 2 lådor', 'Köra, B-körkort räcker', 'Städa gatan'])
 			expect(looksLikeAddress(text), text).toBe(false);
+	});
+});
+
+describe('the day itself', () => {
+	const on = (
+		id: string,
+		starts_at: string | null,
+		ends_at: string | null,
+		day = '2027-02-01'
+	) => ({
+		id,
+		day,
+		starts_at,
+		ends_at
+	});
+	const ids = (...args: Parameters<typeof partsToday<ReturnType<typeof on>>>) => {
+		const { now, then } = partsToday(...args);
+		return [now?.id, then?.id];
+	};
+
+	it('leads with the first part that is not over, and says the next', () => {
+		const parts = [on('in', '13:00', null), on('out', '09:00', '12:00')];
+		expect(ids(parts, '2027-02-01', '08:00')).toEqual(['out', 'in']);
+		expect(ids(parts, '2027-02-01', '12:00')).toEqual(['in', undefined]);
+		expect(ids(parts, '2027-02-02', '08:00')).toEqual([undefined, undefined]);
+	});
+
+	it('is over for a friend when they leave', () => {
+		const out = { ...on('out', '09:00', '12:00'), stay: { from: null, until: '10:00' } };
+		expect(partsToday([out], '2027-02-01', '10:00').now).toBeNull();
+	});
+
+	it('takes a part without an end as over when the next begins', () => {
+		const parts = [on('out', '09:00', null), on('in', '13:00', null)];
+		expect(ids(parts, '2027-02-01', '12:59')).toEqual(['out', 'in']);
+		expect(ids(parts, '2027-02-01', '13:00')).toEqual(['in', undefined]);
+	});
+
+	it('tells who is late, and who is not after all', () => {
+		const kim = { name: 'Kim', to: '09:15', kind: 'out' as const, part: null };
+		const notice = { language: 'sv' as const, listing_id: 'home-1' };
+		expect(lateNotice({ ...notice, lates: [kim] })).toMatchObject({
+			title: 'Kim blir sen och kommer 09:15',
+			body: 'Flytta ut',
+			url: '/listings/home-1/move/day'
+		});
+		expect(lateNotice({ ...notice, lates: [kim, { ...kim, name: 'Bo', to: null }] })).toMatchObject(
+			{
+				title: '2 vänner har ändrat när de kommer',
+				body: 'Kim blir sen och kommer 09:15. Bo hinner i tid ändå'
+			}
+		);
 	});
 });

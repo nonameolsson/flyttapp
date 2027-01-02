@@ -10,6 +10,7 @@ import {
 	rememberHelperLink,
 	sharedHelperPage
 } from '#lib/server/helper-link.ts';
+import { tellOfLateFriend } from '#lib/server/late-notices.ts';
 import { SHARED_HEADERS } from '#lib/server/shared-link.ts';
 import { isLinkPreview } from '#lib/shortlist.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -78,6 +79,8 @@ const BRING_REFUSED = {
 	invite_busy: 'busy'
 } as const;
 
+const LATE_REFUSED = { not_coming: 'gone', invite_busy: 'busy' } as const;
+
 export const actions: Actions = {
 	/** A friend answers, or changes their answer from the same browser. */
 	answer: async ({ cookies, locals, params, request }) => {
@@ -121,6 +124,28 @@ export const actions: Actions = {
 			if (!known) console.error('Taking a job failed', refused.code);
 			return fail(known ? 400 : 500, { jobProblem: known ?? ('failed' as const) });
 		}
+		return { answered: true };
+	},
+
+	/** A friend is late for a part today, or in time after all. */
+	late: async ({ cookies, locals, params, request, url }) => {
+		const form = await request.formData();
+		const guest = guestOf(cookies);
+		const part = formText(form, 'part');
+		if (!guest || !part) return fail(400, { lateProblem: 'gone' as const });
+		const minutes = Number(form.get('minutes')) || null;
+		const { error: refused } = await locals.supabase.rpc('say_move_late', {
+			p_token: params.token,
+			p_guest: guest,
+			p_part_id: part,
+			p_minutes: minutes
+		});
+		if (refused) {
+			const known = LATE_REFUSED[refused.message as keyof typeof LATE_REFUSED];
+			if (!known) console.error('Saving that a friend is late failed', refused.code);
+			return fail(known ? 400 : 500, { lateProblem: known ?? ('failed' as const) });
+		}
+		tellOfLateFriend(url.origin);
 		return { answered: true };
 	},
 

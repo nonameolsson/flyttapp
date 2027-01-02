@@ -64,7 +64,11 @@ function fakeAdmin(
 					? { data: 2, error: pruneError && { message: pruneError } }
 					: {
 							data:
-								{ pending_address_notices: addresses, pending_move_eves: eves }[name] ?? recipients,
+								{
+									pending_address_notices: addresses,
+									pending_move_eves: eves,
+									pending_move_lates: []
+								}[name] ?? recipients,
 							error: null
 						}
 			),

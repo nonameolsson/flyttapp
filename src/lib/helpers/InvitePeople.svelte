@@ -39,6 +39,7 @@
 		asks,
 		foodQuestion,
 		today,
+		dayUrl,
 		form,
 		onsaid
 	}: {
@@ -50,6 +51,8 @@
 		asks: readonly MoveThing[];
 		foodQuestion: string | null;
 		today: string;
+		/** Where they are ticked as they come. */
+		dayUrl: string;
 		form: InviteForm | null;
 		/** What was done, said aloud by the page. */
 		onsaid: (text: string) => void;
@@ -129,6 +132,10 @@
 <section class="card" aria-labelledby="people-title">
 	<h2 id="people-title" tabindex="-1">{m.invite_people_title()}</h2>
 	{#if people.length > 1}<p>{sum}</p>{/if}
+	{#if parts.some(({ id, day }) => day === today && people.some((one) => one.parts.includes(id)))}
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved by the page -->
+		<p class="day"><a class="tap" href={dayUrl}>{m.helpers_day_link()} →</a></p>
+	{/if}
 	{#each same as { answer, added } (answer.id)}
 		<form
 			class="same"
@@ -231,6 +238,13 @@
 									)}{/if}
 							</p>
 						{/if}
+						{#each (person.onDay ?? []).filter(({ part_id }) => !person.unconfirmed.includes(part_id)) as { part_id, late } (part_id)}
+							<p>
+								{late
+									? m.helpers_day_late({ part: named([part_id]), time: late })
+									: m.helpers_day_here({ part: named([part_id]) })}
+							</p>
+						{/each}
 						{#if person.unconfirmed.length > 0}
 							<p>
 								{m.invite_person_unconfirmed({ parts: named(person.unconfirmed) })}
@@ -301,6 +315,10 @@
 </section>
 
 <style>
+	.day {
+		margin-bottom: 0.75rem;
+	}
+
 	section,
 	.same {
 		display: grid;

@@ -74,7 +74,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		locals.supabase
 			.from('move_helper')
 			.select(
-				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, brings, brings_own, food, move_helper_part (part_id, day, starts_at, time_known, stays_from, stays_until)'
+				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, brings, brings_own, food, move_helper_part (part_id, day, starts_at, time_known, stays_from, stays_until, here_at, late_to)'
 			)
 			.eq('plan_id', planId)
 			.order('created_at'),
@@ -171,7 +171,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 						{ from: stays_from?.slice(0, 5) ?? null, until: stays_until?.slice(0, 5) ?? null }
 					])
 			),
-			...sinceYes(move_helper_part, parts.data)
+			...sinceYes(move_helper_part, parts.data),
+			/** Who has come, and who has said that they are late: today only. */
+			onDay: move_helper_part
+				.filter(({ day, here_at, late_to }) => day === from && (here_at || late_to))
+				.map(({ part_id, here_at, late_to }) => ({
+					part_id,
+					late: here_at ? null : late_to!.slice(0, 5)
+				}))
 		})),
 		/** What a part was when friends said yes to it, for those that have been changed since. */
 		changed: changedSince(

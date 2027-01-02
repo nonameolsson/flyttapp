@@ -1,5 +1,7 @@
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
+import { mapsLink } from '#lib/day-screen.ts';
+import { formText } from '#lib/form.ts';
 import { INVITE_DEFAULTS } from '#lib/invite.ts';
 import { parseTaskForm } from '#lib/move-plan.ts';
 import { loadDay } from '#lib/server/day-screen.ts';
@@ -94,10 +96,30 @@ async function time({ request, locals, params }: RequestEvent<{ id: string }>) {
 	return fail(500, { about, timeFailed: true });
 }
 
+/** Where the van is: the driver's Google Maps link, for the friends who come (issue #456). */
+async function van({ request, locals, params }: RequestEvent<{ id: string }>) {
+	const form = await request.formData();
+	const text = formText(form, 'van');
+	const url = form.get('remove') ? null : mapsLink(text);
+	if (!url && !form.get('remove')) return fail(400, { about: 'van', vanProblem: 'link', text });
+	const { error: saveError } = await locals.supabase.rpc('set_move_van', {
+		p_listing_id: params.id,
+		p_url: url
+	});
+	if (!saveError) return { about: 'van' };
+	// Its check says the same as `mapsLink()`, and has the last word.
+	if (saveError.code === '23514') return fail(400, { about: 'van', vanProblem: 'link', text });
+	if (saveError.message === 'move_over')
+		return fail(400, { about: 'van', vanProblem: 'over', text });
+	console.error('Saving where the van is failed', saveError.code, saveError.message);
+	return fail(500, { about: 'van', vanProblem: 'failed', text });
+}
+
 /** What is changed here is what Flytten and Helpers show: the same tasks and parts of the move. */
 export const actions: Actions = {
 	time,
 	save: planActions.save,
 	contact: planActions.contact,
+	van,
 	part: inviteActions.part
 };

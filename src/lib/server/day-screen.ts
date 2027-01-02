@@ -32,7 +32,7 @@ export async function loadDay(
 	}
 	if (!plan.data) return null;
 	const { id, move_in_on: moveOn, new_address: newAddress } = plan.data;
-	const [tasks, parts, people, boxes, inspection, sources, jobs] = await Promise.all([
+	const [tasks, parts, people, boxes, inspection, sources, jobs, invite] = await Promise.all([
 		supabase.from('move_task').select(TASKS).eq('plan_id', id).order('created_at').order('id'),
 		supabase
 			.from('move_part')
@@ -42,7 +42,9 @@ export async function loadDay(
 			.order('id'),
 		supabase
 			.from('move_helper')
-			.select('id, name, move_helper_part (part_id, day, stays_from, stays_until)')
+			.select(
+				'id, name, move_helper_part (part_id, day, stays_from, stays_until, here_at, late_to)'
+			)
 			.eq('plan_id', id)
 			.eq('declined', false)
 			.order('created_at'),
@@ -61,7 +63,8 @@ export async function loadDay(
 			.select('id, part_id, name, needed, move_helper_job (helper_id)')
 			.eq('plan_id', id)
 			.order('created_at')
-			.order('id')
+			.order('id'),
+		supabase.from('move_invite').select('van_url').eq('plan_id', id).maybeSingle()
 	]);
 	// A day without its times or people would look as if there were none.
 	const failed = tasks.error ?? parts.error ?? people.error;
@@ -69,7 +72,7 @@ export async function loadDay(
 		console.error('Loading moving day failed', failed?.code, failed?.message);
 		return undefined;
 	}
-	for (const { error } of [boxes, inspection, sources, jobs])
+	for (const { error } of [boxes, inspection, sources, jobs, invite])
 		if (error) console.error('Loading a part of moving day failed', error.code, error.message);
 
 	const contacts = new Map<string, DayContact>();
@@ -85,13 +88,19 @@ export async function loadDay(
 				move_helper_part
 					// A yes to another day is no yes to this one.
 					.filter(({ part_id, day }) => part_id === part.id && day === part.day)
-					.map((said) => ({ id, name, stay: { from: said.stays_from, until: said.stays_until } }))
+					.map(({ stays_from: from, stays_until: until, here_at, late_to }) => ({
+						id,
+						name,
+						stay: { from, until },
+						here_at,
+						late_to
+					}))
 					// They can come only when it is not on, since it was moved.
 					.filter(({ stay }) => !notThen(part, stay))
 			);
 			return {
 				...part,
-				coming: coming.map(({ name, stay }) => ({ name, stay })),
+				coming,
 				jobs: jobs.data
 					?.filter(({ part_id }) => part_id === part.id)
 					.map(({ id, name, needed, move_helper_job }) => ({
@@ -112,6 +121,7 @@ export async function loadDay(
 			done: boxes.data.filter((box) => box.done_as).length
 		},
 		inspection: inspection.data && progress(inspection.data.inspection_room),
-		print: (await loadFurnishingState(supabase, listingId, sources.data ?? [])).state === 'ready'
+		print: (await loadFurnishingState(supabase, listingId, sources.data ?? [])).state === 'ready',
+		van: invite.data?.van_url ?? null
 	};
 }

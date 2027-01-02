@@ -4,6 +4,7 @@ import { addressNotice, answersNotice, eveNotice } from '#lib/invite.ts';
 import { remindersHeld } from '#lib/reminders.ts';
 import type { Database, PendingAddressNotice } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
+import { sendLateNotices } from './late-notices.ts';
 import { recordNotifications, unreadWith } from './notifications.ts';
 import type { PushSender } from './push.ts';
 
@@ -30,6 +31,8 @@ export type HelperAnswersRunResult = {
 	addresses: number;
 	/** Members told, the evening before, to remind the friends. */
 	eves: number;
+	/** Members told that a friend is late, when that was not said at once. */
+	lates: number;
 	/** People deleted because their move is over. */
 	pruned: number;
 	error?: string;
@@ -49,6 +52,7 @@ export async function sendHelperAnswers(
 		removedSubscriptions: 0,
 		addresses: 0,
 		eves: 0,
+		lates: 0,
 		pruned: 0
 	};
 	// First, as the pages promise it, whatever happens to the notices.
@@ -113,6 +117,11 @@ export async function sendHelperAnswers(
 		day: ({ day }) => day,
 		notice: eveNotice
 	});
+	try {
+		result.lates = await sendLateNotices(admin, send, now);
+	} catch (err) {
+		result.error ??= err instanceof Error ? err.message : String(err);
+	}
 	return result;
 }
 
