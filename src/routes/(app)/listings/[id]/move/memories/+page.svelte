@@ -382,6 +382,37 @@
 	/>
 </section>
 
+{#if data.recap || kept.length > 0 || data.moved}
+	<section class="card" aria-labelledby="share-title">
+		<h2 id="share-title">{m.recap_share()}</h2>
+		<p>
+			{!data.recap
+				? kept.length > 0
+					? m.recap_row()
+					: m.recap_none()
+				: data.recap.active
+					? m.recap_row_on({ date: day(data.recap.until) })
+					: m.recap_row_ended()}
+		</p>
+		<div class="actions">
+			{#if data.recap || kept.length > 0}
+				<a
+					class="button"
+					class:secondary={data.recap || groups.length > 0}
+					href={resolve('/(app)/listings/[id]/move/memories/share', { id: data.listing.id })}
+				>
+					{data.recap ? m.recap_row_open() : m.recap_row_make()}
+				</a>
+			{/if}
+		</div>
+		{#if data.moved}
+			<p>
+				<a class="tap" href="{helpers}?message=thanks#messages-title">{m.recap_thanks_link()}</a>
+			</p>
+		{/if}
+	</section>
+{/if}
+
 <PhotoStage
 	bind:this={stage}
 	photos={staged}

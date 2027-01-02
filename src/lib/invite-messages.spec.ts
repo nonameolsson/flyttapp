@@ -201,6 +201,30 @@ describe('the messages', () => {
 	});
 });
 
+describe('the thank-you', () => {
+	const after = { ...about, today: '2031-05-20', moved: true };
+
+	it('is what is left to write when the move is over, also without parts or a link', () => {
+		expect(offeredMessages(after)).toEqual(['thanks']);
+		expect(firstMessage(['thanks'], null, after)).toBe('thanks');
+		expect(offeredMessages({ ...after, parts: [] })).toEqual(['thanks']);
+		expect(makeMessage('thanks', { ...after, url: '', takesPhotos: true }, 'sv')).toBe(
+			'Tack för all hjälp med flytten!'
+		);
+		expect(offeredMessages({ ...about, moved: false })).not.toContain('thanks');
+	});
+
+	it('has the page with the photos, or else asks for some', () => {
+		const recap = { url: 'https://example.com/memories/made-up', until: '2031-06-19' };
+		const shared = makeMessage('thanks', { ...after, takesPhotos: true, recap }, 'en');
+		expect(shared).toContain(recap.url);
+		expect(shared).toContain('19 June');
+		expect(shared).not.toContain(url);
+		expect(makeMessage('thanks', { ...after, takesPhotos: true }, 'sv')).toContain(url);
+		expect(makeMessage('thanks', after, 'sv')).not.toContain(url);
+	});
+});
+
 describe('what is kept on the device', () => {
 	it('is only what a member has changed, and says when the plan has moved on', () => {
 		expect(keepMessage({ text: 'a', made: 'a', block: '' }, 0)).toBeNull();

@@ -200,6 +200,15 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		title: m.memories_title(),
 		back: toPlan(listing?.id, tab)
 	}),
+	'/(app)/listings/[id]/move/memories/share': ({ listing }) => ({
+		title: m.recap_share(),
+		back: listing
+			? {
+					href: resolve('/(app)/listings/[id]/move/memories', { id: listing.id }),
+					label: m.memories_title()
+				}
+			: toMove()
+	}),
 	'/(app)/listings/[id]/move/helpers/shows': ({ listing }) => ({
 		title: m.invite_settings_title(),
 		// A transition asks before the home is there.

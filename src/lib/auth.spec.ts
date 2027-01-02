@@ -17,6 +17,7 @@ describe('isPublicPath', () => {
 		expect(isPublicPath('/s/0123abcd')).toBe(true);
 		expect(isPublicPath('/homes/0123abcd')).toBe(true);
 		expect(isPublicPath('/3d/0123abcd')).toBe(true);
+		expect(isPublicPath('/memories/0123abcd')).toBe(true);
 		expect(isPublicPath('/helpers/0123abcd')).toBe(true);
 		expect(isPublicPath('/shortlists')).toBe(false);
 		expect(isPublicPath('/s/0123abcd/summary.pdf')).toBe(true);

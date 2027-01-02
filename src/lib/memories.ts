@@ -10,7 +10,7 @@ import type { Database, Language, PendingPhotoNotice } from '#lib/supabase/datab
 export const MAX_FRIEND_PHOTOS = 30;
 export const MAX_OWN_PHOTOS = 50;
 /** As private.takes_photos() and prune_move_photos() count, from the last day of the move. */
-const SEND_DAYS = 14;
+export const SEND_DAYS = 14;
 const KEEP_DAYS = 30;
 
 /** A photo as the page reads it; its files have their own addresses. */

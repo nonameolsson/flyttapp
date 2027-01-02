@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-02 — Added — Dela minnena från flytten
+
+Gör en sida med bilderna från flytten och skicka länken till dem som hjälpte till.
+
+Under Minnen från flytten väljer ni bilder och vilken som ska vara störst, och skriver en hälsning. Bilderna kommer i den ordning de togs, med några siffror från lådorna ni bockade av. Adressen, datumet och era namn står inte där, och länken slutar fungera efter 30 dagar. Under Medhjälpare finns också ett färdigt tack att skicka till vännerna.
+
+Spec: 7.19, 8, 10.
+
 ## 2027-01-02 — Added — Bilder från vännerna som hjälpte er att flytta
 
 Från första flyttdagen kan vännerna skicka sina bilder till er på samma länk som inbjudan.
