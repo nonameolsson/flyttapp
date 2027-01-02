@@ -6560,7 +6560,7 @@
 	"friend_photos_unreadable_one": "One of the photos could not be read. Try another.",
 	"friend_photos_room": "There is room for at most {max} photos from you.",
 	"friend_photos_take_back": "If you remove a photo, it is also gone for the people who are moving.",
-	"friend_photos_not_sent": "Not sent",
+	"friend_photos_not_sent": "Waiting",
 	"friend_photos_caption": "Your photo",
 	"friend_photos_preview": "Open the link and send your photos from the move.",
 	"friend_photos_left_out": "There is room for at most {max} photos, so the last {count} you picked were left out.",

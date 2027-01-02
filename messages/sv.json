@@ -6560,7 +6560,7 @@
 	"friend_photos_unreadable_one": "En av bilderna gick inte att läsa. Prova en annan.",
 	"friend_photos_room": "Högst {max} bilder från dig får plats.",
 	"friend_photos_take_back": "Tar du bort en bild försvinner den också för dem som flyttar.",
-	"friend_photos_not_sent": "Inte skickad",
+	"friend_photos_not_sent": "Väntar",
 	"friend_photos_caption": "Din bild",
 	"friend_photos_preview": "Öppna länken och skicka dina bilder från flytten.",
 	"friend_photos_left_out": "Högst {max} bilder får plats, så de {count} sista du valde kom inte med.",
