@@ -26,4 +26,5 @@ export type RowIconName =
 	| 'columns'
 	| 'chat'
 	| 'letter'
-	| 'grid';
+	| 'grid'
+	| 'photo';

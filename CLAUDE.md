@@ -553,6 +553,12 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   hourly (stage `forecasts`) for the towns in `pending_forecasts()`, by the town's position, never an address, into
   `town_forecast`. Members read it through `move_forecasts()` and friends as `forecast` in `private.move_part_payload()`, both from
   `private.part_forecast()`. The notice two days before is `pending_move_weather()`, sent by `helper-answers.ts`.
+- `src/lib/memories.ts`: photos of a move (issue #436, spec 7.19), from friends through the helpers' link and the members' own: groups,
+  counts, when friends can send and the notice; pure. `src/lib/server/move-photos.ts` takes a friend's photo: it is always drawn anew
+  with `sharp` (`remade()`), so nothing of the file's own data is kept. `FriendPhotos.svelte` is the friend's side and
+  `listings/[id]/move/memories/` the members'. Photos (`move_photo`) share the viewing photos' bucket, removal queue and `PhotoQueue`
+  (scopes `'move'` and `'friend'`); `saved_at` null is a friend's photo that nobody has saved, deleted after 30 days. The friend's browser
+  is known by a cookie of its own (`helper_photos`), never tied to the answer. `src/lib/viewing/taken.ts` reads when a photo was taken.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

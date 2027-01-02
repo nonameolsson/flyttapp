@@ -12,6 +12,7 @@ import {
 } from '#lib/helper-link.ts';
 import { addDays } from '#lib/move-plan.ts';
 import { INVITE_DEFAULTS, keptUntil, lastDayOf, sinceYes, withRoute } from '#lib/invite.ts';
+import { photoCounts } from '#lib/memories.ts';
 import { changedSince } from '#lib/invite-messages.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { todayIn } from '#lib/queues.ts';
@@ -53,54 +54,62 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 	const { id: planId, move_in_on: moveOn } = plan.data;
 
-	const [links, parts, invite, people, heavy, furniture, jobs, items, weather] = await Promise.all([
-		locals.supabase
-			.from('helper_link')
-			.select('id, token, label, language, created_at, expires_at, revoked_at')
-			.eq('plan_id', planId)
-			.order('created_at', { ascending: false }),
-		locals.supabase
-			.from('move_part')
-			.select('id, kind, name, day, starts_at, ends_at, town, street, parking, floor, lift, needed')
-			.eq('plan_id', planId)
-			.order('created_at'),
-		locals.supabase
-			.from('move_invite')
-			.select(
-				'open, show_times, show_addresses, addresses_to, show_names, keep_days, asks, food_question'
-			)
-			.eq('plan_id', planId)
-			.maybeSingle(),
-		locals.supabase
-			.from('move_helper')
-			.select(
-				'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, brings, brings_own, food, move_helper_part (part_id, day, starts_at, time_known, stays_from, stays_until, here_at, late_to)'
-			)
-			.eq('plan_id', planId)
-			.order('created_at'),
-		locals.supabase
-			.from('move_heavy')
-			.select('id, furniture_id, name, furniture (name, coming)')
-			.eq('plan_id', planId)
-			.order('created_at'),
-		locals.supabase.from('furniture').select('id, name').eq('coming', true).order('name'),
-		locals.supabase
-			.from('move_job')
-			.select('id, part_id, name, note, needed, move_helper_job (helper_id)')
-			.eq('plan_id', planId)
-			.order('created_at')
-			.order('id'),
-		locals.supabase
-			.from('move_item')
-			.select('id, name, quantity, brought_by, from_friends, done_at')
-			.eq('plan_id', planId)
-			.eq('list', 'buy')
-			// What is bought is nothing to ask for; what someone brings still is theirs.
-			.or('done_at.is.null,brought_by.not.is.null')
-			.order('created_at')
-			.order('id'),
-		locals.supabase.rpc('move_forecasts', { p_listing_id: params.id })
-	]);
+	const [links, parts, invite, people, heavy, furniture, jobs, items, weather, photos] =
+		await Promise.all([
+			locals.supabase
+				.from('helper_link')
+				.select('id, token, label, language, created_at, expires_at, revoked_at')
+				.eq('plan_id', planId)
+				.order('created_at', { ascending: false }),
+			locals.supabase
+				.from('move_part')
+				.select(
+					'id, kind, name, day, starts_at, ends_at, town, street, parking, floor, lift, needed'
+				)
+				.eq('plan_id', planId)
+				.order('created_at'),
+			locals.supabase
+				.from('move_invite')
+				.select(
+					'open, show_times, show_addresses, addresses_to, show_names, keep_days, photos, asks, food_question'
+				)
+				.eq('plan_id', planId)
+				.maybeSingle(),
+			locals.supabase
+				.from('move_helper')
+				.select(
+					'id, name, message, note, declined, from_link, answered_at, corrected, told_apart, keep_days, brings, brings_own, food, move_helper_part (part_id, day, starts_at, time_known, stays_from, stays_until, here_at, late_to)'
+				)
+				.eq('plan_id', planId)
+				.order('created_at'),
+			locals.supabase
+				.from('move_heavy')
+				.select('id, furniture_id, name, furniture (name, coming)')
+				.eq('plan_id', planId)
+				.order('created_at'),
+			locals.supabase.from('furniture').select('id, name').eq('coming', true).order('name'),
+			locals.supabase
+				.from('move_job')
+				.select('id, part_id, name, note, needed, move_helper_job (helper_id)')
+				.eq('plan_id', planId)
+				.order('created_at')
+				.order('id'),
+			locals.supabase
+				.from('move_item')
+				.select('id, name, quantity, brought_by, from_friends, done_at')
+				.eq('plan_id', planId)
+				.eq('list', 'buy')
+				// What is bought is nothing to ask for; what someone brings still is theirs.
+				.or('done_at.is.null,brought_by.not.is.null')
+				.order('created_at')
+				.order('id'),
+			locals.supabase.rpc('move_forecasts', { p_listing_id: params.id }),
+			locals.supabase
+				.from('move_photo')
+				.select('saved_at')
+				.eq('plan_id', planId)
+				.not('uploaded_at', 'is', null)
+		]);
 	if (
 		links.error ||
 		parts.error ||
@@ -112,8 +121,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		items.error
 	)
 		error(500, 'The helpers could not be loaded');
-	// The page is the same without it.
+	// The page is the same without them.
 	if (weather.error) console.error('Loading the weather of a move failed', weather.error.message);
+	if (photos.error) console.error('Counting the photos of a move failed', photos.error.message);
 	// Counted by the database, one link at a time: rows fetched to be counted
 	// here would stop at the API's row limit.
 	const views = await Promise.all(
@@ -153,6 +163,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		toBuy: items.data.filter((one) => one.done_at === null),
 		today: from,
 		lastDay,
+		/** From the first day of the move friends can have sent some. */
+		photos:
+			[moveOn, ...parts.data.map(({ day }) => day)].some((day) => day <= from) ||
+			photos.data?.length
+				? photoCounts(photos.data ?? [])
+				: null,
 		parts: withRoute(parts.data).map((part) => ({
 			...part,
 			forecast: weather.data?.[part.id] ?? null

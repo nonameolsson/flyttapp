@@ -5,7 +5,7 @@
 // (private mode), and the callers go on without.
 
 /** Whose queue a kept photo belongs to; the viewing's photos have none. */
-export type PhotoScope = 'inspection' | 'boxes';
+export type PhotoScope = 'inspection' | 'boxes' | 'move' | 'friend';
 
 export type KeptPhoto = {
 	id: string;
@@ -18,6 +18,8 @@ export type KeptPhoto = {
 	small: ArrayBuffer;
 	/** What it shows: the check of a viewing, or a room or fault of an inspection, or a moving box. */
 	item: string | null;
+	/** When it was taken, where that is asked for; null when nobody can say. */
+	taken?: number | null;
 	/** The listing had no room for it: opening the checklist is not enough to send it. */
 	full?: true;
 };
@@ -26,6 +28,11 @@ const DATABASE = 'flyttapp-viewing-photos';
 const STORE = 'photos';
 /** As long as the other unsaved changes. */
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+/** A friend has no account, and nowhere to sign out: as long as a link can take photos (spec 7.19). */
+const FRIEND_KEPT_MS = 14 * 24 * 60 * 60 * 1000;
+
+const tooOld = ({ scope, at }: KeptPhoto, now: number) =>
+	now - at >= (scope === 'friend' ? FRIEND_KEPT_MS : KEPT_MS);
 
 function open(): Promise<IDBDatabase> {
 	return new Promise((resolve, reject) => {
@@ -78,7 +85,7 @@ export async function keptPhotos(
 ): Promise<KeptPhoto[]> {
 	const all = await run('readonly', getAll);
 	return all
-		.filter((photo) => photo.userId === userId && photo.scope === scope && now - photo.at < KEPT_MS)
+		.filter((photo) => photo.userId === userId && photo.scope === scope && !tooOld(photo, now))
 		.sort((a, b) => a.at - b.at);
 }
 
@@ -100,5 +107,5 @@ export async function dropKeptPhotos(which: 'old' | 'all', now = Date.now()): Pr
 		return;
 	}
 	const all = await run('readonly', getAll);
-	for (const photo of all) if (now - photo.at >= KEPT_MS) await dropKeptPhoto(photo.id);
+	for (const photo of all) if (tooOld(photo, now)) await dropKeptPhoto(photo.id);
 }

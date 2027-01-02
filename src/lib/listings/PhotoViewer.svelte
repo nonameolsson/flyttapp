@@ -1016,8 +1016,13 @@
 		position: relative;
 		grid-area: context;
 		min-width: 0;
-		padding: 0 max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom))
-			max(0.75rem, env(safe-area-inset-left));
+		/* With very large text it scrolls, so the photo always has room. */
+		max-height: 45dvh;
+		overflow-y: auto;
+		/* The focus ring's room, which the scrolling would cut off. */
+		margin-top: -0.25rem;
+		padding: 0.25rem max(0.75rem, env(safe-area-inset-right))
+			max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
 	}
 
 	/* The page's ring is made for paper, and in light schemes it is the shell's own
@@ -1331,6 +1336,7 @@
 			align-self: stretch;
 			display: grid;
 			align-items: center;
+			margin-top: 0;
 			padding: 0.5rem 0 max(0.5rem, env(safe-area-inset-bottom))
 				max(0.75rem, env(safe-area-inset-left));
 			border-top: 4px solid var(--color-rule);

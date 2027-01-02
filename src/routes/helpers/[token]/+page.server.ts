@@ -8,9 +8,11 @@ import {
 	guestOf,
 	rememberGuest,
 	rememberHelperLink,
+	senderOf,
 	sharedHelperPage
 } from '#lib/server/helper-link.ts';
 import { tellOfLateFriend } from '#lib/server/late-notices.ts';
+import { sentPhotos } from '#lib/server/move-photos.ts';
 import { SHARED_HEADERS } from '#lib/server/shared-link.ts';
 import { isLinkPreview } from '#lib/shortlist.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -36,17 +38,22 @@ export const load: PageServerLoad = async (event) => {
 	if (link && !locals.user) rememberHelperLink(cookies, params.token);
 	// Row-level security: only the household's own members find the link.
 	const own =
-		link?.invite && locals.user
+		link && locals.user
 			? await locals.supabase
 					.from('helper_link')
 					.select('id')
 					.eq('token', params.token)
 					.maybeSingle()
 			: null;
+	const sender = senderOf(cookies);
 	return {
 		link,
 		/** A member looking at their own invite, which they do not answer. */
-		own: Boolean(own?.data),
+		own: Boolean(link?.invite && own?.data),
+		/** A member, whose own photos are added in the app. */
+		member: Boolean(own?.data),
+		/** The photos this browser has sent, which can be removed also when the link has ended. */
+		sent: sender ? await sentPhotos(params.token, sender) : [],
 		today: todayIn('Europe/Stockholm'),
 		/** When this was so: the page can be opened again without reception. */
 		at: new Date().toISOString(),

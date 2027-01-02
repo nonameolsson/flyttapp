@@ -2,6 +2,7 @@
 	// The viewing's photos at full size (spec 7.15), with what each one shows
 	// and, on the checklist, a way to remove it. Where the photos are shown
 	// small is up to the page: any tile opens this one.
+	import type { Snippet } from 'svelte';
 	import PhotoViewer from '#lib/listings/PhotoViewer.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { GridPhoto } from '#lib/viewing/photo.ts';
@@ -12,7 +13,8 @@
 		onremove,
 		removed = null,
 		onundo,
-		onempty
+		onempty,
+		action
 	}: {
 		photos: GridPhoto[];
 		title: string;
@@ -23,6 +25,8 @@
 		onundo?: () => void;
 		/** No photo is left to give the focus back to. */
 		onempty?: () => void;
+		/** What else can be done with the photo, before its removal. */
+		action?: Snippet<[GridPhoto]>;
 	} = $props();
 
 	let viewer: { open: (at: number) => void; follow: (id: string) => void } | undefined = $state();
@@ -100,11 +104,14 @@
 			{/if}
 			<div class="context">
 				<p>{photo.caption}</p>
-				{#if onremove}
-					<button type="button" class="remove" onclick={(event) => remove(event, photo)}>
-						{m.viewing_photo_remove()}
-					</button>
-				{/if}
+				<div class="do">
+					{@render action?.(photo)}
+					{#if onremove}
+						<button type="button" class="remove" onclick={(event) => remove(event, photo)}>
+							{m.viewing_photo_remove()}
+						</button>
+					{/if}
+				</div>
 			</div>
 		{/if}
 	{/snippet}
@@ -127,6 +134,13 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem 1rem;
+	}
+
+	.do {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem;
 	}
 
 	.context p {

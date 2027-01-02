@@ -656,7 +656,8 @@ describe('what the invite shows', () => {
 					show_addresses: 'never',
 					addresses_to: 'everyone',
 					show_names: 'yes',
-					keep_days: '30'
+					keep_days: '30',
+					photos: 'no'
 				})
 			)
 		).toEqual({
@@ -664,7 +665,8 @@ describe('what the invite shows', () => {
 			show_addresses: 'never',
 			addresses_to: 'everyone',
 			show_names: true,
-			keep_days: 30
+			keep_days: 30,
+			photos: false
 		});
 		expect(parseInviteSettings(formOf({ show_times: '5', keep_days: '400' }))).toEqual(
 			INVITE_DEFAULTS

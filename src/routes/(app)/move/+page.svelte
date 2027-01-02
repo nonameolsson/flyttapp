@@ -12,6 +12,7 @@
 	import { freshOnReturn } from '#lib/instant/back-on-screen.ts';
 	import { partName } from '#lib/invite.ts';
 	import { listingName, unbroken } from '#lib/listings/labels.ts';
+	import { photosSay } from '#lib/memories.ts';
 	import { hasKeptLists } from '#lib/move-lists.ts';
 	import { boxesEndKey, hasKeptBoxes } from '#lib/moving-boxes.ts';
 	import { isEnd, type End } from '#lib/moving-day.ts';
@@ -240,6 +241,13 @@
 
 	/** Who comes and helps, from the day there is a plan until the move is well over. */
 	let helpers = $derived.by((): AnswerRow | null => {
+		if (data.photos)
+			return {
+				href: resolve('/(app)/listings/[id]/move/memories', { id }),
+				label: m.memories_title(),
+				icon: 'photo' as const,
+				answer: photosSay(data.photos)
+			};
 		if (!data.helpers) return null;
 		const row = {
 			href: resolve('/(app)/listings/[id]/move/helpers', { id }),

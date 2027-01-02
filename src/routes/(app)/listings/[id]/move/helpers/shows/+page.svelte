@@ -102,7 +102,11 @@
 <div class="columns">
 	<form class="card" method="POST" use:enhance={save.submit} {@attach save.form}>
 		{#each Object.entries(data.settings) as [name, value] (name)}
-			<input type="hidden" name="was_{name}" value={value === true ? 'yes' : value} />
+			<input
+				type="hidden"
+				name="was_{name}"
+				value={value === true ? 'yes' : value === false ? 'no' : value}
+			/>
 		{/each}
 		<div class="field">
 			<label for="show-times">{m.invite_set_times()}</label>
@@ -205,6 +209,24 @@
 					{m.invite_set_names_hint()}
 				</p>{/if}
 		</fieldset>
+		<fieldset id="photos" aria-describedby="photos-hint">
+			<legend>{m.invite_set_photos()}</legend>
+			{#each [true, false] as on (on)}
+				<label class="choice">
+					<input
+						type="radio"
+						name="photos"
+						value={on ? 'yes' : 'no'}
+						checked={draft.photos === on}
+						onchange={() => (draft.photos = on)}
+					/>
+					{on ? m.invite_photos_yes() : m.invite_photos_no()}
+				</label>
+			{/each}
+			<p class="muted small" id="photos-hint">
+				{draft.photos ? m.invite_set_photos_hint() : m.invite_set_photos_off()}
+			</p>
+		</fieldset>
 		<div class="field">
 			<label for="keep-days">{m.invite_set_keep()}</label>
 			<select
@@ -254,6 +276,7 @@
 					own
 				/>
 			</div>
+			{#if draft.photos}<p class="muted small">{m.invite_look_photos()}</p>{/if}
 		{:else}
 			<p>{m.invite_look_none()}</p>
 		{/if}

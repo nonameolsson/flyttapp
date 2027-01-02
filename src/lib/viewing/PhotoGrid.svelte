@@ -64,7 +64,7 @@
 
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(6rem, 45%), 1fr));
 		gap: 0.4rem;
 	}
 
@@ -72,6 +72,11 @@
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 6rem));
 		gap: 0.4rem;
+	}
+
+	/* Clear of the photos above it, which the thumb's room would lay it against. */
+	button.link.tap {
+		margin-top: 0;
 	}
 
 	/* One line whatever the number: the next check stays where it was. */
