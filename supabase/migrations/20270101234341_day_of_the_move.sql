@@ -794,6 +794,15 @@ begin
 						from public.plan_cleared pc
 						where pc.listing_id = l.id and pc.household_id = v_household_id
 					),
+					'plan_photo_no', (
+						select coalesce(jsonb_agg(
+								private.export_row(
+									to_jsonb(pq), v_user_id, array['household_id', 'listing_id']
+								) order by pq.plan_url, pq.kind, pq.x, pq.y
+							), '[]')
+						from public.plan_photo_no pq
+						where pq.listing_id = l.id and pq.household_id = v_household_id
+					),
 					'plan_materials', (
 						select coalesce(jsonb_agg(
 								private.export_row(

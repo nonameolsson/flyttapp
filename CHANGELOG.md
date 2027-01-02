@@ -4,11 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
-## 2027-01-01 — Added — Se vilka vänner som är här, och vem som blir sen
+## 2027-01-02 — Added — Se vilka vänner som är här, och vem som blir sen
 
 Under Flyttdagen kan ni bocka av vännerna när de kommer, och den som blir sen kan säga det på er länk.
 
 Den som hjälper till ser först vad som är på gång, med adressen och vägen dit. Blir någon sen räcker ett tryck, och ni får båda en notis med den nya tiden. Ni kan också klistra in en länk från Google Maps, så ser vännerna var bilen är.
+
+Spec: 7.19, 8, 10.
+
 ## 2027-01-01 — Added — Foton visar vad som är fel på planritningen
 
 AI kan jämföra planritningen med foton av bostaden och föreslå fönster, dörrar och balkonger som saknas eller sitter fel.
