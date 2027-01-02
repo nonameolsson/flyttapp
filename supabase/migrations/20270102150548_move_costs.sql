@@ -256,7 +256,9 @@ begin
 end;
 $$;
 
--- Takes back that lines are settled. p_whole also takes back that a friend was paid.
+-- Takes back that lines are settled, always with all that was settled at the same time: one of
+-- them alone would come back at its full half, though the money for all of them is sent.
+-- p_whole also takes back that a friend was paid.
 create function public.unsettle_move_costs(p_listing_id uuid, p_ids uuid[], p_whole boolean)
 returns void
 language plpgsql
@@ -266,13 +268,21 @@ set search_path = ''
 as $$
 declare
 	v_plan public.move_plan := private.my_move_plan(p_listing_id);
+	v_settled timestamptz[];
+	v_repaid timestamptz[];
 begin
+	select array_agg(c.settled_at) filter (where c.settled_at is not null),
+			array_agg(c.repaid_at) filter (where p_whole and c.repaid_at is not null)
+		into v_settled, v_repaid
+		from public.move_cost c
+		where c.id = any (p_ids) and c.plan_id = v_plan.id;
 	update public.move_cost c set
 		settled_at = null,
-		repaid_at = case when p_whole then null else c.repaid_at end,
-		repaid_by = case when p_whole then null else c.repaid_by end,
+		repaid_at = case when c.repaid_at = any (v_repaid) then null else c.repaid_at end,
+		repaid_by = case when c.repaid_at = any (v_repaid) then null else c.repaid_by end,
 		updated_at = clock_timestamp()
-		where c.id = any (p_ids) and c.plan_id = v_plan.id;
+		where c.plan_id = v_plan.id
+			and (c.settled_at = any (v_settled) or c.repaid_at = any (v_repaid));
 end;
 $$;
 

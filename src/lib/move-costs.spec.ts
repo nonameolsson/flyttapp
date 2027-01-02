@@ -4,7 +4,10 @@ import {
 	balanceOf,
 	costNamesNotice,
 	costsOf,
+	knownFriend,
 	parseCostForm,
+	settledWith,
+	type CostForm,
 	payerValue,
 	rentForDays,
 	sumCosts,
@@ -246,6 +249,31 @@ describe('balanceOf', () => {
 			between: { from: SAM, to: ALEX, amount: 100 },
 			nobody: 1
 		});
+	});
+
+	it('knows when they last were even, and what opens again together', () => {
+		const first = { settled_at: '2027-03-10T10:00:00Z' };
+		const last = { settled_at: '2027-03-20T10:00:00Z' };
+		const rows = [
+			paidBy(ALEX, 100, first),
+			paidBy(SAM, 200, last),
+			paidBy(ALEX, 300, last),
+			byKim(50, { repaid_at: '2027-03-25T10:00:00Z', settled_at: '2027-03-25T10:00:00Z' })
+		];
+		expect(balanceOf(rows, both).settled).toEqual({
+			at: last.settled_at,
+			ids: [rows[1].id, rows[2].id]
+		});
+		expect(rows.map((one) => settledWith(rows, one))).toEqual([0, 1, 1, 0]);
+		expect(balanceOf([paidBy(ALEX, 100)], both).settled).toBeNull();
+	});
+
+	it('takes a written name for the friend in the invite, when only one has it', () => {
+		const value = { p_payer: 'friend', p_payer_name: ' kim ' } as CostForm;
+		const kim = { id: 'k1', name: 'Kim' };
+		expect(knownFriend(value, [kim])).toMatchObject({ p_payer_helper: 'k1', p_payer_name: null });
+		expect(knownFriend(value, [kim, { id: 'k2', name: 'kim' }])).toBe(value);
+		expect(knownFriend(value, [])).toBe(value);
 	});
 
 	it('gives a friend all of it back, and then shares it between the members', () => {

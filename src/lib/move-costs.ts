@@ -249,12 +249,37 @@ export type Balance = {
 	friends: (Debt & { key: string; name: string | null; amount: number })[];
 	/** Paid lines that do not say who paid, so that the sum above may lack something. */
 	nobody: number;
+	/** When the members last were even, and the lines it was about. */
+	settled: { at: string; ids: string[] } | null;
 };
 
 const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 /** The friend's name, or null once it has been deleted. */
 export const friendName = (row: Pick<CostRow, 'helper' | 'payer_name'>): string | null =>
 	(row.helper?.name ?? row.payer_name)?.trim() || null;
+
+/** The other lines that open again when this one does: all that was settled, or paid back, with it. */
+export const settledWith = (rows: readonly CostRow[], row: CostRow): number =>
+	rows.filter(
+		(one) =>
+			one.id !== row.id &&
+			((row.settled_at !== null && one.settled_at === row.settled_at) ||
+				(row.repaid_at !== null && one.repaid_at === row.repaid_at))
+	).length;
+
+/**
+ * A friend written by name who is in the invite: the same person, so that what they
+ * have paid becomes one sum. Left as written when two friends have that name.
+ */
+export function knownFriend(
+	value: CostForm,
+	friends: readonly { id: string; name: string }[]
+): CostForm {
+	if (!value.p_payer_name) return value;
+	const name = plain(value.p_payer_name);
+	const same = friends.filter((friend) => plain(friend.name) === name);
+	return same.length === 1 ? { ...value, p_payer_helper: same[0].id, p_payer_name: null } : value;
+}
 
 /** Everything is shared equally between the two members; `members` is who lives in the household. */
 export function balanceOf(rows: readonly CostRow[], members: readonly string[]): Balance {
@@ -285,6 +310,12 @@ export function balanceOf(rows: readonly CostRow[], members: readonly string[]):
 	}
 	const [a, b] = members;
 	const more = (by.get(a) ?? 0) - (by.get(b) ?? 0);
+	// Half each to a friend leaves nothing between them, so that was never a settling.
+	const even = rows.filter((row) => row.settled_at && (row.payer === 'member' || row.repaid_by));
+	const last = even
+		.map((row) => row.settled_at!)
+		.sort()
+		.at(-1);
 	return {
 		between:
 			between.ids.length > 0
@@ -296,7 +327,11 @@ export function balanceOf(rows: readonly CostRow[], members: readonly string[]):
 					}
 				: null,
 		friends: [...friends.values()],
-		nobody: members.length === 2 ? paid.filter(({ payer }) => payer === null).length : 0
+		nobody: members.length === 2 ? paid.filter(({ payer }) => payer === null).length : 0,
+		settled:
+			last && members.length === 2
+				? { at: last, ids: even.filter((row) => row.settled_at === last).map(({ id }) => id) }
+				: null
 	};
 }
 

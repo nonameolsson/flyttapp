@@ -1358,6 +1358,7 @@
 	.ways {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: baseline;
 		gap: 0 1.5rem;
 		margin-top: 0.25rem;
 	}

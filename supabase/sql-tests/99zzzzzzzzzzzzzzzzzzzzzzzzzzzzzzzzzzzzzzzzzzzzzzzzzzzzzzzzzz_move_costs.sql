@@ -125,6 +125,8 @@ select public.unsettle_move_costs('00000000-0000-0000-0000-0000e4250b01', array[
 select pg_temp.pay(1, 200, 'member', '00000000-0000-0000-0000-0000e4250a01');
 select test.assert((select paid_amount = 200 and settled_at is null from public.move_cost where id = pg_temp.c(1)),
 	'until somebody takes it back');
+select test.assert((select settled_at is null from public.move_cost where id = pg_temp.c(2)),
+	'and what was settled with it is open again too');
 
 -- A friend gets it back first, and then it is between the members.
 select pg_temp.pay(3, 240, 'friend', null, '00000000-0000-0000-0000-0000e4250e01');

@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { formText } from '#lib/form.ts';
-import { parseCostForm, type CostProblem } from '#lib/move-costs.ts';
+import { knownFriend, parseCostForm, type CostProblem } from '#lib/move-costs.ts';
 import { todayIn } from '#lib/queues.ts';
 import { loadCosts } from '#lib/server/move-costs.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -66,9 +66,17 @@ export const actions: Actions = {
 		const line = formText(form, 'line');
 		const parsed = parseCostForm(form);
 		if (!parsed.ok) return fail(400, { line, problem: parsed.problem });
+		let value = parsed.value;
+		if (value.p_payer_name) {
+			const { data: friends } = await locals.supabase
+				.from('move_helper')
+				.select('id, name, move_plan!inner (listing_id)')
+				.eq('move_plan.listing_id', params.id);
+			value = knownFriend(value, friends ?? []);
+		}
 		const { error: failure } = await locals.supabase.rpc('save_move_cost', {
 			p_listing_id: params.id,
-			...parsed.value
+			...value
 		});
 		if (failure) return fail(400, { line, problem: problemOf(failure) });
 		return { line };

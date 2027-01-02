@@ -1,20 +1,23 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { formatAmount, listingName } from '#lib/listings/labels.ts';
 	import {
 		balanceOf,
 		costsOf,
 		friendName,
+		settledWith,
 		sumCosts,
 		type Balance,
 		type CostLine,
 		type CostProblem
 	} from '#lib/move-costs.ts';
 	import { genitive, nearDate } from '#lib/move-plan.ts';
+	import { todayIn } from '#lib/queues.ts';
 	import { fresh } from '#lib/optimistic/fresh.ts';
-	import { kept } from '#lib/optimistic/optimistic.svelte.ts';
+	import { kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import ProgressBar from '#lib/ProgressBar.svelte';
@@ -32,6 +35,10 @@
 	const sum = $derived(sumCosts(costs));
 	const ids = $derived(data.members.map(({ id }) => id));
 	const balance = $derived(balanceOf(data.rows, ids));
+	/** Ticked on the list, where nobody says who paid. */
+	const bought = $derived(
+		costs.lines.find(({ kind, row }) => kind === 'things' && row?.paid_amount == null)?.paid ?? 0
+	);
 	const two = $derived(data.members.length === 2);
 	const nameOf = (id: string | null) =>
 		data.members.find((member) => member.id === id)?.name ?? m.member_unknown();
@@ -140,7 +147,9 @@
 						? friendName(row)
 							? m.costs_paid_by({ name: friendName(row)! })
 							: m.costs_paid_friend()
-						: '';
+						: two
+							? m.costs_paid_nobody()
+							: '';
 		const now =
 			friend && row.repaid_at ? m.costs_repaid() : row.settled_at ? m.costs_settled() : '';
 		return [who, now].filter(Boolean).join(', ');
@@ -149,6 +158,13 @@
 	// ---- What was just done -------------------------------------------------
 
 	let open = $state<Record<string, boolean>>({});
+	/** Lines with something typed and not saved: folding them keeps it. */
+	let typed = $state<Record<string, boolean>>({});
+	beforeNavigate((navigation) => {
+		if (!Object.values(typed).some(Boolean)) return;
+		// Closing the tab or a full page load: the browser asks on its own.
+		if (navigation.type === 'leave' || !confirm(m.settings_leave_confirm())) navigation.cancel();
+	});
 	let said = $state('');
 	/** What the last settling was about, so that it can be taken back. */
 	let settled = $state<{ text: string; ids: string[]; whole: boolean } | null>(null);
@@ -158,12 +174,13 @@
 	/** What the last answer said was wrong; from `form` only where there is no script. */
 	let trouble = $state<Trouble | null>(untrack(() => form as Trouble | null));
 	const problemFor = (line: string) => (trouble?.line === line ? (trouble.problem ?? null) : null);
-	const focus = (id: string) =>
-		void tick().then(() => document.getElementById(id)?.focus({ preventScroll: true }));
+	/** Scrolls too, when what was answered stands outside the screen. */
+	const focus = (id: string) => void tick().then(() => document.getElementById(id)?.focus());
 
 	function done(key: string, what: 'saved' | 'removed', name: string) {
 		trouble = null;
 		settled = null;
+		typed[key] = false;
 		if (key === 'new') {
 			added += 1;
 			open.new = false;
@@ -182,10 +199,16 @@
 	}
 
 	let busy = $state(false);
+	let pressed: HTMLElement | null = null;
+	/** No answer: the button that was off has lost its focus. */
+	const released = () => {
+		busy = false;
+		void refocus(() => pressed);
+	};
 	const settling = (text: string, debt: { ids: string[] }, whole: boolean) =>
 		kept({
 			navigate: false,
-			settled: () => (busy = false),
+			settled: released,
 			after: (type, refusal) => {
 				if (type !== 'success') {
 					settled = null;
@@ -201,9 +224,12 @@
 	const undoing = (to: string) =>
 		kept({
 			navigate: false,
-			settled: () => (busy = false),
+			settled: released,
 			after: (type, refusal) => {
-				if (type !== 'success') return troubled(refusal);
+				if (type !== 'success') {
+					troubled(refusal);
+					return focus(refusal?.line === 'owe' ? 'owe-error' : `error-${String(refusal?.line)}`);
+				}
 				settled = null;
 				said = m.costs_undone();
 				focus(to);
@@ -245,18 +271,30 @@
 					{note}
 				</span>
 			</summary>
-			{#if open[line.key]}
+			{#if open[line.key] || typed[line.key]}
 				<div class="edit">
 					{#if locked}
-						<p>{m.costs_locked()}</p>
-						{#if problemFor(line.key)}<p class="error" role="alert">
-								{m.costs_error_failed()}
-							</p>{/if}
+						{@const others = settledWith(data.rows, line.row!)}
+						<p>
+							{others === 0
+								? m.costs_locked()
+								: others === 1
+									? m.costs_locked_with_one()
+									: m.costs_locked_with({ count: others })}
+						</p>
+						{#if problemFor(line.key)}
+							<p class="error" role="alert" id="error-{line.key}" tabindex="-1">
+								{problemFor(line.key) === 'changed'
+									? m.costs_error_changed()
+									: m.costs_error_failed()}
+							</p>
+						{/if}
 						<form
 							method="POST"
 							action="?/unsettle"
 							use:enhance={(input) => {
 								busy = true;
+								pressed = input.submitter;
 								return undoing(`line-${line.key}`)(input);
 							}}
 						>
@@ -275,6 +313,7 @@
 							friends={data.friends}
 							problem={problemFor(line.key)}
 							ondone={(what: 'saved' | 'removed', saved: string) => done(line.key, what, saved)}
+							ontyped={() => (typed[line.key] = true)}
 							onproblem={troubled}
 						/>
 					{/if}
@@ -309,7 +348,11 @@
 								paid: formatAmount(sum.paid),
 								left: formatAmount(sum.total - sum.paid)
 							})}
-				{#if two}{m.costs_sum_each({ amount: formatAmount(Math.round(sum.total / 2)) })}{/if}
+				{#if two}
+					{(sum.missing.length > 0 ? m.costs_sum_each_least : m.costs_sum_each)({
+						amount: formatAmount(Math.round(sum.total / 2))
+					})}
+				{/if}
 			</p>
 		{/if}
 		{#if sum.missing.length > 0}
@@ -319,11 +362,11 @@
 			<p>{m.costs_sum_deposit({ amount: formatAmount(costs.deposit.amount) })}</p>
 		{/if}
 		{#if sum.back > 0}
-			<p>{m.costs_sum_back({ amount: formatAmount(sum.total - sum.back) })}</p>
+			<p>{m.costs_sum_back({ amount: formatAmount(sum.back) })}</p>
 		{/if}
 	</section>
 
-	{#if balance.between || balance.friends.length > 0 || settled || problemFor('owe')}
+	{#if balance.between || balance.friends.length > 0 || settled || balance.settled || problemFor('owe')}
 		<section class="card" aria-labelledby="owe-title">
 			<h2 id="owe-title" tabindex="-1">{m.costs_owe_title()}</h2>
 			{#if problemFor('owe')}
@@ -332,19 +375,20 @@
 				</p>
 			{/if}
 			{#if settled}
-				<div class="undo" id="owe-settled" tabindex="-1" role="status">
+				<div class="undo" id="owe-settled" tabindex="-1">
 					<p class="success">{settled.text}</p>
 					<form
 						method="POST"
 						action="?/unsettle"
 						use:enhance={(input) => {
 							busy = true;
+							pressed = input.submitter;
 							return undoing('owe-title')(input);
 						}}
 					>
 						<input type="hidden" name="ids" value={settled.ids.join(',')} />
 						<input type="hidden" name="whole" value={settled.whole ? 'yes' : 'no'} />
-						<button type="submit" class="link" disabled={busy}>{m.feed_undo()}</button>
+						<button type="submit" class="link tap" disabled={busy}>{m.feed_undo()}</button>
 					</form>
 				</div>
 			{/if}
@@ -357,7 +401,20 @@
 							? m.costs_owe_me({ name: nameOf(to), amount: formatAmount(amount) })
 							: m.costs_owe_you({ name: nameOf(from), amount: formatAmount(amount) })}
 				</p>
-				<p class="small muted">{m.costs_owe_basis({ amount: formatAmount(shared) })}</p>
+				{@const deposit = data.rows.find(
+					({ id, kind }) => kind === 'deposit' && between.includes(id)
+				)}
+				<p class="small">
+					{deposit?.paid_amount
+						? m.costs_owe_basis_deposit({
+								amount: formatAmount(shared),
+								deposit: formatAmount(deposit.paid_amount)
+							})
+						: m.costs_owe_basis({ amount: formatAmount(shared) })}
+				</p>
+				{#if bought > 0}
+					<p class="small">{m.costs_owe_bought({ amount: formatAmount(bought) })}</p>
+				{/if}
 				{#if balance.nobody > 0}
 					<p class="small">
 						{balance.nobody === 1
@@ -365,11 +422,13 @@
 							: m.costs_nobody({ count: balance.nobody })}
 					</p>
 				{/if}
+				<p class="small">{m.costs_owe_tap()}</p>
 				<form
 					method="POST"
 					action="?/settle"
 					use:enhance={(input) => {
 						busy = true;
+						pressed = input.submitter;
 						return settling(m.costs_owe_settled(), { ids: between }, false)(input);
 					}}
 				>
@@ -388,6 +447,7 @@
 						action="?/settle"
 						use:enhance={(input) => {
 							busy = true;
+							pressed = input.submitter;
 							return settling(
 								m.costs_friend_done({
 									name: friendOf(friend),
@@ -426,6 +486,32 @@
 					</form>
 				</div>
 			{/each}
+			{#if balance.settled && !settled}
+				<div class="undo last">
+					<p>
+						{m.costs_even_since({
+							date: nearDate(
+								todayIn('Europe/Stockholm', new Date(balance.settled.at)),
+								data.today,
+								language
+							)
+						})}
+					</p>
+					<form
+						method="POST"
+						action="?/unsettle"
+						use:enhance={(input) => {
+							busy = true;
+							pressed = input.submitter;
+							return undoing('owe-title')(input);
+						}}
+					>
+						<input type="hidden" name="ids" value={balance.settled.ids.join(',')} />
+						<input type="hidden" name="whole" value="no" />
+						<button type="submit" class="link tap" disabled={busy}>{m.costs_unlock()}</button>
+					</form>
+				</div>
+			{/if}
 		</section>
 	{/if}
 
@@ -448,6 +534,7 @@
 								friends={data.friends}
 								problem={problemFor('new')}
 								ondone={(what: 'saved' | 'removed', name: string) => done('new', what, name)}
+								ontyped={() => (typed.new = true)}
 								onproblem={troubled}
 							/>
 						</div>
@@ -537,12 +624,22 @@
 
 	.owes {
 		margin-block: 0 0.25rem;
-		font-size: 1.1rem;
+		font-size: 1.2rem;
 		font-weight: 700;
 	}
 
-	.owes + .small {
-		margin-top: 0;
+	.card .small {
+		margin-block: 0 0.5rem;
+	}
+
+	.edit .error {
+		margin-bottom: 0.75rem;
+	}
+
+	.last:not(:first-of-type) {
+		margin-top: 1rem;
+		padding-top: 0.75rem;
+		border-top: 1px solid var(--color-border);
 	}
 
 	.friend {
@@ -551,11 +648,21 @@
 		border-top: 1px solid var(--color-border);
 	}
 
+	h2 + .friend {
+		margin-top: 0;
+		padding-top: 0;
+		border-top: 0;
+	}
+
 	.undo {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
+		align-items: baseline;
 		gap: 0 1rem;
+	}
+
+	.undo p {
+		margin: 0;
 	}
 
 	fieldset {
@@ -613,7 +720,7 @@
 
 	.figure {
 		font-family: var(--font-carbon);
-		font-size: 1.1rem;
+		font-size: 1.05rem;
 		letter-spacing: 0;
 		text-transform: none;
 		color: var(--color-carbon);

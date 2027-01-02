@@ -11,7 +11,7 @@
 		type CostLine,
 		type CostProblem
 	} from '#lib/move-costs.ts';
-	import { confirmed, kept } from '#lib/optimistic/optimistic.svelte.ts';
+	import { confirmed, kept, refocus } from '#lib/optimistic/optimistic.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { wholeNumber } from '#lib/typed-number.ts';
 
@@ -28,11 +28,23 @@
 		problem: CostProblem | null;
 		/** The line is saved or removed, and the page shows it. */
 		ondone: (what: 'saved' | 'removed', name: string) => void;
+		/** Something was typed, so the form is not to be thrown away. */
+		ontyped: () => void;
 		/** What was typed is still here, and the page was made anew around it. */
 		onproblem: (refusal: Record<string, unknown> | undefined) => void;
 	};
-	let { line, name, listingId, moveIn, members, friends, problem, ondone, onproblem }: Props =
-		$props();
+	let {
+		line,
+		name,
+		listingId,
+		moveIn,
+		members,
+		friends,
+		problem,
+		ondone,
+		ontyped,
+		onproblem
+	}: Props = $props();
 
 	const uid = $props.id();
 	const kind = $derived(line?.kind ?? 'custom');
@@ -44,6 +56,7 @@
 	// What the form opens with; what is typed stays when the page is read again.
 	const start = untrack(() => ({
 		id: line?.row?.id ?? crypto.randomUUID(),
+		seen: line?.row?.updated_at ?? '',
 		own: line?.row?.paid_amount ?? line?.row?.amount ?? null
 	}));
 	let rent = $state(untrack(() => figure(row?.old_rent)));
@@ -63,6 +76,9 @@
 
 	let label = $state(untrack(() => row?.name ?? ''));
 	let busy = $state(false);
+	/** Told that somebody else changed the line: what it says now has been seen. */
+	let told = $state(false);
+	let pressed: HTMLElement | null = null;
 	const field = $derived(
 		problem === 'amount' || problem === 'paid'
 			? 'amount'
@@ -83,21 +99,30 @@
 				name: m.costs_error_name,
 				payer: m.costs_error_payer,
 				personnummer: m.costs_error_personnummer,
-				changed: m.costs_error_changed,
+				changed: m.costs_error_changed_line,
 				full: m.costs_error_full,
 				failed: m.costs_error_failed
 			}[problem]()
 	);
-	const wrong = (which: string) =>
-		field === which ? { 'aria-invalid': true as const, 'aria-describedby': `${uid}-error` } : {};
+	/** What belongs to a field: what was wrong first, then its hint. */
+	const about = (which: string, hint?: string) => ({
+		'aria-invalid': field === which ? (true as const) : undefined,
+		'aria-describedby':
+			[field === which && `${uid}-error`, hint].filter(Boolean).join(' ') || undefined
+	});
 
 	const handle = (what: 'saved' | 'removed') =>
 		kept({
 			reset: false,
 			navigate: false,
-			settled: () => (busy = false),
+			settled: () => {
+				busy = false;
+				// A button that was off has lost its focus.
+				void refocus(() => pressed);
+			},
 			after: (type, refusal) => {
 				if (type === 'success') return ondone(what, name || label);
+				if (refusal?.problem === 'changed') told = true;
 				onproblem(refusal);
 				void tick().then(() => document.getElementById(`${uid}-${field ?? 'error'}`)?.focus());
 			}
@@ -113,7 +138,9 @@
 <form
 	method="POST"
 	action="?/save"
+	oninput={ontyped}
 	use:enhance={(input) => {
+		pressed = input.submitter;
 		const removes = input.submitter?.hasAttribute('data-remove');
 		const submit = handle(removes ? 'removed' : 'saved');
 		const answer = removes
@@ -126,7 +153,7 @@
 >
 	<input type="hidden" name="line" value={line?.key ?? 'new'} />
 	<input type="hidden" name="kind" value={kind} />
-	<input type="hidden" name="seen" value={row?.updated_at ?? ''} />
+	<input type="hidden" name="seen" value={told ? (row?.updated_at ?? '') : start.seen} />
 	{#if kind === 'custom'}<input type="hidden" name="id" value={start.id} />{/if}
 	{#if line?.home_of}<input type="hidden" name="home_of" value={line.home_of} />{/if}
 	<input type="hidden" name="guess" value={guess ?? ''} />
@@ -140,7 +167,7 @@
 			maxlength={MAX_COST_NAME}
 			required
 			autocomplete="off"
-			{...wrong('name')}
+			{...about('name')}
 		/>
 		{@render error('name')}
 	{/if}
@@ -153,7 +180,7 @@
 			inputmode="numeric"
 			autocomplete="off"
 			bind:value={rent}
-			{...wrong('rent')}
+			{...about('rent')}
 		/>
 		{@render error('rent')}
 	{/if}
@@ -174,11 +201,12 @@
 		inputmode="numeric"
 		autocomplete="off"
 		bind:value={() => amount, (value) => (typed = value)}
-		aria-describedby="{uid}-hint"
-		{...wrong('amount')}
+		{...about('amount', `${uid}-hint`)}
 	/>
 	<p class="small muted" id="{uid}-hint">
-		{#if guess !== null && differs}
+		{#if guess !== null && !amount.trim()}
+			{m.costs_field_amount_empty({ amount: formatAmount(guess) })}
+		{:else if guess !== null && differs}
 			{m.costs_field_amount_back({ amount: formatAmount(guess) })}
 		{:else if !back}
 			{m.costs_field_amount_zero()}
@@ -199,10 +227,16 @@
 				<option value="member:{member.id}">{i === 0 ? m.costs_payer_me() : member.name}</option>
 			{/each}
 			{#if members.length === 2}<option value="both">{m.costs_payer_both()}</option>{/if}
-			{#each friends as friend (friend.id)}
-				<option value="helper:{friend.id}">{friend.name}</option>
-			{/each}
-			<option value="friend">{m.costs_payer_friend()}</option>
+			{#if friends.length > 0}
+				<optgroup label={m.costs_payer_friends()}>
+					{#each friends as friend (friend.id)}
+						<option value="helper:{friend.id}">{friend.name}</option>
+					{/each}
+					<option value="friend">{m.costs_payer_friend()}</option>
+				</optgroup>
+			{:else}
+				<option value="friend">{m.costs_payer_friend()}</option>
+			{/if}
 		</select>
 		{#if payer === 'friend'}
 			<label for="{uid}-friend">{m.costs_field_friend()}</label>
@@ -212,8 +246,7 @@
 				defaultValue={row?.payer_name ?? ''}
 				maxlength={MAX_PAYER_NAME}
 				autocomplete="off"
-				aria-describedby="{uid}-friend-hint"
-				{...wrong('friend')}
+				{...about('friend', `${uid}-friend-hint`)}
 			/>
 			<p class="small muted" id="{uid}-friend-hint">{m.costs_field_friend_hint()}</p>
 			{@render error('friend')}
@@ -228,7 +261,7 @@
 		{#if line && kind === 'custom'}
 			<button
 				type="submit"
-				class="link"
+				class="link tap"
 				formaction="?/remove"
 				formnovalidate
 				disabled={busy}
