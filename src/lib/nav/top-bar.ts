@@ -196,12 +196,19 @@ const BARS: Record<string, (data: TopBarData) => TopBar> = {
 		title: m.helpers_title(),
 		back: toPlan(listing?.id, tab)
 	}),
+	'/(app)/listings/[id]/move/memories': ({ listing, tab }) => ({
+		title: m.memories_title(),
+		back: toPlan(listing?.id, tab)
+	}),
 	'/(app)/listings/[id]/move/helpers/shows': ({ listing }) => ({
 		title: m.invite_settings_title(),
-		back: {
-			href: resolve('/(app)/listings/[id]/move/helpers', { id: listing?.id ?? '' }),
-			label: m.helpers_title()
-		}
+		// A transition asks before the home is there.
+		back: listing
+			? {
+					href: resolve('/(app)/listings/[id]/move/helpers', { id: listing.id }),
+					label: m.helpers_title()
+				}
+			: toMove()
 	}),
 	'/(app)/listings/[id]/viewing': ({ listing }) => ({
 		title: listing ? listingName(listing) : '',

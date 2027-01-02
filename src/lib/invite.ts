@@ -61,7 +61,8 @@ export const INVITE_DEFAULTS: InviteSettings = {
 	show_addresses: '7',
 	addresses_to: 'coming',
 	show_names: false,
-	keep_days: 14
+	keep_days: 14,
+	photos: true
 };
 
 export type InvitePart = InvitePayload['parts'][number];
@@ -1050,7 +1051,8 @@ export function parseInviteSettings(form: FormData, prefix = ''): InviteSettings
 		show_addresses: pick('show_addresses', SHOW_CHOICES, INVITE_DEFAULTS.show_addresses),
 		addresses_to: pick('addresses_to', ['coming', 'everyone'], INVITE_DEFAULTS.addresses_to),
 		show_names: formText(form, `${prefix}show_names`) === 'yes',
-		keep_days: pick('keep_days', KEEP_CHOICES, INVITE_DEFAULTS.keep_days)
+		keep_days: pick('keep_days', KEEP_CHOICES, INVITE_DEFAULTS.keep_days),
+		photos: pick('photos', ['yes', 'no'], 'yes') === 'yes'
 	};
 }
 
@@ -1144,7 +1146,7 @@ export function showSays(
 
 /** When friends see the address of a part with this day, for the form where it is written. */
 export function addressRule(
-	settings: InviteSettings,
+	settings: Pick<InviteSettings, 'show_addresses' | 'addresses_to'>,
 	day: string,
 	others: readonly Pick<MovePartFields, 'kind' | 'day'>[],
 	today: string,

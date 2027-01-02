@@ -14,6 +14,8 @@ describe('topBar', () => {
 		for (const route of routes) {
 			const data = { listing, landlord: { name: 'Hyreshus' } };
 			expect(topBar(route, data)?.title, route).toBeTruthy();
+			// As a transition asks, before the page's data has come.
+			expect(() => topBar(route, {}), route).not.toThrow();
 		}
 	});
 

@@ -365,6 +365,8 @@ export type InviteSettings = {
 	addresses_to: 'coming' | 'everyone';
 	show_names: boolean;
 	keep_days: 3 | 14 | 30;
+	/** Whether friends can send photos, from the first day of the move. */
+	photos: boolean;
 };
 
 /** The invite as a friend sees it (private.invite_payload()): what does not show yet is not in it. */
@@ -532,6 +534,13 @@ export type PendingMoveWeather = Omit<PendingHelperAnswers, 'told_until' | 'unti
 	parts: (Pick<MovePartFields, 'kind' | 'name' | 'day' | 'starts_at' | 'ends_at'> & {
 		forecast: PartForecast;
 	})[];
+};
+
+/** One entry of public.pending_photo_notices(): the move is over, and photos wait. */
+export type PendingPhotoNotice = Omit<PendingHelperAnswers, 'told_until' | 'until' | 'answers'> & {
+	told: string | null;
+	day: string;
+	count: number;
 };
 
 /** One entry of public.pending_move_lates(): who is late today, or comes in time after all. */
@@ -2479,6 +2488,39 @@ export type Database = {
 				Update: { uploaded_at?: string };
 				Relationships: [];
 			};
+			/** Photos of a move: friends' through the link, and the members' own. */
+			move_photo: {
+				Row: {
+					id: string;
+					plan_id: string;
+					household_id: string;
+					/** In the viewing-photos bucket; set by the database. */
+					path: string;
+					small_path: string;
+					/** A friend's: the link it came through, while that is there. */
+					link_id: string | null;
+					/** The browser that sent it; only the server can read it. */
+					guest_id: string | null;
+					from_friend: boolean;
+					uploaded_by: string | null;
+					/** Null when the camera did not say. */
+					taken_at: string | null;
+					/** A friend's photo that is not saved is deleted 30 days after the move. */
+					saved_at: string | null;
+					created_at: string;
+					/** Null until the file is there. */
+					uploaded_at: string | null;
+				};
+				Insert: { id: string; plan_id: string; taken_at?: string };
+				Update: { uploaded_at?: string; saved_at?: string; taken_at?: string | null };
+				Relationships: [];
+			};
+			move_photo_notice: {
+				Row: { plan_id: string; user_id: string; day: string };
+				Insert: { plan_id: string; user_id: string; day: string };
+				Update: { day: string };
+				Relationships: [];
+			};
 			viewing_photo: {
 				Row: {
 					id: string;
@@ -3265,6 +3307,10 @@ export type Database = {
 							invite: InvitePayload | null;
 							/** It has been open and is not any more. */
 							invite_closed: boolean;
+							/** Friends can send photos now. */
+							photos: boolean;
+							/** The last part of the move is over. */
+							moved: boolean;
 					  })
 					| null;
 			};
@@ -3282,6 +3328,7 @@ export type Database = {
 					p_addresses_to: InviteSettings['addresses_to'];
 					p_names: boolean;
 					p_keep_days: number;
+					p_photos?: boolean;
 				};
 				Returns: undefined;
 			};
@@ -3381,6 +3428,17 @@ export type Database = {
 			move_forecasts: { Args: { p_listing_id: string }; Returns: Record<string, PartForecast> };
 			pending_move_eves: { Args: { p_now?: string }; Returns: PendingMoveEve[] };
 			pending_address_notices: { Args: Record<never, never>; Returns: PendingAddressNotice[] };
+			/** Server only (secret key): a place for a friend's photo, or the one it has. */
+			reserve_move_photo: {
+				Args: { p_token: string; p_guest: string; p_id: string };
+				Returns: { path: string; small_path: string; done: boolean };
+			};
+			/** Server only (secret key): the ids of what a browser has sent, also once the link has ended. */
+			sent_move_photos: { Args: { p_token: string; p_guest: string }; Returns: string[] };
+			/** Server only (secret key): who to tell that friends' photos wait to be looked at. */
+			pending_photo_notices: { Args: { p_now?: string }; Returns: PendingPhotoNotice[] };
+			/** Server only (secret key): how many photos that nobody saved were deleted. */
+			prune_move_photos: { Args: Record<never, never>; Returns: number };
 			/** Server only (secret key): how many people were deleted. */
 			prune_move_helpers: { Args: Record<never, never>; Returns: number };
 			shared_shortlist: {
@@ -4505,6 +4563,8 @@ export type AdminUsage = {
 	api: { service: ApiService; day: string; calls: number }[];
 	/** Calls per service so far this UTC month. */
 	api_month: { service: ApiService; calls: number }[];
+	/** All photos in Storage. The app before the migration gives none. */
+	storage_bytes?: number;
 };
 
 /** The admin AI page's numbers (admin_ai_overview()). */

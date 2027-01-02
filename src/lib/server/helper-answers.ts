@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Notice } from '#lib/alerts.ts';
 import { addressNotice, answersNotice, eveNotice, weatherNotice } from '#lib/invite.ts';
+import { photosNotice } from '#lib/memories.ts';
 import { remindersHeld } from '#lib/reminders.ts';
 import type { Database, PendingAddressNotice } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
@@ -35,8 +36,12 @@ export type HelperAnswersRunResult = {
 	weathers: number;
 	/** Members told that a friend is late, when that was not said at once. */
 	lates: number;
+	/** Members told that friends' photos wait to be looked at. */
+	photos: number;
 	/** People deleted because their move is over. */
 	pruned: number;
+	/** Friends' photos deleted because nobody saved them. */
+	prunedPhotos: number;
 	error?: string;
 };
 
@@ -56,12 +61,17 @@ export async function sendHelperAnswers(
 		eves: 0,
 		weathers: 0,
 		lates: 0,
-		pruned: 0
+		photos: 0,
+		pruned: 0,
+		prunedPhotos: 0
 	};
 	// First, as the pages promise it, whatever happens to the notices.
 	const pruned = await admin.rpc('prune_move_helpers');
 	if (pruned.error) result.error = `Removing helpers failed: ${pruned.error.message}`;
 	else result.pruned = pruned.data;
+	const photos = await admin.rpc('prune_move_photos');
+	if (photos.error) result.error ??= `Removing friends' photos failed: ${photos.error.message}`;
+	else result.prunedPhotos = photos.data;
 
 	const { data: recipients, error } = await admin.rpc('pending_helper_answers');
 	if (error) throw new Error(`Loading helpers' answers failed: ${error.message}`);
@@ -136,6 +146,14 @@ export async function sendHelperAnswers(
 		day: ({ day }) => day,
 		notice: ({ notice }) => notice
 	});
+	result.photos = await tellOnce(admin, send, now, result, {
+		what: "a notice of friends' photos",
+		load: () => admin.rpc('pending_photo_notices'),
+		table: 'move_photo_notice',
+		row: (day) => ({ day }),
+		day: ({ day }) => day,
+		notice: photosNotice
+	});
 	try {
 		result.lates = await sendLateNotices(admin, send, now);
 	} catch (err) {
@@ -161,7 +179,7 @@ async function tellOnce<T extends Due>(
 	about: {
 		what: string;
 		load: () => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
-		table: 'move_address_notice' | 'move_eve_notice' | 'move_weather_notice';
+		table: 'move_address_notice' | 'move_eve_notice' | 'move_weather_notice' | 'move_photo_notice';
 		/** The column that says which day a member knows of. */
 		row: (day: string) => { shown_on: string } | { day: string };
 		day: (recipient: T) => string;

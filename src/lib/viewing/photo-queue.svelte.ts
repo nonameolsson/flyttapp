@@ -8,7 +8,13 @@ import {
 import { shrinkPhoto, type PhotoFiles } from '#lib/viewing/photo.ts';
 import { unsent } from '#lib/viewing/unsent.svelte.ts';
 
-type Waiting = PhotoFiles & { id: string; at: number; item: string | null };
+type Waiting = PhotoFiles & {
+	id: string;
+	at: number;
+	item: string | null;
+	/** When it was taken, when the queue asks (`takenAt`). */
+	taken?: number | null;
+};
 
 type Options<Saved> = {
 	userId: string;
@@ -24,6 +30,8 @@ type Options<Saved> = {
 	 * server yet, so the photo waits.
 	 */
 	resolveItem?: (item: string | null) => Promise<{ item: string | null } | null>;
+	/** Reads when a photo was taken, before it is redrawn. Without it, when it was added counts. */
+	takenAt?: (file: File) => Promise<number | null>;
 };
 
 const RETRY_MIN_MS = 5_000;
@@ -45,8 +53,18 @@ export class PhotoQueue<Saved> {
 	preparing = $state(0);
 	/** The last attempt did not reach the server. */
 	failed = $state(false);
+	/** It did reach it then, but the server could not take the photo: not the reception's fault. */
+	answered = $state(false);
 	/** The listing has no room for more. */
 	full = $state(false);
+	/** The server takes no photos there any more, and what waited has been let go. */
+	refused = $state(false);
+	/** How many were let go that way, so that the page can say it. */
+	lost = $state(0);
+	/** So many photos come in from everyone that the server asks for a pause. */
+	busy = $state(false);
+	/** Reached the server, which could not read them: let go, as no new try would help. */
+	unreadable = $state(0);
 	/** Sent since nothing waited, for "photo 3 of 14". */
 	sent = $state(0);
 	/** Reached the server in this visit, for the page that comes after this one. */
@@ -104,9 +122,9 @@ export class PhotoQueue<Saved> {
 	async #pickUp() {
 		try {
 			const kept = await keptPhotos(this.#options.userId, this.#options.scope);
-			for (const { id, at, photo, small, item, listingId } of kept)
+			for (const { id, at, photo, small, item, taken, listingId } of kept)
 				if (listingId === this.#options.listingId && !this.waiting.some((one) => one.id === id))
-					this.#add({ id, at, item, photo: jpeg(photo), small: jpeg(small) });
+					this.#add({ id, at, item, taken, photo: jpeg(photo), small: jpeg(small) });
 		} catch {
 			// The browser keeps nothing: photos live as long as the page.
 		}
@@ -132,14 +150,16 @@ export class PhotoQueue<Saved> {
 		this.preparing += files.length;
 		// One at a time: a phone has room for few full-size photos in memory.
 		for (const file of files) {
+			const taken = await this.#options.takenAt?.(file);
 			const files = await shrinkPhoto(file);
 			if (files) {
-				const photo = { id: crypto.randomUUID(), at: Date.now(), item, ...files };
+				const photo = { id: crypto.randomUUID(), at: Date.now(), item, taken, ...files };
 				try {
 					await keepPhoto({
 						id: photo.id,
 						at: photo.at,
 						item,
+						taken,
 						userId,
 						listingId,
 						scope: this.#options.scope,
@@ -247,7 +267,14 @@ export class PhotoQueue<Saved> {
 				this.failed = false;
 				this.full = false;
 				this.#retryMs = RETRY_MIN_MS;
+				if (outcome === 'unreadable') {
+					this.unreadable += 1;
+					await this.#done(photo.id);
+					continue;
+				}
 				if (outcome === 'gone') {
+					this.refused = true;
+					this.lost += 1;
 					await this.#done(photo.id);
 					continue;
 				}
@@ -265,7 +292,8 @@ export class PhotoQueue<Saved> {
 		}
 	}
 
-	async #put(photo: Waiting): Promise<Saved | 'full' | 'gone' | 'failed'> {
+	async #put(photo: Waiting): Promise<Saved | 'full' | 'gone' | 'unreadable' | 'failed'> {
+		this.answered = this.busy = false;
 		try {
 			let { item } = photo;
 			if (this.#options.resolveItem) {
@@ -277,8 +305,9 @@ export class PhotoQueue<Saved> {
 			body.set('photo', photo.photo);
 			body.set('small', photo.small);
 			if (item) body.set('item', item);
+			const taken = this.#options.takenAt ? photo.taken : photo.at;
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- never rendered
-			body.set('taken', new Date(photo.at).toISOString());
+			if (taken) body.set('taken', new Date(taken).toISOString());
 			const response = await fetch(this.#options.url(photo.id), {
 				method: 'PUT',
 				headers: { accept: 'application/json' },
@@ -287,9 +316,12 @@ export class PhotoQueue<Saved> {
 				redirect: 'error',
 				signal: AbortSignal.timeout(TIMEOUT_MS)
 			});
+			this.answered = true;
 			if (response.status === 409) return 'full';
 			// What it shows was removed, and the photo with it.
 			if (response.status === 410) return 'gone';
+			if (response.status === 415) return 'unreadable';
+			this.busy = response.status === 429;
 			if (!response.ok) return 'failed';
 			return ((await response.json()) as { photo: Saved }).photo;
 		} catch {

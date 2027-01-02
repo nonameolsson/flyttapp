@@ -168,6 +168,8 @@ select test.assert(
 		"language": "en",
 		"invite": null,
 		"invite_closed": false,
+		"photos": false,
+		"moved": false,
 		"boxes": [
 			{"number": 1, "room": "Kök", "fragile": true, "heavy": false},
 			{"number": 2, "room": null, "fragile": false, "heavy": true},
@@ -183,7 +185,7 @@ select test.assert(
 		}]
 	}',
 	'the page gets these fields and no others');
-select test.assert(:'preview'::jsonb = :'payload'::jsonb - 'language' - 'invite' - 'invite_closed', 'the preview is what the link shows');
+select test.assert(:'preview'::jsonb = :'payload'::jsonb - 'language' - 'invite' - 'invite_closed' - 'photos' - 'moved', 'the preview is what the link shows');
 
 -- The link follows the boxes and the rooms.
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000e3560a02"}', false);

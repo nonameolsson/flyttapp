@@ -2,7 +2,8 @@ import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { daySpan } from '#lib/day-screen.ts';
 import { progress } from '#lib/inspection.ts';
-import { inviteRow, sinceYes } from '#lib/invite.ts';
+import { inviteRow, lastDayOf, sinceYes } from '#lib/invite.ts';
+import { goesSoon, photoCounts, photosTakeRow } from '#lib/memories.ts';
 import { listCounts } from '#lib/move-lists.ts';
 import { todayIn } from '#lib/queues.ts';
 import { loadCurrentMove } from '#lib/server/move-plan.ts';
@@ -26,7 +27,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 
 	const { plan, available_from, id, title, address, type } = move;
 	const listing = { id, title, address, type };
-	const [members, tasks, boxes, inspection, sources, links, things, parts, people, invite] =
+	const [members, tasks, boxes, inspection, sources, links, things, parts, people, invite, photos] =
 		await Promise.all([
 			supabase.from('profile').select('id, display_name, email').order('created_at'),
 			plan
@@ -70,7 +71,14 @@ export const load: PageServerLoad = async ({ locals }) => {
 				: { data: [], error: null },
 			plan
 				? supabase.from('move_invite').select('open').eq('plan_id', plan.id).maybeSingle()
-				: { data: null, error: null }
+				: { data: null, error: null },
+			plan
+				? supabase
+						.from('move_photo')
+						.select('saved_at')
+						.eq('plan_id', plan.id)
+						.not('uploaded_at', 'is', null)
+				: { data: [], error: null }
 		]);
 	if (members.error || tasks.error) {
 		console.error('Loading the plan failed', (members.error ?? tasks.error)?.message);
@@ -85,10 +93,31 @@ export const load: PageServerLoad = async ({ locals }) => {
 		things,
 		parts,
 		people,
-		invite
+		invite,
+		photos
 	])
 		if (failed) console.error('Loading a part of Flytten failed', failed.code, failed.message);
 
+	// As the database counts the days of a move and of a link.
+	const swedishToday = todayIn('Europe/Stockholm');
+	const helpers =
+		plan &&
+		links.data &&
+		parts.data &&
+		people.data &&
+		inviteRow({
+			moveOn: plan.move_in_on,
+			today: swedishToday,
+			lastDays: links.data.map((link) => todayIn('Europe/Stockholm', new Date(link.expires_at))),
+			parts: parts.data,
+			people: people.data.map(({ move_helper_part, ...person }) => ({
+				...person,
+				parts: move_helper_part.map(({ part_id }) => part_id),
+				...sinceYes(move_helper_part, parts.data)
+			})),
+			open: invite.data?.open ?? false
+		});
+	const counts = photos.data && photoCounts(photos.data);
 	return {
 		listing,
 		today,
@@ -111,24 +140,22 @@ export const load: PageServerLoad = async ({ locals }) => {
 			done: boxes.data.filter((box) => box.done_as).length
 		},
 		lists: things.data && listCounts(things.data),
-		helpers:
+		helpers,
+		/** In place of the helpers once the move is over. */
+		photos:
 			plan &&
-			links.data &&
-			parts.data &&
-			people.data &&
-			inviteRow({
-				moveOn: plan.move_in_on,
-				// As the database counts the days of a link.
-				today: todayIn('Europe/Stockholm'),
-				lastDays: links.data.map((link) => todayIn('Europe/Stockholm', new Date(link.expires_at))),
-				parts: parts.data,
-				people: people.data.map(({ move_helper_part, ...person }) => ({
-					...person,
-					parts: move_helper_part.map(({ part_id }) => part_id),
-					...sinceYes(move_helper_part, parts.data)
-				})),
-				open: invite.data?.open ?? false
-			}),
+			counts &&
+			photosTakeRow(
+				counts,
+				lastDayOf(plan.move_in_on, parts.data ?? []),
+				swedishToday,
+				Boolean(helpers)
+			)
+				? {
+						...counts,
+						goes: goesSoon(counts, lastDayOf(plan.move_in_on, parts.data ?? []), swedishToday)
+					}
+				: null,
 		/** Started is not done: how many of its rooms have been looked at. */
 		inspection: inspection.data && {
 			on: inspection.data.inspected_on,

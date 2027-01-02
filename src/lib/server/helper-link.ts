@@ -13,6 +13,11 @@ const COOKIE = 'helper_link';
  * sent only to the helpers' pages. It says nothing about who they are.
  */
 const GUEST = 'helper_guest';
+/**
+ * Lets a friend see and remove the photos they have sent. Kept apart from the one above,
+ * so that nothing says that the photos and an answer are from the same person.
+ */
+const PHOTOS = 'helper_photos';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** As long as a link can work. */
 const MAX_AGE = HELPER_LINK_DAYS.most * 24 * 60 * 60;
@@ -25,6 +30,10 @@ export type SharedHelperPage = {
 	invite: InvitePayload | null;
 	/** It has been open and is not any more. */
 	closed: boolean;
+	/** Friends can send photos now (issue #436). */
+	photos: boolean;
+	/** The last part of the move is over. */
+	moved: boolean;
 	/** What this browser has answered. */
 	mine: MoveAnswer | null;
 };
@@ -50,6 +59,8 @@ export async function sharedHelperPage(
 			// The app before this function's newest version gives none.
 			invite: data.invite ?? null,
 			closed: data.invite_closed ?? false,
+			photos: data.photos ?? false,
+			moved: data.moved ?? false,
 			mine
 		}
 	);
@@ -64,14 +75,20 @@ export function rememberHelperLink(cookies: Cookies, token: string): void {
 	});
 }
 
-/** This browser's id, when it has answered an invite. */
-export function guestOf(cookies: Cookies): string | null {
-	const id = cookies.get(GUEST);
+const idIn = (cookies: Cookies, name: string): string | null => {
+	const id = cookies.get(name);
 	return id && UUID.test(id) ? id : null;
-}
+};
+/** This browser's id, when it has answered an invite. */
+export const guestOf = (cookies: Cookies) => idIn(cookies, GUEST);
+/** This browser's id, when it has sent photos. */
+export const senderOf = (cookies: Cookies) => idIn(cookies, PHOTOS);
 
-export function rememberGuest(cookies: Cookies, id: string): void {
-	cookies.set(GUEST, id, {
+export const rememberGuest = (cookies: Cookies, id: string) => remember(cookies, GUEST, id);
+export const rememberSender = (cookies: Cookies, id: string) => remember(cookies, PHOTOS, id);
+
+function remember(cookies: Cookies, name: string, id: string): void {
+	cookies.set(name, id, {
 		path: '/helpers',
 		httpOnly: true,
 		sameSite: 'lax',

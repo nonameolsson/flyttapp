@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-02 — Added — Bilder från vännerna som hjälpte er att flytta
+
+Från första flyttdagen kan vännerna skicka sina bilder till er på samma länk som inbjudan.
+
+Ni tittar på dem under Minnen från flytten, sparar dem ni vill behålla och lägger till egna. Det ni inte sparar tas bort 30 dagar efter flytten. Bara ert hushåll ser bilderna, och platsen där de togs följer inte med. Vill ni inte ha bilder stänger ni av det under Det vännerna ser.
+
+Spec: 7.4, 7.19, 8, 10.
+
 ## 2027-01-02 — Added — Vädret när ni flyttar
 
 Ni och vännerna ser SMHI:s prognos för varje del av flytten, från ungefär tio dagar innan.

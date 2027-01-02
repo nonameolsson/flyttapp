@@ -608,6 +608,7 @@
 		removed={removal.what}
 		onundo={undoRemove}
 		onempty={() => heading?.focus({ preventScroll: true })}
+		stayed={removal.stayed}
 	/>
 
 	<!-- Always in reach: whether everything is saved. -->

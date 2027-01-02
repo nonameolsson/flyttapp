@@ -4,6 +4,7 @@
 	import { innerHeight } from 'svelte/reactivity/window';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Removal } from '#lib/viewing/removal.svelte.ts';
+	import { photoLanguage } from '#lib/viewing/language.ts';
 
 	let {
 		removal,
@@ -21,6 +22,7 @@
 		/** The page reads the text out itself: the slip then only shows it. */
 		said?: boolean;
 	} = $props();
+	const language = photoLanguage();
 
 	/** Over the bar for its ten seconds when the two would take half of a small screen. */
 	let height = $state(0);
@@ -32,7 +34,12 @@
 </script>
 
 {#snippet close(onclick: () => void)}
-	<button type="button" class="link close" aria-label={m.feed_notice_close()} {onclick}>
+	<button
+		type="button"
+		class="link close"
+		aria-label={m.feed_notice_close({}, language())}
+		{onclick}
+	>
 		<svg class="search-chip-x" viewBox="0 0 12 12" aria-hidden="true">
 			<path d="M3 3l6 6M9 3l-6 6" />
 		</svg>
@@ -41,7 +48,7 @@
 
 {#if removal.stayed}
 	<div class="undo-slip" role="alert" style:bottom={aboveBar}>
-		<span class="undo-text">{m.viewing_photo_remove_failed()}</span>
+		<span class="undo-text">{m.viewing_photo_remove_failed({}, language())}</span>
 		{@render close(() => (removal.stayed = false))}
 	</div>
 {:else if removal.what !== null}
@@ -56,7 +63,7 @@
 		onfocusout={() => (removal.held = false)}
 	>
 		<span class="undo-text">{text(removal.what)}</span>
-		<button type="button" class="link" onclick={onundo}>{m.feed_undo()}</button>
+		<button type="button" class="link" onclick={onundo}>{m.feed_undo({}, language())}</button>
 		{@render close(removal.settle)}
 	</div>
 {/if}

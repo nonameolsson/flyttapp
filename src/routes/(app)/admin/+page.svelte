@@ -10,6 +10,7 @@
 	import type { AdminPart, AttentionItem, AttentionKind } from '#lib/admin-attention.ts';
 	import { isoWeek } from '#lib/usage.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import type { ApiService, FetchedSourceName } from '#lib/supabase/database.types.ts';
 	import ActionLog from './ActionLog.svelte';
 	import type { PageProps } from './$types';
@@ -135,6 +136,8 @@
 	const shownRows = $derived(LEDGER.filter(isShown));
 	const quietRows = $derived(LEDGER.filter((part) => !isShown(part)));
 
+	const megabytes = (bytes: number) =>
+		`${new Intl.NumberFormat(getLocale()).format(Math.round(bytes / 1_000_000))} MB`;
 	const problems = $derived(data.attention.filter((item) => item.level === 'problem'));
 	const todos = $derived(data.attention.filter((item) => item.level === 'todo'));
 </script>
@@ -429,6 +432,9 @@
 						</span>
 						{@render fact(`${usage.push_members}/${usage.members}`, m.admin_usage_push())}
 						{@render fact(usage.push_subscriptions, m.admin_usage_devices())}
+						{#if usage.storage_bytes !== undefined}
+							{@render fact(megabytes(usage.storage_bytes), m.admin_usage_storage())}
+						{/if}
 						<span class="note">{m.admin_usage_active_hint()}</span>
 					</span>
 				</div>

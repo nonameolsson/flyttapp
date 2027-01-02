@@ -5,7 +5,8 @@ import type {
 	PendingAddressNotice,
 	PendingHelperAnswers,
 	PendingMoveEve,
-	PendingMoveWeather
+	PendingMoveWeather,
+	PendingPhotoNotice
 } from '#lib/supabase/database.types.ts';
 import { sendHelperAnswers } from './helper-answers.ts';
 import type { PushOutcome, PushSender } from './push.ts';
@@ -57,7 +58,8 @@ function fakeAdmin(
 	pruneError: string | null = null,
 	addresses: PendingAddressNotice[] = [],
 	eves: PendingMoveEve[] = [],
-	weathers: PendingMoveWeather[] = []
+	weathers: PendingMoveWeather[] = [],
+	photos: PendingPhotoNotice[] = []
 ) {
 	const writes: { table: string; op: string; value?: unknown }[] = [];
 	const wrote = (table: string, op: string, value?: unknown) => {
@@ -69,16 +71,19 @@ function fakeAdmin(
 			Promise.resolve(
 				name === 'prune_move_helpers'
 					? { data: 2, error: pruneError && { message: pruneError } }
-					: {
-							data:
-								{
-									pending_address_notices: addresses,
-									pending_move_eves: eves,
-									pending_move_lates: [],
-									pending_move_weather: weathers
-								}[name] ?? recipients,
-							error: null
-						}
+					: name === 'prune_move_photos'
+						? { data: 3, error: null }
+						: {
+								data:
+									{
+										pending_address_notices: addresses,
+										pending_move_eves: eves,
+										pending_move_lates: [],
+										pending_move_weather: weathers,
+										pending_photo_notices: photos
+									}[name] ?? recipients,
+								error: null
+							}
 			),
 		from: (table: string) => ({
 			select: () => ({ eq: () => ({ is: () => Promise.resolve({ count: 0, error: null }) }) }),
@@ -143,6 +148,25 @@ describe('sendHelperAnswers', () => {
 		const result = await sendHelperAnswers(admin, sender('sent'), DAY);
 		expect(result.sent).toBe(1);
 		expect(result.error).toContain('made up');
+	});
+
+	it('tells once that photos wait, and says how many were deleted', async () => {
+		const { user_id, language, preferences, subscriptions, plan_id, listing_id } = recipient();
+		const due: PendingPhotoNotice = {
+			...{ user_id, language, preferences, subscriptions, plan_id, listing_id },
+			told: null,
+			day: '2027-01-17',
+			count: 12
+		};
+		const { admin, writes } = fakeAdmin([], undefined, [], [], [], [due]);
+		const send = sender('sent');
+		expect(await sendHelperAnswers(admin, send, DAY)).toMatchObject({ photos: 1, prunedPhotos: 3 });
+		expect(send.mock.calls[0][1]).toMatchObject({ title: '12 bilder från vännerna' });
+		expect(writes).toContainEqual({
+			table: 'move_photo_notice',
+			op: 'upsert',
+			value: { plan_id, user_id, day: '2027-01-17' }
+		});
 	});
 
 	it('tells once that the addresses show, and again only if no device received it', async () => {

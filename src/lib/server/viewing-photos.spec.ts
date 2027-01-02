@@ -138,7 +138,7 @@ describe('removeQueuedPhotoFiles', () => {
 		const { admin, removed, pruned, left } = server(paths);
 		expect(await removeQueuedPhotoFiles(admin)).toEqual({ removed: 150 });
 		// Rows whose file never came, of the viewing, the move-in inspection and the boxes.
-		expect(pruned).toEqual(['viewing_photo', 'inspection_photo', 'moving_box_photo']);
+		expect(pruned).toEqual(['viewing_photo', 'inspection_photo', 'moving_box_photo', 'move_photo']);
 		expect(removed).toHaveLength(150);
 		expect(left()).toEqual([]);
 	});

@@ -31,7 +31,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const [invite, now, later] = await Promise.all([
 		locals.supabase
 			.from('move_invite')
-			.select('open, opened_at, show_times, show_addresses, addresses_to, show_names, keep_days')
+			.select(
+				'open, opened_at, show_times, show_addresses, addresses_to, show_names, keep_days, photos'
+			)
 			.eq('plan_id', plan.data.id)
 			.maybeSingle(),
 		look(today, false),
@@ -61,7 +63,7 @@ export const actions: Actions = {
 		const { data: now, error: readError } = await locals.supabase
 			.from('move_invite')
 			.select(
-				'show_times, show_addresses, addresses_to, show_names, keep_days, move_plan!inner (listing_id)'
+				'show_times, show_addresses, addresses_to, show_names, keep_days, photos, move_plan!inner (listing_id)'
 			)
 			.eq('move_plan.listing_id', params.id)
 			.maybeSingle();
@@ -80,7 +82,8 @@ export const actions: Actions = {
 			p_addresses: settings.show_addresses,
 			p_addresses_to: settings.addresses_to,
 			p_names: settings.show_names,
-			p_keep_days: settings.keep_days
+			p_keep_days: settings.keep_days,
+			p_photos: settings.photos
 		});
 		if (saveError) {
 			console.error('Saving what an invite shows failed', saveError.code);

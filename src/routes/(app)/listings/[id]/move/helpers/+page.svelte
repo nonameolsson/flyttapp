@@ -15,6 +15,7 @@
 	import InvitePeople from '#lib/helpers/InvitePeople.svelte';
 	import WhereTo from '#lib/helpers/WhereTo.svelte';
 	import { openJobs, type MessageKind } from '#lib/invite-messages.ts';
+	import { photosSay } from '#lib/memories.ts';
 	import { addressRule, boxesFirst, settingsSay } from '#lib/invite.ts';
 	import { formatShortDate, formatShortDateTime, listingName } from '#lib/listings/labels.ts';
 	import { unread } from '#lib/notifications/unread.svelte.ts';
@@ -225,6 +226,14 @@
 	{m.invite_lede()}
 	{m.invite_move_in({ date: formatQueueDate(data.moveOn, data.language) })}
 </p>
+{#if data.photos}
+	<p>
+		<a class="tap" href={resolve('/(app)/listings/[id]/move/memories', { id: data.listing.id })}>
+			{m.memories_title()}
+		</a>
+		<span class="muted">{photosSay(data.photos)}</span>
+	</p>
+{/if}
 
 <!-- Said aloud: the button's new label alone is not announced. -->
 <p class="visually-hidden" role="status">{copied ? m.summary_link_copied() : said}</p>
@@ -418,6 +427,7 @@
 				<li>{m.helpers_shows_boxes()}</li>
 				<li>{m.helpers_shows_names()}</li>
 				<li>{m.helpers_shows_sketch()}</li>
+				{#if data.settings.photos}<li>{m.helpers_shows_photos()}</li>{/if}
 			</ul>
 		</div>
 		<div>

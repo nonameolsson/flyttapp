@@ -6,6 +6,7 @@
 	import { iBring } from '#lib/bring.ts';
 	import { dropCopy, keepCopy, KEPT_AT, renewCopy } from '#lib/helpers/copy.ts';
 	import { hasBoxes } from '#lib/helper-link.ts';
+	import FriendPhotos from '#lib/helpers/FriendPhotos.svelte';
 	import FriendDay from '#lib/helpers/FriendDay.svelte';
 	import InviteAnswer from '#lib/helpers/InviteAnswer.svelte';
 	import PartAddresses from '#lib/helpers/PartAddresses.svelte';
@@ -134,16 +135,20 @@
 	const dayLead = $derived(dayPart !== null && !boxesLead && !closedNow);
 	/** The heading above the day stays while the answer further down is changed. */
 	const thanked = $derived(dayPart ? (link?.mine ?? null) : answered);
+	/** After the move there is nothing left to answer or carry: what is asked for is photos. */
+	const photosLead = $derived(Boolean(link?.moved && link.photos) && !scanned && !closedNow);
 	const title = $derived(
 		!link
 			? m.shared_gone_title()
-			: boxesLead && (scanned || !dayPart)
-				? m.helpers_page_title({}, options)
-				: thanked && (invite || yes.length > 0)
-					? thanks(thanked, { locale: link.locale }, today)
-					: invite
-						? m.invite_page_title({}, options)
-						: m.invite_page_closed_title({}, options)
+			: photosLead
+				? m.friend_photos_title({}, options)
+				: boxesLead && (scanned || !dayPart)
+					? m.helpers_page_title({}, options)
+					: thanked && (invite || yes.length > 0)
+						? thanks(thanked, { locale: link.locale }, today)
+						: invite
+							? m.invite_page_title({}, options)
+							: m.invite_page_closed_title({}, options)
 	);
 	/** What they help with today, or next: for someone on their way. */
 	const next = $derived.by(() => {
@@ -194,11 +199,19 @@
 		<!-- Seen by everyone in the chat: never when or where. -->
 		<meta
 			property="og:title"
-			content={invite ? m.invite_page_title({}, options) : m.helpers_page_title({}, options)}
+			content={photosLead
+				? m.friend_photos_title({}, options)
+				: invite
+					? m.invite_page_title({}, options)
+					: m.helpers_page_title({}, options)}
 		/>
 		<meta
 			property="og:description"
-			content={invite ? m.invite_page_preview({}, options) : m.helpers_page_lead({}, options)}
+			content={photosLead
+				? m.friend_photos_preview({}, options)
+				: invite
+					? m.invite_page_preview({}, options)
+					: m.helpers_page_lead({}, options)}
 		/>
 		<meta property="og:image" content={data.preview} />
 	{/if}
@@ -257,21 +270,46 @@
 	{/if}
 {/snippet}
 
+{#snippet photos(open: boolean, locale?: SharedHelperPage['locale'], leads = false)}
+	{#if !data.member}
+		<FriendPhotos token={page.params.token ?? ''} {open} sent={data.sent} {leads} {locale} />
+	{:else if open}
+		<p class="muted small">{m.friend_photos_member({}, options)}</p>
+	{/if}
+{/snippet}
+
 {#if link}
 	<main class="narrow" lang={link.locale}>
 		<h1
-			id={dayPart && !scanned
-				? 'day-top'
-				: !boxesLead && !dayLead && answered
-					? 'answered'
-					: undefined}
+			id={photosLead
+				? 'photos-title'
+				: dayPart && !scanned
+					? 'day-top'
+					: !boxesLead && !dayLead && answered
+						? 'answered'
+						: undefined}
 			tabindex="-1"
 		>
 			{title}
 		</h1>
 		{#if dayLead && old}<p class="old">{old}</p>{/if}
 		{#if dayPart && !scanned && (boxesLead || dayLead)}{@render onTheDay(link)}{/if}
-		{#if boxesLead}
+		{#if photosLead}
+			{#if old}<p class="old">{old}</p>{/if}
+			{@render photos(true, link.locale, true)}
+			{#if placed}
+				<details class="other">
+					<summary>{m.invite_page_where({}, options)}</summary>
+					{@render whereTo(link)}
+				</details>
+			{/if}
+			{#if yes.length > 0}
+				<details class="other" open={problem ? true : undefined}>
+					<summary>{m.invite_page_lead_day({}, options)}</summary>
+					{@render answer(link, false)}
+				</details>
+			{/if}
+		{:else if boxesLead}
 			{#if !dayPart && next.length > 0}
 				<div class="yours">
 					<p>{m.invite_page_yours({}, options)}</p>
@@ -343,6 +381,7 @@
 				</details>
 			{/if}
 		{/if}
+		{#if !photosLead}{@render photos(link.photos, link.locale)}{/if}
 		<div class="foot muted small">
 			{#if page.url.searchParams.has('label')}
 				<p>
@@ -358,6 +397,8 @@
 	<main class="narrow">
 		<h1>{title}</h1>
 		<p>{m.shortlist_gone_body()}</p>
+		<!-- What a friend has sent stays theirs to remove. -->
+		{@render photos(false)}
 	</main>
 {/if}
 
