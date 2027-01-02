@@ -19,6 +19,7 @@
 	import { dropAddressMessages } from '#lib/address-message.ts';
 	import { dropKeptDays } from '#lib/day-screen.ts';
 	import { dropInviteMessages } from '#lib/invite-messages.ts';
+	import { dropRecapDrafts } from '#lib/kept-recap.ts';
 	import { dropKeptLists } from '#lib/move-lists.ts';
 	import { dropKeptViewings } from '#lib/viewing.ts';
 	import { todayIn } from '#lib/queues.ts';
@@ -79,6 +80,7 @@
 			dropKeptLists(localStorage, left ? 'all' : 'old');
 			dropAddressMessages(localStorage, left ? 'all' : 'old');
 			dropInviteMessages(localStorage, left ? 'all' : 'old');
+			dropRecapDrafts(localStorage, left ? 'all' : 'old');
 			void dropKeptPhotos(left ? 'all' : 'old').catch(() => {});
 		} catch {
 			// Storage off: nothing was kept.

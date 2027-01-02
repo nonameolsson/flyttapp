@@ -21,8 +21,11 @@ export const MAX_RECAP_GREETING = 1000;
 export type Moment = 'first' | 'half' | 'last';
 export type RecapItem =
 	{ kind: 'photos'; photos: RecapPhoto[] } | { kind: 'moment'; moment: Moment; time: string };
-/** A day of the move; `day` counts those there is something from, and is null for what has no time. */
-export type RecapDay = { day: number | null; items: RecapItem[] };
+/**
+ * A day of the move, or what is from before or after it, or has no time (null). `day` counts
+ * the days of the move that there is something from.
+ */
+export type RecapDay = { when: RecapPhoto['when']; day: number | null; items: RecapItem[] };
 
 const MOMENTS: Moment[] = ['first', 'half', 'last'];
 const inOrder = (a: RecapTime, b: RecapTime) => a.day - b.day || a.time.localeCompare(b.time);
@@ -43,27 +46,55 @@ export function recapOf(
 			const at = numbers?.[moment];
 			return at ? [{ ...at, moment }] : [];
 		}),
-		...rest.filter(isTimed).map((photo) => ({ day: photo.day, time: photo.time, photo }))
+		...rest
+			.filter(isTimed)
+			.map((photo) => ({ day: photo.day, time: photo.time, when: photo.when, photo }))
 	].sort(inOrder);
 
-	const days: (RecapDay & { on: number | null })[] = [];
-	const add = (on: number | null, item: RecapItem) => {
+	// Counted with the cover, so that its day keeps its number.
+	const moving = [
+		...new Set(
+			[...timed, ...photos.filter(isTimed)].filter(({ when }) => when === 'move').map((t) => t.day)
+		)
+	].sort((a, b) => a - b);
+	const days: (RecapDay & { on: string })[] = [];
+	const add = (at: RecapTime | null, item: RecapItem) => {
+		const when = at?.when ?? null;
+		const day = at && when === 'move' ? moving.indexOf(at.day) + 1 : null;
+		const on = `${when} ${day}`;
 		let last = days.at(-1);
 		if (!last || last.on !== on) {
-			last = { on, day: on === null ? null : days.length + 1, items: [] };
+			last = { on, when, day, items: [] };
 			days.push(last);
 		}
 		const before = last.items.at(-1);
 		if (item.kind === 'photos' && before?.kind === 'photos') before.photos.push(...item.photos);
 		else last.items.push(item);
 	};
-	for (const { day, time, moment, photo } of timed) {
-		if (moment) add(day, { kind: 'moment', moment, time });
-		else if (photo) add(day, { kind: 'photos', photos: [photo] });
+	for (const { moment, photo, ...at } of timed) {
+		if (moment) add(at, { kind: 'moment', moment, time: at.time });
+		else if (photo) add(at, { kind: 'photos', photos: [photo] });
 	}
 	for (const photo of rest.filter((one) => !isTimed(one)))
 		add(null, { kind: 'photos', photos: [photo] });
-	return { cover, days: days.map(({ day, items }) => ({ day, items })) };
+	return { cover, days: days.map(({ when, day, items }) => ({ when, day, items })) };
+}
+
+/** What a part of the page is called; empty where there is only the move itself. */
+export function daySays(
+	{ when, day }: Pick<RecapDay, 'when' | 'day'>,
+	days: readonly Pick<RecapDay, 'when' | 'day'>[],
+	locale: Language
+): string {
+	const options = { locale };
+	if (days.length < 2) return '';
+	if (when === null) return m.recap_more({}, options);
+	if (when === 'before') return m.recap_before({}, options);
+	if (when === 'after') return m.recap_after({}, options);
+	// A number tells days apart, also when the cover is all there is from another.
+	return days.filter((one) => one.when === 'move').length > 1 || (day ?? 0) > 1
+		? m.recap_day({ n: day ?? 1 }, options)
+		: m.recap_moving({}, options);
 }
 
 export const momentSays = (moment: Moment, locale: Language): string =>

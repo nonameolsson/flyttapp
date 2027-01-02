@@ -140,6 +140,19 @@ export const photoCounts = (photos: readonly Pick<MovePhoto, 'saved_at'>[]) => {
 };
 export type PhotoCounts = ReturnType<typeof photoCounts>;
 
+/** From when the row says that the link to the shared page ends. */
+const LINK_DAYS = 5;
+/** What the row says of the page to share: make one, or that its link ends soon. */
+export function recapAsks(
+	{ fresh, saved }: PhotoCounts,
+	until: string | null,
+	today: string
+): { what: 'make' } | { what: 'ends'; on: string } | null {
+	// What waits to be looked at comes first.
+	if (until === null) return fresh === 0 && saved > 0 ? { what: 'make' } : null;
+	return today <= until && today >= addDays(until, -LINK_DAYS) ? { what: 'ends', on: until } : null;
+}
+
 /** The same in words, for a row: what waits comes first. */
 export function photosSay({ fresh, saved }: PhotoCounts): string {
 	if (fresh + saved === 0) return m.memories_row_none();

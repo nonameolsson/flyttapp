@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The recap of a move (issue #436, spec 7.19): the page behind the link, and its preview.
-	import { momentSays, numbersSay, recapOf } from '#lib/move-recap.ts';
+	import { daySays, momentSays, numbersSay, recapOf } from '#lib/move-recap.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Language, RecapNumbers, RecapPhoto } from '#lib/supabase/database.types.ts';
 	import { setPhotoLanguage } from '#lib/viewing/language.ts';
@@ -15,6 +15,9 @@
 		greeting,
 		locale,
 		title,
+		until,
+		level = 2,
+		empty = m.recap_empty({}, { locale }),
 		url
 	}: {
 		photos: readonly RecapPhoto[];
@@ -23,6 +26,12 @@
 		greeting: string;
 		locale: Language;
 		title: string;
+		/** The last day the link works, in words. */
+		until: string;
+		/** Of the first headings in it. */
+		level?: number;
+		/** What it says without photos. */
+		empty?: string;
 		/** Where a photo is, at full size. */
 		url: (id: string) => string;
 	} = $props();
@@ -31,9 +40,8 @@
 	const options = $derived({ locale });
 	const recap = $derived(recapOf(photos, coverId, numbers));
 	const figures = $derived(numbersSay(numbers, locale));
-	const manyDays = $derived(recap.days.filter(({ day }) => day !== null).length > 1);
 
-	const tile = (photo: RecapPhoto, day: number | null): GridPhoto => ({
+	const tile = (photo: RecapPhoto, day: string): GridPhoto => ({
 		id: photo.id,
 		item: null,
 		src: url(photo.id),
@@ -41,15 +49,19 @@
 		caption:
 			photo.time === null
 				? m.recap_photo({}, options)
-				: manyDays && day !== null
-					? m.recap_photo_day({ n: day, time: photo.time }, options)
-					: m.recap_photo_at({ time: photo.time }, options)
+				: photo.when === 'move'
+					? [day, m.recap_photo_at({ time: photo.time }, options)].filter(Boolean).join(', ')
+					: day || m.recap_photo({}, options)
 	});
 	/** Every photo, in the order they are paged through. */
 	const all = $derived([
-		...(recap.cover ? [tile(recap.cover, null)] : []),
-		...recap.days.flatMap(({ day, items }) =>
-			items.flatMap((item) => (item.kind === 'photos' ? item.photos.map((p) => tile(p, day)) : []))
+		...(recap.cover ? [tile(recap.cover, '')] : []),
+		...recap.days.flatMap((day) =>
+			day.items.flatMap((item) =>
+				item.kind === 'photos'
+					? item.photos.map((p) => tile(p, daySays(day, recap.days, locale)))
+					: []
+			)
 		)
 	]);
 	const byId = $derived(new Map(all.map((photo, i) => [photo.id, { photo, n: i + 1 }])));
@@ -79,21 +91,20 @@
 			{/each}
 		</ul>
 	{/if}
-	{#if !recap.cover}<p>{m.recap_empty({}, options)}</p>{/if}
+	{#if !recap.cover}<p>{empty}</p>{/if}
 
-	{#each recap.days as { day, items }, i (i)}
+	{#each recap.days as day, i (i)}
+		{@const name = daySays(day, recap.days, locale)}
 		<section>
-			{#if day === null && recap.days.length > 1}
-				<h2>{m.recap_more({}, options)}</h2>
-			{:else if day !== null && manyDays}
-				<h2>{m.recap_day({ n: day }, options)}</h2>
+			{#if name}
+				<svelte:element this={`h${level}`} class="day">{name}</svelte:element>
 			{/if}
-			{#each items as item, j (j)}
+			{#each day.items as item, j (j)}
 				{#if item.kind === 'moment'}
-					<p class="moment">
+					<svelte:element this={`h${name ? level + 1 : level}`} class="moment">
 						<span class="time">{item.time}</span>
 						{momentSays(item.moment, locale)}
-					</p>
+					</svelte:element>
 				{:else}
 					<ul class="photos">
 						{#each item.photos as photo, k (photo.id)}
@@ -105,6 +116,17 @@
 			{/each}
 		</section>
 	{/each}
+
+	<div class="foot">
+		{#if photos.length > 0}
+			<p class="small">{m.recap_remove({}, options)} {m.recap_own_photo({}, options)}</p>
+		{/if}
+		<p class="muted small">
+			{m.shared_valid_until({ date: until }, options)}
+			{m.recap_counted({}, options)}
+			{m.shared_by({}, options)}.
+		</p>
+	</div>
 </div>
 
 <PhotoStage bind:this={stage} photos={all} {title} within={page} />
@@ -117,8 +139,12 @@
 		margin: 0 0 1rem;
 	}
 
+	/* What the page is for, so it is not the quietest text on it. */
 	.greeting {
-		max-width: 40rem;
+		max-width: 32rem;
+		margin-block: 1.25rem;
+		font-size: 1.3rem;
+		line-height: 1.4;
 		white-space: pre-line;
 		overflow-wrap: anywhere;
 	}
@@ -165,17 +191,34 @@
 		aspect-ratio: 4 / 3;
 	}
 
+	.day {
+		margin: 1.75rem 0 0.75rem;
+		font-size: 1.2rem;
+	}
+
 	.moment {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.1rem 0.75rem;
 		align-items: baseline;
 		margin: 1.25rem 0;
-		font-weight: 700;
+		font: 700 1rem/1.5 var(--font-body);
+		letter-spacing: normal;
+		text-transform: none;
 	}
 
 	.time {
 		font-family: var(--font-carbon);
 		color: var(--color-carbon);
+	}
+
+	.foot {
+		margin-top: 2rem;
+		padding-top: 1rem;
+		border-top: 1px solid var(--color-border);
+	}
+
+	.foot p {
+		max-width: 32rem;
 	}
 </style>

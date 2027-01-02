@@ -22,7 +22,7 @@
 </svelte:head>
 
 {#if recap}
-	<main class="narrow" lang={recap.locale}>
+	<main class="narrow photos" lang={recap.locale}>
 		<h1>{title}</h1>
 		<Recap
 			photos={recap.photos}
@@ -31,15 +31,10 @@
 			greeting={recap.greeting}
 			locale={recap.locale}
 			{title}
+			until={recap.until}
 			url={(photo: string) =>
 				resolve('/memories/[token]/photos/[photo]', { token: data.token, photo })}
 		/>
-		<div class="foot">
-			{#if recap.photos.length > 0}<p class="small">{m.recap_remove({}, options)}</p>{/if}
-			<p class="muted small">{m.shared_valid_until({ date: recap.until }, options)}</p>
-			<p class="muted small">{m.shortlist_counted({}, options)}</p>
-			<p class="muted small">{m.shared_by({}, options)}</p>
-		</div>
 	</main>
 {:else}
 	<main class="narrow">
@@ -53,7 +48,18 @@
 		overflow-wrap: anywhere;
 	}
 
-	.foot {
-		margin-top: 1.5rem;
+	h1 {
+		hyphens: auto;
+	}
+
+	/* Large text must leave room for the photo under it. */
+	main.photos > h1:first-child {
+		font-size: min(2rem, 11vw);
+		letter-spacing: 0.06em;
+	}
+
+	/* The photos are what is to be seen, so they get more than a letter's width. */
+	main.photos {
+		max-width: 44rem;
 	}
 </style>

@@ -1,8 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { linkState } from '#lib/finance/finance.ts';
+import { lastDayOf } from '#lib/invite.ts';
 import { parseRecapForm, RECAP_DAYS } from '#lib/move-recap.ts';
 import { getLocale } from '#lib/paraglide/runtime.js';
+import { todayIn } from '#lib/queues.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** The recap of the move: what is on it, and its link (spec 7.19, issue #436). */
@@ -13,7 +15,11 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			.select('id, title, address, type, area')
 			.eq('id', params.id)
 			.maybeSingle(),
-		locals.supabase.from('move_plan').select('id').eq('listing_id', params.id).maybeSingle(),
+		locals.supabase
+			.from('move_plan')
+			.select('id, move_in_on')
+			.eq('listing_id', params.id)
+			.maybeSingle(),
 		locals.supabase.rpc('preview_move_recap', { p_listing_id: params.id })
 	]);
 	// An invalid id is not a server error.
@@ -23,18 +29,24 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	if (!plan.data || !preview.data)
 		redirect(303, resolve('/(app)/listings/[id]/move', { id: params.id }));
 
-	const recap = await locals.supabase
-		.from('move_recap')
-		.select(
-			'token, language, greeting, photo_ids, cover_id, show_numbers, expires_at, views, viewed_at'
-		)
-		.eq('plan_id', plan.data.id)
-		.maybeSingle();
-	if (recap.error) error(500, 'The page could not be loaded');
+	const [recap, parts] = await Promise.all([
+		locals.supabase
+			.from('move_recap')
+			.select(
+				'token, language, greeting, photo_ids, cover_id, show_numbers, expires_at, views, viewed_at'
+			)
+			.eq('plan_id', plan.data.id)
+			.maybeSingle(),
+		locals.supabase.from('move_part').select('day').eq('plan_id', plan.data.id)
+	]);
+	if (recap.error || parts.error) error(500, 'The page could not be loaded');
 
 	const { token, ...saved } = recap.data ?? {};
 	return {
 		listing: listing.data,
+		userId: locals.user!.id,
+		/** A thank-you is for when it is over. */
+		moved: todayIn('Europe/Stockholm') > lastDayOf(plan.data.move_in_on, parts.data),
 		language: getLocale(),
 		days: RECAP_DAYS,
 		...preview.data,

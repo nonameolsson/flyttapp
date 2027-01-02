@@ -15,6 +15,11 @@ Date: 2027-01-02. Status: 🟡 Default (second part of issue #436). Affects: §7
   who sleeps in it, and no name should be on the page.
 - **Times of day, never the date.** With several days it says "Day 2".
 - **A look through before the link is made**, with one box to tick. The app can't see a door code in a photo.
+  It is asked again when a photo is added, not for a changed word.
+- **Only days of the move are numbered.** A photo from the week before is under "Före flytten", or a move of
+  one day would get a "Dag 2".
+- **The greeting begins as a thank-you**, which can be changed or emptied: a tired household skips an empty field,
+  and the page is there to say thanks.
 - **The thank-you is one of the ready messages**, not a page or a notice of its own. It is there from the
   day after the move, with or without photos.
 - **The name.** The page is called "Minnen från flytten", as the household's own page with the photos is.

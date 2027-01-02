@@ -452,6 +452,20 @@ export function withPlan(
 	return { text: now, old: said(from) !== said(made) || (had !== '' && !there && had !== block) };
 }
 
+/**
+ * The member's thank-you with the sentence that has the link as it is now: in place of the old
+ * one where that is untouched, else in place of the old address, else last.
+ */
+export function withNewLink(text: string, from: string, made: string): string {
+	const sentence = (one: string) => one.split('\n\n').slice(1).join('\n\n');
+	const address = (one: string) => one.match(/https?:\/\/\S+/)?.[0];
+	const [had, now] = [sentence(from), sentence(made)];
+	if (had && text.includes(had)) return text.replace(had, () => now);
+	const [old, url] = [address(had), address(now)];
+	if (old && url && text.includes(old)) return text.replaceAll(old, () => url);
+	return `${text.trimEnd()}\n\n${now}`;
+}
+
 /** Removes what is kept on this device: what is too old, or everything at sign-out. */
 export function dropInviteMessages(
 	storage: Pick<Storage, 'length' | 'key' | 'getItem' | 'removeItem'>,

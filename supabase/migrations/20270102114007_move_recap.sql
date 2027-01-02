@@ -61,7 +61,13 @@ set search_path = ''
 as $$
 	select jsonb_build_object(
 		'day', (p_at at time zone 'Europe/Stockholm')::date - private.move_first_day(p_plan_id),
-		'time', to_char(p_at at time zone 'Europe/Stockholm', 'HH24:MI')
+		'time', to_char(p_at at time zone 'Europe/Stockholm', 'HH24:MI'),
+		'when', case
+			when (p_at at time zone 'Europe/Stockholm')::date < private.move_first_day(p_plan_id)
+				then 'before'
+			when (p_at at time zone 'Europe/Stockholm')::date > private.move_last_day(p_plan_id)
+				then 'after'
+			else 'move' end
 	)
 	where p_at is not null;
 $$;
@@ -141,7 +147,7 @@ set search_path = ''
 as $$
 	select coalesce(jsonb_agg(
 		jsonb_build_object('id', f.id)
-			|| coalesce(private.recap_time(p_plan_id, f.taken_at), '{"day": null, "time": null}')
+			|| coalesce(private.recap_time(p_plan_id, f.taken_at), '{"day": null, "time": null, "when": null}')
 		order by f.taken_at nulls last, f.created_at, f.id
 	), '[]')
 	from public.move_photo f
@@ -162,7 +168,8 @@ set search_path = ''
 as $$
 	select jsonb_build_object(
 		'photos', private.recap_photos(mp.id, null),
-		'numbers', private.recap_numbers(mp.id)
+		'numbers', private.recap_numbers(mp.id),
+		'all_boxes', (select count(*) from public.moving_box b where b.plan_id = mp.id)
 	)
 	from public.move_plan mp
 	where mp.listing_id = p_listing_id and mp.household_id = private.current_household_id();

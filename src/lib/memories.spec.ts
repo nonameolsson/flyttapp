@@ -6,6 +6,7 @@ import {
 	notArrived,
 	photosNotice,
 	photosSay,
+	recapAsks,
 	photosTakeRow,
 	savedPhotos,
 	sending,
@@ -91,6 +92,16 @@ describe('the row on Flytten', () => {
 	it('says what waits first', () => {
 		expect(photosSay({ fresh: 3, saved: 1 })).toBe('3 nya att titta på · 1 sparad');
 		expect(photosSay({ fresh: 0, saved: 0 })).toBe('Inga bilder än');
+	});
+
+	it('offers the page to share once all is looked at, and says when its link ends', () => {
+		const some = { fresh: 0, saved: 2 };
+		expect(recapAsks({ fresh: 1, saved: 2 }, null, '2031-05-01')).toBeNull();
+		expect(recapAsks({ fresh: 0, saved: 0 }, null, '2031-05-01')).toBeNull();
+		expect(recapAsks(some, null, '2031-05-01')).toEqual({ what: 'make' });
+		expect(recapAsks(some, '2031-05-30', '2031-05-01')).toBeNull();
+		expect(recapAsks(some, '2031-05-30', '2031-05-25')).toEqual({ what: 'ends', on: '2031-05-30' });
+		expect(recapAsks(some, '2031-05-30', '2031-05-31')).toBeNull();
 	});
 });
 

@@ -111,7 +111,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				.not('uploaded_at', 'is', null),
 			locals.supabase
 				.from('move_recap')
-				.select('token, expires_at')
+				.select('token, expires_at, language')
 				.eq('plan_id', planId)
 				.gt('expires_at', new Date().toISOString())
 				.maybeSingle()
@@ -179,7 +179,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		/** What a thank-you can hold: the page with the photos, or the way to send some. */
 		recap: recap.data && {
 			url: new URL(`/memories/${recap.data.token}`, url.origin).href,
-			until: todayIn('Europe/Stockholm', new Date(recap.data.expires_at))
+			until: todayIn('Europe/Stockholm', new Date(recap.data.expires_at)),
+			language: recap.data.language
 		},
 		takesPhotos: settings.photos && from > lastDay && from <= addDays(lastDay, SEND_DAYS),
 		parts: withRoute(parts.data).map((part) => ({

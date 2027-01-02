@@ -87,6 +87,10 @@
 
 	const groups = $derived(newPhotos(photos));
 	const kept = $derived(savedPhotos(photos));
+	/** Saved since the page was shared, so the friends don't see them. */
+	const notShared = $derived(
+		data.recap?.active ? kept.filter(({ id }) => !data.recap?.photos.includes(id)).length : 0
+	);
 	const badge = $derived(
 		queue.failed || queue.full ? m.viewing_not_saved() : m.viewing_photo_on_its_way()
 	);
@@ -393,6 +397,9 @@
 				: data.recap.active
 					? m.recap_row_on({ date: day(data.recap.until) })
 					: m.recap_row_ended()}
+			{#if notShared > 0}
+				{notShared === 1 ? m.recap_row_left_one() : m.recap_row_left({ count: notShared })}
+			{/if}
 		</p>
 		<div class="actions">
 			{#if data.recap || kept.length > 0}

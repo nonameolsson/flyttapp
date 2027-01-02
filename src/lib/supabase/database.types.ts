@@ -276,8 +276,9 @@ export type SharedShortlistPayload = {
 
 /** A home in 3D as a link shows it (private.model_payload()): these fields, never more. */
 /** A time as the recap tells it: the day of the move, counted from its first, and the clock. */
-export type RecapTime = { day: number; time: string };
-export type RecapPhoto = { id: string } & (RecapTime | { day: null; time: null });
+/** `when` tells the days of the move from those before and after it. */
+export type RecapTime = { day: number; time: string; when: 'before' | 'move' | 'after' };
+export type RecapPhoto = { id: string } & (RecapTime | { day: null; time: null; when: null });
 /** Only of what was ticked; null when too few ticks stand behind it. */
 export type RecapNumbers = {
 	boxes: number | null;
@@ -3483,7 +3484,7 @@ export type Database = {
 			/** All saved photos of the household's own move, and its numbers; null without a plan. */
 			preview_move_recap: {
 				Args: { p_listing_id: string };
-				Returns: { photos: RecapPhoto[]; numbers: RecapNumbers } | null;
+				Returns: { photos: RecapPhoto[]; numbers: RecapNumbers; all_boxes: number } | null;
 			};
 			save_move_recap: {
 				Args: {

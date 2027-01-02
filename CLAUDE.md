@@ -564,6 +564,7 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   (`src/routes/memories/[token]/`) and the preview. The page reads only `shared_move_recap()`: a field it should show is added in
   `private.recap_photos()` or `private.recap_numbers()`, which also decides when too few ticks stand behind a number. A photo
   on any shared page goes through `sharedPhoto()` (`src/lib/server/shared-photo.ts`). The thank-you is the kind `thanks` in `invite-messages.ts`.
+  What is changed on the page and not saved is kept by `src/lib/kept-recap.ts` (`dropRecapDrafts()` at sign-out).
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.

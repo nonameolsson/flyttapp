@@ -15,6 +15,7 @@ import {
 	saysAddress,
 	withAddresses,
 	withoutAddresses,
+	withNewLink,
 	withPlan
 } from './invite-messages.ts';
 
@@ -222,6 +223,21 @@ describe('the thank-you', () => {
 		expect(shared).not.toContain(url);
 		expect(makeMessage('thanks', { ...after, takesPhotos: true }, 'sv')).toContain(url);
 		expect(makeMessage('thanks', after, 'sv')).not.toContain(url);
+	});
+});
+
+describe('withNewLink', () => {
+	const old = 'Thanks!\n\nPhotos until 1 June: https://example.com/memories/old';
+	const now = 'Thanks!\n\nPhotos until 9 June: https://example.com/memories/new';
+
+	it('changes the sentence, or the address in one of their own, or adds it', () => {
+		expect(withNewLink(old.replace('Thanks', 'You rock'), old, now)).toBe(
+			now.replace('Thanks', 'You rock')
+		);
+		expect(withNewLink('Look: https://example.com/memories/old', old, now)).toBe(
+			'Look: https://example.com/memories/new'
+		);
+		expect(withNewLink('You rock!', 'Thanks!', now)).toBe(now.replace('Thanks', 'You rock'));
 	});
 });
 

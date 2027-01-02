@@ -8,7 +8,7 @@ Datumen är dagen funktionen kom till main.
 
 Gör en sida med bilderna från flytten och skicka länken till dem som hjälpte till.
 
-Under Minnen från flytten väljer ni bilder och vilken som ska vara störst, och skriver en hälsning. Bilderna kommer i den ordning de togs, med några siffror från lådorna ni bockade av. Adressen, datumet och era namn står inte där, och länken slutar fungera efter 30 dagar. Under Medhjälpare finns också ett färdigt tack att skicka till vännerna.
+Under Minnen från flytten väljer ni bilder och vilken som ska ligga överst, och skriver en hälsning. Bilderna kommer i den ordning de togs, med några siffror från lådorna ni bockade av. Adressen, datumet och era namn står inte där, och länken slutar fungera efter 30 dagar. Under Medhjälpare finns också ett färdigt tack att skicka till vännerna.
 
 Spec: 7.19, 8, 10.
 

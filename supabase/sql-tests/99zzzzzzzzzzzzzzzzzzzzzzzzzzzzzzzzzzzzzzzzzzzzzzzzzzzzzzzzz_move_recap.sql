@@ -114,8 +114,8 @@ select test.assert(
 		from jsonb_object_keys(public.shared_move_recap(:'recap')) k),
 	'the page gets these and no more');
 select test.assert(
-	(select bool_and((select array_agg(k order by k) from jsonb_object_keys(p) k) = array['day', 'id', 'time'])
-			and jsonb_agg(p ->> 'time') = '["09:30", "14:05"]' and bool_and(p ->> 'day' = '0')
+	(select bool_and((select array_agg(k order by k) from jsonb_object_keys(p) k) = array['day', 'id', 'time', 'when'])
+			and jsonb_agg(p ->> 'time') = '["09:30", "14:05"]' and bool_and(p ->> 'day' = '0' and p ->> 'when' = 'move')
 		from jsonb_array_elements(public.shared_move_recap(:'recap', false) -> 'photos') p),
 	'of a photo the clock and the day of the move, never the date or who');
 select test.assert(
@@ -133,6 +133,11 @@ select test.assert(
 	not exists (select 1 from generate_series(3, 6) n, public.shared_recap_photo(:'recap', pg_temp.photo(n))),
 	'and of no other, saved or not');
 reset role;
+
+select test.assert(
+	(select array_agg(private.recap_time('00000000-0000-0000-0000-0000e4370d01', pg_temp.at(d, '10:00')) ->> 'when'
+		order by d) = array['before', 'move', 'after'] from unnest(array[-2, -1, 0]) d),
+	'a photo from another day is told apart from those of the move');
 
 -- The numbers: twelve boxes to two rooms, as they were ticked.
 insert into public.moving_box (id, plan_id, household_id, number, room, contents, out_at, in_at)

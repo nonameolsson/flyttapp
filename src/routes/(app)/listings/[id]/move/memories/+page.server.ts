@@ -47,7 +47,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			.select('id, label, language, expires_at, revoked_at')
 			.eq('plan_id', planId),
 		locals.supabase.from('move_invite').select('photos').eq('plan_id', planId).maybeSingle(),
-		locals.supabase.from('move_recap').select('expires_at').eq('plan_id', planId).maybeSingle()
+		locals.supabase
+			.from('move_recap')
+			.select('expires_at, photo_ids')
+			.eq('plan_id', planId)
+			.maybeSingle()
 	]);
 	if (photos.error || parts.error || links.error || invite.error || recap.error)
 		error(500, 'The photos could not be loaded');
@@ -79,7 +83,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		/** The page that is shared, by the last day its link works. */
 		recap: recap.data && {
 			until: todayIn('Europe/Stockholm', new Date(recap.data.expires_at)),
-			active: new Date(recap.data.expires_at) > new Date()
+			active: new Date(recap.data.expires_at) > new Date(),
+			photos: recap.data.photo_ids
 		},
 		moved: today > last
 	};

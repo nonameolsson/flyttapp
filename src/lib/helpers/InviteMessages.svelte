@@ -14,6 +14,7 @@
 		partsOf,
 		saysAddress,
 		withAddresses,
+		withNewLink,
 		withoutAddresses,
 		withPlan,
 		type ChangedPart,
@@ -66,7 +67,7 @@
 		/** The last day of the move has passed: what is left is to say thank you. */
 		moved: boolean;
 		/** The page with the photos, while its link works. */
-		recap: { url: string; until: string } | null;
+		recap: { url: string; until: string; language: Language } | null;
 		/** Friends can still send photos through a link. */
 		takesPhotos: boolean;
 		/** Those that work, the newest first. */
@@ -111,9 +112,11 @@
 	/** In the language of a link there is, which the page behind it has. */
 	let language = $state<Language>(
 		untrack(() =>
-			links.length === 0 || links.some((link) => link.language === first)
-				? first
-				: links[0].language
+			moved && recap
+				? recap.language
+				: links.length === 0 || links.some((link) => link.language === first)
+					? first
+					: links[0].language
 		)
 	);
 	/** Opens one of them, for a button elsewhere on the page. */
@@ -126,7 +129,9 @@
 	const other = $derived<Language>(language === 'sv' ? 'en' : 'sv');
 	/** None once the move is over and the links have ended, when a thank-you needs none. */
 	const url = $derived((links.find((one) => one.language === language) ?? links[0])?.url ?? '');
-	const pageIn = $derived(links.find((one) => one.url === url)?.language ?? language);
+	const pageIn = $derived(
+		(kind === 'thanks' ? recap : links.find((one) => one.url === url))?.language ?? language
+	);
 	const made = $derived(makeMessage(kind, { ...about, url }, language));
 	/** A notice told of bad weather that is not in the forecast any more. */
 	const cleared = $derived(
@@ -181,6 +186,8 @@
 			made: changedText?.old && own ? own.made : made,
 			block: block && next.includes(block) ? block : changedText?.old && own ? own.block : ''
 		});
+	/** The thank-you has another link than the one that works now, or none. */
+	const oldRecap = $derived(kind === 'thanks' && recap !== null && !text.includes(recap.url));
 	const checked = () => keep({ text, made, block: withStreet ? block : '' });
 
 	let canShare = $state(false);
@@ -242,24 +249,44 @@
 			bind:value={() => text, write}></textarea>
 		<p class="muted small" id="invite-message-hint">{m.invite_messages_hint()}</p>
 	</div>
-	{#if kind !== 'thanks' && pageIn !== language}
+	{#if pageIn !== language}
 		<div class="again">
 			<p>
 				<strong>
 					{language === 'en' ? m.invite_message_page_sv() : m.invite_message_page_en()}
 				</strong>
 			</p>
-			<button type="button" class="link" onclick={() => onlanguage(language)}>
-				{language === 'en' ? m.invite_message_link_en() : m.invite_message_link_sv()}
-			</button>
+			{#if kind !== 'thanks'}
+				<button type="button" class="link" onclick={() => onlanguage(language)}>
+					{language === 'en' ? m.invite_message_link_en() : m.invite_message_link_sv()}
+				</button>
+			{/if}
 		</div>
 	{/if}
 	{#if changedText}
 		<div class="again">
 			{#if changedText.old}
 				<p role="status">
-					<strong>{kind === 'weather' ? m.weather_message_old() : m.invite_message_old()}</strong>
+					<strong>
+						{kind === 'weather'
+							? m.weather_message_old()
+							: kind === 'thanks'
+								? m.recap_message_old()
+								: m.invite_message_old()}
+					</strong>
 				</p>
+				{#if oldRecap && own}
+					<button
+						type="button"
+						class="link"
+						onclick={() => {
+							keep({ text: withNewLink(text, own.made, made), made, block: '' });
+							field?.focus();
+						}}
+					>
+						{m.recap_message_add()}
+					</button>
+				{/if}
 				<button
 					type="button"
 					class="link"
