@@ -32,6 +32,9 @@
 	import { forCalendar } from '#lib/invite-calendar.ts';
 	import { focusStay } from '#lib/helpers/focus-stay.ts';
 	import StayFields from '#lib/helpers/StayFields.svelte';
+	import { weatherOf } from '#lib/forecast.ts';
+	import WeatherLine from '#lib/helpers/WeatherLine.svelte';
+	import WeatherSource from '#lib/helpers/WeatherSource.svelte';
 	import PartAddresses from '#lib/helpers/PartAddresses.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Language, MoveAnswer, MoveStay } from '#lib/supabase/database.types.ts';
@@ -317,6 +320,9 @@
 	<span class="name">{partName(part, locale)}</span>
 	<span>{partWhen(part, today, locale)}</span>
 	{#if partWhere(part, locale)}<span>{partWhere(part, locale)}</span>{/if}
+	{#if weatherOf(part)}<span>
+			<WeatherLine {part} {locale} beside={part.kind === 'trip' ? null : part.town} />
+		</span>{/if}
 {/snippet}
 
 {#snippet held(id: string)}
@@ -410,6 +416,7 @@
 				<p>{m.invite_page_coming_to({}, options)}</p>
 				{@render comingTo(settled)}
 			{/if}
+			<WeatherSource parts={going} {locale} />
 			{#each comesLater(going, locale) as line (line)}<p>{line}</p>{/each}
 			{#if noAddress(going)}<p>{m.invite_page_address({}, options)}</p>{/if}
 			<FriendJobs parts={own ? [] : settled} {locale} fixed={closed} {onsent} {onrefused} />
@@ -540,6 +547,7 @@
 						</li>
 					{/each}
 				</ul>
+				<WeatherSource parts={ahead} {locale} />
 				{#each comesLater(ahead, locale) as line (line)}<p class="later">{line}</p>{/each}
 			</fieldset>
 			<div class="field">

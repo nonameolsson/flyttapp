@@ -1,4 +1,5 @@
 /** The invite to friends who help with the move (spec 7.19, issue #452). Pure, so it is tested. */
+import { riskName, risksIn, weatherOf, weatherPieces } from '#lib/forecast.ts';
 import type { Notice } from '#lib/alerts.ts';
 import { broughtBy } from '#lib/bring.ts';
 import { formText } from '#lib/form.ts';
@@ -21,6 +22,7 @@ import type {
 	PendingAddressNotice,
 	PendingHelperAnswers,
 	PendingMoveEve,
+	PendingMoveWeather,
 	PendingMoveLate
 } from '#lib/supabase/database.types.ts';
 
@@ -895,7 +897,7 @@ export function answersNotice({
 }
 
 /** To a message that is ready to send. */
-const messagePath = (listingId: string, kind: 'addresses' | 'reminder' | 'change') =>
+const messagePath = (listingId: string, kind: 'addresses' | 'reminder' | 'change' | 'weather') =>
 	`/listings/${listingId}/move/helpers?message=${kind}#messages-title`;
 
 /** The evening before, to both members: a message to the friends is ready. */
@@ -920,6 +922,46 @@ export function eveNotice({
 		// Who has not said whether the new day suits them needs to hear of it first.
 		url: messagePath(listing_id, coming > 0 ? 'reminder' : 'change'),
 		tag: `helper-eve-${listing_id}`,
+		kind: 'helper_answer',
+		listingId: null
+	};
+}
+
+/** Two days before, to both members, when there is a clear risk of bad weather. Null without one. */
+export function weatherNotice({
+	language,
+	listing_id,
+	friends,
+	parts
+}: Pick<PendingMoveWeather, 'language' | 'listing_id' | 'friends' | 'parts'>): Notice | null {
+	const options = { locale: language };
+	const risks = risksIn(parts);
+	if (risks.length === 0) return null;
+	const what = new Intl.ListFormat(language === 'sv' ? 'sv-SE' : 'en-GB').format(
+		risks.map((risk) => riskName(risk, language))
+	);
+	// Each part with a risk, and only what the risk is: the title never names one without its place.
+	const says = parts
+		.flatMap((part) => {
+			const weather = weatherOf(part);
+			const risky = weather ? weatherPieces(weather, language).filter((one) => one.risky) : [];
+			return risky.length === 0
+				? []
+				: m.weather_notice_body(
+						{
+							part: partName(part, language),
+							day: showDay(part.day, language),
+							weather: risky.map(({ text }) => text).join(', ')
+						},
+						options
+					);
+		})
+		.join(' ');
+	return {
+		title: m.weather_notice_title({ what }, options),
+		body: friends ? `${says} ${m.weather_notice_message({}, options)}` : says,
+		url: friends ? messagePath(listing_id, 'weather') : `/listings/${listing_id}/move/day`,
+		tag: `move-weather-${listing_id}`,
 		kind: 'helper_answer',
 		listingId: null
 	};

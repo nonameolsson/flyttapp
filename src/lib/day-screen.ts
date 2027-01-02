@@ -8,7 +8,8 @@ import type {
 	MovePartFields,
 	MovePartPlace,
 	MoveStay,
-	MoveTaskRow
+	MoveTaskRow,
+	PartForecast
 } from '#lib/supabase/database.types.ts';
 import { z } from 'zod';
 import type { BoxCounts } from './moving-stage.ts';
@@ -39,6 +40,8 @@ export type DayPart = MovePartFields &
 		from?: string | null;
 		to?: string | null;
 		coming: Comer[];
+		/** Not there in a copy kept before there was one. */
+		forecast?: PartForecast | null;
 		/** What friends do in it. Not there in a copy kept before there were jobs, or when it could not be read. */
 		jobs?: DayJob[];
 	};

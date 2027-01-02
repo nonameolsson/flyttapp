@@ -413,8 +413,29 @@ export type MoveBring = {
 /** When a friend can help with a part, as HH:MM; null for its own start or end. */
 export type MoveStay = { from: string | null; until: string | null };
 export type MovePartAddress = { street: string; town: string | null; parking: string | null };
+/** A stretch of SMHI's forecast, as `town_forecast` keeps it. */
+export type ForecastHour = {
+	from: string;
+	to: string;
+	/** Degrees Celsius. */
+	temp: number;
+	/** Percent, of anything falling at all. */
+	chance: number;
+	/** Percent of it that is frozen; null when nothing is expected. */
+	frozen: number | null;
+	/** Metres a second. */
+	gust: number;
+};
+/** The weather on the day of a part (private.part_forecast()): `from` and `to` are hours from midnight. */
+export type PartForecast = {
+	town: string;
+	made_at: string;
+	hours: (Omit<ForecastHour, 'from' | 'to'> & { from: number; to: number })[];
+};
 type MovePartPayload = MovePartFields & {
 	id: string;
+	/** None in a page kept since before, and null more than ten days ahead. */
+	forecast?: PartForecast | null;
 	/** Only a trip's: the towns of moving out and moving in. */
 	from?: string | null;
 	to?: string | null;
@@ -500,6 +521,17 @@ export type PendingMoveEve = Omit<PendingHelperAnswers, 'told_until' | 'until' |
 	coming: number;
 	/** Who said yes to another day, and has not said whether this one suits. */
 	unsaid: number;
+};
+
+/** One entry of public.pending_move_weather(): the move begins in two days, and its weather. */
+export type PendingMoveWeather = Omit<PendingHelperAnswers, 'told_until' | 'until' | 'answers'> & {
+	told: string | null;
+	day: string;
+	/** Some friends come, and the invite has a link that works. */
+	friends: boolean;
+	parts: (Pick<MovePartFields, 'kind' | 'name' | 'day' | 'starts_at' | 'ends_at'> & {
+		forecast: PartForecast;
+	})[];
 };
 
 /** One entry of public.pending_move_lates(): who is late today, or comes in time after all. */
@@ -2136,6 +2168,26 @@ export type Database = {
 				Update: { day: string };
 				Relationships: [];
 			};
+			/** The first day of the move that a member was told the weather for. Server only. */
+			move_weather_notice: {
+				Row: { plan_id: string; user_id: string; day: string };
+				Insert: { plan_id: string; user_id: string; day: string };
+				Update: { day: string };
+				Relationships: [];
+			};
+			/** SMHI's forecast per town; server only. Members read it through move_forecasts(). */
+			town_forecast: {
+				Row: {
+					town_id: number;
+					made_at: string | null;
+					hours: ForecastHour[] | null;
+					fetched_at: string | null;
+					attempted_at: string;
+				};
+				Insert: { town_id: number; attempted_at?: string };
+				Update: { made_at: string; hours: ForecastHour[]; fetched_at: string };
+				Relationships: [];
+			};
 			/** Until when a member has been told who is late. Server only. */
 			move_late_notice: {
 				Row: { plan_id: string; user_id: string; told_until: string };
@@ -3319,6 +3371,14 @@ export type Database = {
 			pending_helper_answers: { Args: Record<never, never>; Returns: PendingHelperAnswers[] };
 			/** Server only (secret key). */
 			/** Server only: who to tell, the evening before, to remind the friends. */
+			pending_move_weather: { Args: { p_now?: string }; Returns: PendingMoveWeather[] };
+			/** Server only (secret key): the towns to ask SMHI about. */
+			pending_forecasts: {
+				Args: Record<never, never>;
+				Returns: { town_id: number; lat: number; lng: number }[];
+			};
+			/** The weather for the parts of the household's own move, by part. */
+			move_forecasts: { Args: { p_listing_id: string }; Returns: Record<string, PartForecast> };
 			pending_move_eves: { Args: { p_now?: string }; Returns: PendingMoveEve[] };
 			pending_address_notices: { Args: Record<never, never>; Returns: PendingAddressNotice[] };
 			/** Server only (secret key): how many people were deleted. */

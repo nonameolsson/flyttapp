@@ -9,7 +9,7 @@ export type StageErrorKind =
 	'key' | 'quota' | 'moved' | 'service_down' | 'network' | 'database' | 'other';
 
 export type StageService =
-	'openrouteservice' | 'resrobot' | 'overpass' | 'anthropic' | 'push' | 'landlord';
+	'openrouteservice' | 'resrobot' | 'overpass' | 'smhi' | 'anthropic' | 'push' | 'landlord';
 
 export type StageError = {
 	kind: StageErrorKind;
@@ -40,6 +40,7 @@ const STAGE_SERVICE: Record<JobStage, StageService | null> = {
 	places: 'openrouteservice',
 	conditions: 'anthropic',
 	warning_signs: 'anthropic',
+	forecasts: 'smhi',
 	alerts: 'push',
 	digests: 'push',
 	reminders: 'push',
@@ -60,6 +61,7 @@ const SERVICE_ENV: Record<StageService, string | null> = {
 	openrouteservice: 'ORS_API_KEY',
 	resrobot: 'RESROBOT_API_KEY',
 	overpass: null,
+	smhi: null,
 	anthropic: 'ANTHROPIC_API_KEY',
 	push: 'VAPID_PRIVATE_KEY',
 	landlord: null
@@ -85,6 +87,7 @@ export const stageLabel: Record<JobStage, () => string> = {
 	places: m.admin_stage_places,
 	conditions: m.admin_stage_conditions,
 	warning_signs: m.admin_stage_warning_signs,
+	forecasts: m.admin_stage_forecasts,
 	alerts: m.admin_stage_alerts,
 	digests: m.admin_stage_digests,
 	reminders: m.admin_stage_reminders,
@@ -105,6 +108,7 @@ const serviceName: Record<StageService, () => string> = {
 	openrouteservice: m.admin_service_openrouteservice,
 	resrobot: m.admin_service_resrobot,
 	overpass: m.admin_service_overpass,
+	smhi: m.admin_service_smhi,
 	anthropic: m.admin_service_anthropic,
 	push: m.admin_service_push,
 	landlord: m.admin_service_landlord

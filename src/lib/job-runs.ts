@@ -6,6 +6,7 @@ export const JOB_STAGES = [
 	'places',
 	'conditions',
 	'warning_signs',
+	'forecasts',
 	'alerts',
 	'digests',
 	'reminders',

@@ -13,6 +13,7 @@ import {
 	runAlerts,
 	runConditions,
 	runDigests,
+	runForecasts,
 	runHelperAnswers,
 	runMoveReminders,
 	runPlaces,
@@ -86,10 +87,12 @@ export const POST: RequestHandler = async ({ request, url }) => {
 	const aiBudget = createCallBudget();
 	// Travel times and condition feed the score, and an alert names a home's
 	// warning signs, so all come before the alerts; nothing waits for another.
-	const [places, conditions, warningSigns] = await Promise.all([
+	const [places, conditions, warningSigns, forecasts] = await Promise.all([
 		stage('places', () => runPlaces(admin, { deadline: startedAt + PLACES_UNTIL_MS })),
 		stage('conditions', () => runConditions(admin, startedAt + PLACES_UNTIL_MS, aiBudget)),
-		stage('warning_signs', () => runWarningSigns(admin, startedAt + PLACES_UNTIL_MS, aiBudget))
+		stage('warning_signs', () => runWarningSigns(admin, startedAt + PLACES_UNTIL_MS, aiBudget)),
+		// Before the notice about the weather of a move.
+		stage('forecasts', () => runForecasts(admin, startedAt + PLACES_UNTIL_MS))
 	]);
 	const alerts = await stage('alerts', () => runAlerts(admin, url.origin));
 	const digests = await stage('digests', () => runDigests(admin, url.origin));
@@ -140,6 +143,7 @@ export const POST: RequestHandler = async ({ request, url }) => {
 			places,
 			conditions,
 			warningSigns,
+			forecasts,
 			viewingPhotos,
 			planReadings,
 			summaries,

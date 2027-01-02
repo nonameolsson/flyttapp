@@ -3,6 +3,7 @@ import type { Database } from '#lib/supabase/database.types.ts';
 import { aiEnabled, aiSwitchedOn, createCallBudget, shareOfBudget, type CallBudget } from './ai.ts';
 import { sendAlerts, type AlertRunResult } from './alerts.ts';
 import { sendDigests, type DigestRunResult } from './digests.ts';
+import { refreshForecasts, type ForecastRunResult } from './forecasts.ts';
 import { sendHelperAnswers, type HelperAnswersRunResult } from './helper-answers.ts';
 import { runListingConditions, type ConditionRunResult } from './listing-condition.ts';
 import { runListingSummaries, type SummaryRunResult } from './listing-summary.ts';
@@ -365,6 +366,22 @@ export async function runPlaces(
 		outcome.transit = { error: message.slice(0, 1000) };
 	}
 	return outcome;
+}
+
+export type ForecastsOutcome = ForecastRunResult | { error: string };
+
+/** Asks SMHI for the weather where somebody moves within ten days (spec 7.19), by `deadline`. */
+export async function runForecasts(
+	admin: SupabaseClient<Database>,
+	deadline: number
+): Promise<ForecastsOutcome> {
+	try {
+		return await refreshForecasts(admin, { deadline });
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		console.error('Forecasts failed', message);
+		return { error: message.slice(0, 1000) };
+	}
 }
 
 export type SurroundingsOutcome = SurroundingsRunResult | { error: string };

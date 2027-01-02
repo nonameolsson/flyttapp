@@ -53,7 +53,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 
 	const { id: planId, move_in_on: moveOn } = plan.data;
 
-	const [links, parts, invite, people, heavy, furniture, jobs, items] = await Promise.all([
+	const [links, parts, invite, people, heavy, furniture, jobs, items, weather] = await Promise.all([
 		locals.supabase
 			.from('helper_link')
 			.select('id, token, label, language, created_at, expires_at, revoked_at')
@@ -98,7 +98,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			// What is bought is nothing to ask for; what someone brings still is theirs.
 			.or('done_at.is.null,brought_by.not.is.null')
 			.order('created_at')
-			.order('id')
+			.order('id'),
+		locals.supabase.rpc('move_forecasts', { p_listing_id: params.id })
 	]);
 	if (
 		links.error ||
@@ -111,6 +112,8 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		items.error
 	)
 		error(500, 'The helpers could not be loaded');
+	// The page is the same without it.
+	if (weather.error) console.error('Loading the weather of a move failed', weather.error.message);
 	// Counted by the database, one link at a time: rows fetched to be counted
 	// here would stop at the API's row limit.
 	const views = await Promise.all(
@@ -150,7 +153,10 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 		toBuy: items.data.filter((one) => one.done_at === null),
 		today: from,
 		lastDay,
-		parts: withRoute(parts.data),
+		parts: withRoute(parts.data).map((part) => ({
+			...part,
+			forecast: weather.data?.[part.id] ?? null
+		})),
 		/** As friends see it: not what stays behind. */
 		heavy: heavy.data.flatMap(({ id, furniture_id, name, furniture: piece }) =>
 			piece && !piece.coming ? [] : [{ id, furniture_id, name: piece?.name ?? name ?? '' }]

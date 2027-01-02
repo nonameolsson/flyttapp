@@ -4,6 +4,9 @@
 	import { iBring } from '#lib/bring.ts';
 	import { directionsUrl, partName, partWhen, partWhere, type AnsweredPart } from '#lib/invite.ts';
 	import LateForm from './LateForm.svelte';
+	import { weatherOf } from '#lib/forecast.ts';
+	import WeatherLine from '#lib/helpers/WeatherLine.svelte';
+	import WeatherSource from './WeatherSource.svelte';
 	import PartAddresses from './PartAddresses.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Language, MoveBring } from '#lib/supabase/database.types.ts';
@@ -44,6 +47,9 @@
 <section class="day card" aria-labelledby="day-part">
 	<h2 id="day-part">{partName(part, locale)}</h2>
 	<p>{says(part)}</p>
+	{#if weatherOf(part)}<p>
+			<WeatherLine {part} {locale} beside={part.kind === 'trip' ? null : part.town} />
+		</p>{/if}
 	{#each part.addresses as address, i (i)}
 		{@const text = [address.street, address.town].filter(Boolean).join(', ')}
 		<div class="to">
@@ -81,6 +87,9 @@
 	<p class="muted small">{m.day_page_share({}, options)}</p>
 	{#if then}
 		<p>{m.day_page_then({ what: `${partName(then, locale)}, ${says(then)}` }, options)}</p>
+		{#if weatherOf(then)}<p>
+				<WeatherLine part={then} {locale} beside={then.kind === 'trip' ? null : then.town} />
+			</p>{/if}
 		<PartAddresses addresses={then.addresses} {locale} />
 		<!-- Whoever is late for now may be in time for the next, or the other way around. -->
 		{#if then.late?.open}
@@ -91,6 +100,7 @@
 			</details>
 		{/if}
 	{/if}
+	<WeatherSource parts={then ? [part, then] : [part]} {locale} />
 </section>
 
 <style>

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Notice } from '#lib/alerts.ts';
-import { addressNotice, answersNotice, eveNotice } from '#lib/invite.ts';
+import { addressNotice, answersNotice, eveNotice, weatherNotice } from '#lib/invite.ts';
 import { remindersHeld } from '#lib/reminders.ts';
 import type { Database, PendingAddressNotice } from '#lib/supabase/database.types.ts';
 import { deliver } from './alerts.ts';
@@ -31,6 +31,8 @@ export type HelperAnswersRunResult = {
 	addresses: number;
 	/** Members told, the evening before, to remind the friends. */
 	eves: number;
+	/** Members told, two days before, that the weather may be bad. */
+	weathers: number;
 	/** Members told that a friend is late, when that was not said at once. */
 	lates: number;
 	/** People deleted because their move is over. */
@@ -52,6 +54,7 @@ export async function sendHelperAnswers(
 		removedSubscriptions: 0,
 		addresses: 0,
 		eves: 0,
+		weathers: 0,
 		lates: 0,
 		pruned: 0
 	};
@@ -117,6 +120,22 @@ export async function sendHelperAnswers(
 		day: ({ day }) => day,
 		notice: eveNotice
 	});
+	result.weathers = await tellOnce(admin, send, now, result, {
+		what: 'a notice of the weather',
+		load: async () => {
+			const { data, error } = await admin.rpc('pending_move_weather');
+			// Most moves have no clear risk, and then there is nothing to say.
+			const notices = data?.flatMap((recipient) => {
+				const notice = weatherNotice(recipient);
+				return notice ? [{ ...recipient, notice }] : [];
+			});
+			return { data: notices ?? null, error };
+		},
+		table: 'move_weather_notice',
+		row: (day) => ({ day }),
+		day: ({ day }) => day,
+		notice: ({ notice }) => notice
+	});
 	try {
 		result.lates = await sendLateNotices(admin, send, now);
 	} catch (err) {
@@ -142,7 +161,7 @@ async function tellOnce<T extends Due>(
 	about: {
 		what: string;
 		load: () => PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
-		table: 'move_address_notice' | 'move_eve_notice';
+		table: 'move_address_notice' | 'move_eve_notice' | 'move_weather_notice';
 		/** The column that says which day a member knows of. */
 		row: (day: string) => { shown_on: string } | { day: string };
 		day: (recipient: T) => string;

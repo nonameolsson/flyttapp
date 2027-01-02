@@ -22,6 +22,7 @@
 		type WrittenMessage
 	} from '#lib/invite-messages.ts';
 	import { looksLikeCode, type InvitePart } from '#lib/invite.ts';
+	import { weatherOf } from '#lib/forecast.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type {
 		InviteSettings,
@@ -30,7 +31,9 @@
 		MovePartPlace
 	} from '#lib/supabase/database.types.ts';
 
-	type Part = MovePartFields & MovePartPlace & Pick<InvitePart, 'from' | 'to'> & { id: string };
+	type Part = MovePartFields &
+		MovePartPlace &
+		Pick<InvitePart, 'from' | 'to' | 'forecast'> & { id: string };
 
 	let {
 		parts,
@@ -74,6 +77,7 @@
 		change: m.invite_message_kind_change,
 		jobs: () => (missing('sv').length > 0 ? m.bring_message_kind() : m.invite_jobs_title()),
 		addresses: m.invite_message_kind_addresses,
+		weather: m.weather_title,
 		reminder: m.invite_message_kind_reminder
 	};
 
@@ -97,6 +101,13 @@
 	const other = $derived<Language>(language === 'sv' ? 'en' : 'sv');
 	const link = $derived(links.find((one) => one.language === language) ?? links[0]);
 	const made = $derived(makeMessage(kind, { ...about, url: link.url }, language));
+	/** A notice told of bad weather that is not in the forecast any more. */
+	const cleared = $derived(
+		asked === 'weather' &&
+			picked === null &&
+			!offered.includes('weather') &&
+			parts.some((part) => part.day >= today && weatherOf(part))
+	);
 	const block = $derived(addressBlock(partsOf(kind, about), language));
 
 	const key = $derived(messageKey(userId, listingId, kind, language));
@@ -177,6 +188,7 @@
 			{other === 'en' ? 'In English' : 'På svenska'}
 		</button>
 	</div>
+	{#if cleared}<p role="status">{m.weather_gone()}</p>{/if}
 	{#if offered.length > 1}
 		<div class="chips" role="group" aria-labelledby="messages-title">
 			{#each offered as one (one)}
@@ -218,7 +230,9 @@
 	{#if changedText}
 		<div class="again">
 			{#if changedText.old}
-				<p role="status"><strong>{m.invite_message_old()}</strong></p>
+				<p role="status">
+					<strong>{kind === 'weather' ? m.weather_message_old() : m.invite_message_old()}</strong>
+				</p>
 				<button
 					type="button"
 					class="link"
