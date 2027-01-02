@@ -4,6 +4,14 @@ Vad Flyttapp har fått, en post per funktion, nyast först. En funktion är någ
 
 Datumen är dagen funktionen kom till main.
 
+## 2027-01-02 — Added — Vädret när ni flyttar
+
+Ni och vännerna ser SMHI:s prognos för varje del av flytten, från ungefär tio dagar innan.
+
+Den står under Medhjälpare, på länken till vännerna och på sidan Flyttdagen, för de timmar ni har valt. Blir det stor risk för regn, snö, halka eller hård vind får ni en notis två dagar innan. Då finns också ett färdigt meddelande att skicka till vännerna.
+
+Spec: 7.4, 7.19, 8, 9, 10.
+
 ## 2027-01-02 — Added — Se vilka vänner som är här, och vem som blir sen
 
 Under Flyttdagen kan ni bocka av vännerna när de kommer, och den som blir sen kan säga det på er länk.

@@ -5,6 +5,14 @@
  */
 import { z } from 'zod';
 import {
+	forecastMade,
+	risksIn,
+	riskyParts,
+	weatherHours,
+	weatherOf,
+	weatherSays
+} from '#lib/forecast.ts';
+import {
 	byTime,
 	jobStands,
 	notThen,
@@ -33,11 +41,14 @@ export const MESSAGE_KINDS = [
 	'change',
 	'jobs',
 	'addresses',
+	'weather',
 	'reminder'
 ] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
-type Part = MovePartFields & MovePartPlace & Pick<InvitePart, 'from' | 'to'> & { id: string };
+type Part = MovePartFields &
+	MovePartPlace &
+	Pick<InvitePart, 'from' | 'to' | 'forecast'> & { id: string };
 type When = Pick<MovePartFields, 'day' | 'starts_at'>;
 /** A part that is not as friends said yes to it; `was` is null when they said yes to different ones. */
 export type ChangedPart = { id: string; was: When | null };
@@ -126,6 +137,7 @@ export function offeredMessages(about: About): MessageKind[] {
 				left.some(({ street }) => street !== null) &&
 				showsToday(settings.show_addresses, 'addresses', parts, today)
 			);
+		if (kind === 'weather') return partsOf('weather', about).length > 0;
 		if (kind === 'reminder') return daysBetween(today, left[0].day) <= REMIND_DAYS;
 		return true;
 	});
@@ -181,6 +193,14 @@ export function partsOf(kind: MessageKind, about: About): Part[] {
 	if (kind === 'change') return left.filter(({ id }) => about.changed.some((one) => one.id === id));
 	if (kind === 'jobs')
 		return left.filter(({ id }) => about.jobs?.some((one) => one.part_id === id));
+	if (kind === 'weather') {
+		// As friends see them: a hidden time is not told by its weather.
+		const shown = showsToday(about.settings.show_times, 'times', about.parts, about.today);
+		return riskyParts(
+			shown ? left : left.map((part) => ({ ...part, starts_at: null, ends_at: null })),
+			about.today
+		);
+	}
 	if (kind === 'reminder') return left.filter(({ day }) => day === left[0].day);
 	return left;
 }
@@ -253,7 +273,14 @@ export function makeMessage(
 		]
 			.filter(Boolean)
 			.join(', ');
-		return `• ${partName(part, locale)}: ${said}${before && ` (${before})`}`;
+		const weather = kind === 'weather' && weatherOf(part);
+		return [
+			`• ${partName(part, locale)}: ${said}${before && ` (${before})`}`,
+			weather &&
+				`  ${[weatherHours(part, locale), weatherSays(weather, locale)].filter(Boolean).join(': ')}`
+		]
+			.filter(Boolean)
+			.join('\n');
 	};
 	const list = some.map(line).join('\n');
 	const [{ day: first }] = some;
@@ -286,6 +313,23 @@ export function makeMessage(
 				? m.invite_message_change_day({ url }, options)
 				: m.invite_message_change_time({ url }, options),
 			m.invite_message_calendar({}, options)
+		);
+	}
+	if (kind === 'weather') {
+		const risks = risksIn(some);
+		return join(
+			m.invite_message_weather({}, options),
+			list,
+			[
+				(risks.includes('rain') || risks.includes('sleet')) &&
+					m.invite_message_weather_rain({}, options),
+				risks.includes('snow') && m.invite_message_weather_snow({}, options),
+				risks.includes('wind') && m.invite_message_weather_wind({}, options),
+				risks.includes('ice') && m.invite_message_weather_ice({}, options)
+			]
+				.filter(Boolean)
+				.join(' '),
+			m.invite_message_weather_more({ time: forecastMade(some, locale) ?? '', url }, options)
 		);
 	}
 	if (kind === 'addresses')
@@ -376,11 +420,13 @@ export function withPlan(
 	made: string,
 	block: string
 ): { text: string; old: boolean } {
+	// A forecast that says the same is not a change, whenever it was made.
+	const said = (one: string) => one.replace(/(gjord|made) .*?\d\d:\d\d/, '');
 	if (had && text === withAddresses(from, had))
 		return { text: withAddresses(made, block), old: false };
 	const there = had !== '' && text.includes(had);
 	const now = there ? (block ? text.replace(had, () => block) : withoutAddresses(text, had)) : text;
-	return { text: now, old: from !== made || (had !== '' && !there && had !== block) };
+	return { text: now, old: said(from) !== said(made) || (had !== '' && !there && had !== block) };
 }
 
 /** Removes what is kept on this device: what is too old, or everything at sign-out. */

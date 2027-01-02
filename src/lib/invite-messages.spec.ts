@@ -254,3 +254,59 @@ describe('what is kept on the device', () => {
 		expect([...kept.keys()]).toEqual(['other']);
 	});
 });
+
+describe('the weather', () => {
+	const hours = [{ from: 7, to: 13, temp: 1, chance: 80, frozen: 0, gust: 16 }];
+	const wet = { ...part, forecast: { town: 'Exempelby', made_at: '2031-05-15T04:00:00Z', hours } };
+	const soon = { ...about, parts: [clean, wet], today: '2031-05-15' };
+
+	it('is offered only a few days before, and when there is a clear risk', () => {
+		expect(offeredMessages(soon)).toContain('weather');
+		expect(offeredMessages({ ...soon, today: '2031-05-10' })).not.toContain('weather');
+		const dry = {
+			...wet,
+			forecast: { ...wet.forecast, hours: [{ ...hours[0], temp: 9, chance: 20, gust: 5 }] }
+		};
+		expect(offeredMessages({ ...soon, parts: [dry] })).not.toContain('weather');
+		expect(firstMessage(offeredMessages(soon), 'weather', soon)).toBe('weather');
+	});
+
+	it('says the forecast, what to bring, and never what to do with the move', () => {
+		expect(makeMessage('weather', soon, 'sv')).toBe(
+			`Hej! Så här ser vädret ut att bli när ni hjälper oss:
+
+• Flytta ut: lördag 17 maj, 09:00–12:00, Exempelby, våning 3, ingen hiss
+  1\u00a0°C, 80\u00a0%\u00a0risk för regn, byar upp till 16\u00a0m/s, kan bli halt
+
+Ta gärna med regnkläder. Det kan blåsa hårt. Det kan bli halt, så ta gärna på er skor med bra grepp.
+
+Prognosen är från SMHI, gjord 15 maj kl. 06:00. Den senaste finns på länken: ${url}`
+		);
+	});
+
+	it('is for the hours that friends know of, all of it', () => {
+		const settings = { ...INVITE_DEFAULTS, show_times: 'never' as const };
+		const windy = { from: 1, to: 8, temp: 6, chance: 0, frozen: null, gust: 20 };
+		const rainy = { from: 8, to: 25, temp: 7, chance: 80, frozen: 0, gust: 5 };
+		const early = { ...wet, starts_at: '06:00', ends_at: '08:00' };
+		const part = { ...early, forecast: { ...wet.forecast, hours: [windy, rainy] } };
+		const text = makeMessage('weather', { ...soon, settings, parts: [part] }, 'en');
+		expect(text).toContain('08:00–20:00: 7\u00a0°C, 80%\u00a0risk of rain');
+		expect(text).not.toContain('06:00–');
+		// Nor by the advice: the wind is in the hours they don't know of.
+		expect(text).not.toMatch(/wind|gust/i);
+	});
+
+	it('is not called old when only a new forecast says the same', () => {
+		const later = { ...wet, forecast: { ...wet.forecast, made_at: '2031-05-15T07:00:00Z' } };
+		const worse = { ...later, forecast: { ...later.forecast, hours: [{ ...hours[0], gust: 21 }] } };
+		for (const locale of ['sv', 'en'] as const) {
+			const made = makeMessage('weather', soon, locale);
+			const now = (one: typeof wet) => makeMessage('weather', { ...soon, parts: [one] }, locale);
+			const mine = { text: `${made}!`, made, block: '' };
+			expect(now(later)).not.toBe(made);
+			expect(withPlan(mine, now(later), '').old).toBe(false);
+			expect(withPlan(mine, now(worse), '').old).toBe(true);
+		}
+	});
+});

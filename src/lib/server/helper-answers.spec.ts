@@ -1,16 +1,22 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
 	Database,
 	PendingAddressNotice,
 	PendingHelperAnswers,
-	PendingMoveEve
+	PendingMoveEve,
+	PendingMoveWeather
 } from '#lib/supabase/database.types.ts';
 import { sendHelperAnswers } from './helper-answers.ts';
 import type { PushOutcome, PushSender } from './push.ts';
 
 // 13:07 in Stockholm: outside quiet hours.
 const DAY = new Date('2027-01-13T12:07:00Z');
+// A forecast a day old would not count.
+beforeEach(
+	() => void vi.useFakeTimers({ now: new Date('2027-01-13T12:07:00Z'), toFake: ['Date'] })
+);
+afterEach(() => void vi.useRealTimers());
 const NIGHT = new Date('2027-01-13T22:07:00Z');
 const UNTIL = '2027-01-13T11:59:00+00:00';
 
@@ -50,7 +56,8 @@ function fakeAdmin(
 	recipients: PendingHelperAnswers[],
 	pruneError: string | null = null,
 	addresses: PendingAddressNotice[] = [],
-	eves: PendingMoveEve[] = []
+	eves: PendingMoveEve[] = [],
+	weathers: PendingMoveWeather[] = []
 ) {
 	const writes: { table: string; op: string; value?: unknown }[] = [];
 	const wrote = (table: string, op: string, value?: unknown) => {
@@ -67,7 +74,8 @@ function fakeAdmin(
 								{
 									pending_address_notices: addresses,
 									pending_move_eves: eves,
-									pending_move_lates: []
+									pending_move_lates: [],
+									pending_move_weather: weathers
 								}[name] ?? recipients,
 							error: null
 						}
@@ -214,5 +222,59 @@ describe('sendHelperAnswers', () => {
 		const lost = fakeAdmin([], null, [], [due]);
 		expect(await sendHelperAnswers(lost.admin, sender('failed'), DAY)).toMatchObject({ failed: 1 });
 		expect(told(lost.writes).at(-1)).toMatchObject({ op: 'update', value: { day: '2027-01-07' } });
+	});
+
+	it('tells of the weather two days before, and only when there is a clear risk', async () => {
+		const weather = (chance: number): PendingMoveWeather => {
+			const { user_id, language, preferences, subscriptions, plan_id, listing_id } = recipient();
+			const hours = [{ from: 7, to: 13, temp: 6, chance, frozen: 0, gust: 5 }];
+			return {
+				...{ user_id, language, preferences, subscriptions, plan_id, listing_id },
+				told: null,
+				day: '2027-01-15',
+				friends: true,
+				parts: [
+					{
+						kind: 'out',
+						name: null,
+						day: '2027-01-15',
+						starts_at: '09:00',
+						ends_at: '12:00',
+						forecast: { town: 'Exempelstad', made_at: '2027-01-13T11:00:00Z', hours }
+					}
+				]
+			};
+		};
+		const calm = fakeAdmin([], null, [], [], [weather(20)]);
+		expect(await sendHelperAnswers(calm.admin, null, DAY)).toMatchObject({ weathers: 0 });
+		expect(calm.writes.filter(({ table }) => table === 'move_weather_notice')).toEqual([]);
+
+		const wet = fakeAdmin([], null, [], [], [weather(80)]);
+		const send = sender('sent');
+		expect(await sendHelperAnswers(wet.admin, send, DAY)).toMatchObject({ weathers: 1 });
+		expect(send.mock.calls[0][1]).toMatchObject({
+			title: 'Det kan bli regn när ni flyttar',
+			body: 'Flytta ut, 15 januari: 80\u00a0%\u00a0risk för regn. Ett meddelande till vännerna är klart att skicka.',
+			url: '/listings/home-1/move/helpers?message=weather#messages-title'
+		});
+		expect(wet.writes).toContainEqual({
+			table: 'move_weather_notice',
+			op: 'upsert',
+			value: { plan_id: 'plan-1', user_id: 'user-a', day: '2027-01-15' }
+		});
+
+		// Each risk in the title has its place in the text.
+		const both = weather(80);
+		const [out] = both.parts;
+		const hours = [{ from: 7, to: 20, temp: 6, chance: 0, frozen: null, gust: 18 }];
+		both.parts.push({ ...out, kind: 'in', forecast: { ...out.forecast, hours } });
+		const again = sender('sent');
+		await sendHelperAnswers(fakeAdmin([], null, [], [], [both]).admin, again, DAY);
+		expect(again.mock.calls[0][1]).toMatchObject({
+			title: 'Det kan bli regn och hårda vindbyar när ni flyttar'
+		});
+		expect(again.mock.calls[0][1].body).toContain(
+			'Flytta in, 15 januari: byar upp till 18\u00a0m/s.'
+		);
 	});
 });

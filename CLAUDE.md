@@ -548,6 +548,11 @@ CI (`.github/workflows/ci.yml`) runs all of these on every pull request.
   now: never show a kept text without it. A yes is for its day (`newDay()`, `standing()`, `hp.day = p.day` in `private.invite_payload()`):
   count with them, never by whether there is a row. `src/lib/ics.ts` makes calendar files and Google's link (viewings too), and
   `src/lib/invite-calendar.ts` what a friend's has. The notice the evening before is `pending_move_eves()`, in the stage `helper_answers`.
+- `src/lib/forecast.ts`: the weather for a part of the move (issue #457, spec 7.19): what of SMHI's forecast is
+  about its hours (`weatherOf()`), the line, and what is a clear risk (`CLEAR`); pure. `src/lib/server/forecasts.ts` asks SMHI
+  hourly (stage `forecasts`) for the towns in `pending_forecasts()`, by the town's position, never an address, into
+  `town_forecast`. Members read it through `move_forecasts()` and friends as `forecast` in `private.move_part_payload()`, both from
+  `private.part_forecast()`. The notice two days before is `pending_move_weather()`, sent by `helper-answers.ts`.
 - `src/lib/ratings.ts`: the household rating after a viewing (spec 7.15): the
   aspects, the form, `agreement()` and the mark on På gång; the card is
   `src/routes/(app)/listings/[id]/RatingCard.svelte`. Never part of the score.
@@ -1052,7 +1057,7 @@ before any write to production (data, schema, env vars, deploys).
   push alerts (`alert` rows) and reminders (`reminder` rows). It answers 502
   only when every source failed; its JSON answer (`results`, `alerts`,
   `reminders`) lands in `net._http_response`. Every stage after the fetch (travel
-  times, condition ratings, alerts, reminders, listing changes, queue reminders, friends' answers, vacancy pages, status notices, pruning, removed photos, AI
+  times, weather for moves, condition ratings, alerts, reminders, listing changes, queue reminders, friends' answers, vacancy pages, status notices, pruning, removed photos, AI
   summaries, what is around homes) also leaves a `job_run` row with its counts and errors
   (`recordStage()` in `src/lib/server/job-runs.ts`, issue #118), shown on
   Admin > Översikt.

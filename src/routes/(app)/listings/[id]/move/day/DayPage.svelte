@@ -33,6 +33,9 @@
 		type DayTask,
 		type Entry
 	} from '#lib/day-screen.ts';
+	import { weatherOf } from '#lib/forecast.ts';
+	import WeatherLine from '#lib/helpers/WeatherLine.svelte';
+	import WeatherSource from '#lib/helpers/WeatherSource.svelte';
 	import PartForm from '#lib/helpers/PartForm.svelte';
 	import { jobStands, partName, partStands, partWhere } from '#lib/invite.ts';
 	import { formatShortDateTime, listingName } from '#lib/listings/labels.ts';
@@ -542,6 +545,9 @@
 			{#if entry.part && entry.part.coming.length > 0 && !crews.includes(entry.part)}
 				<p>{m.day_coming({ names: coming(entry.part) })}</p>
 			{/if}
+			{#if entry.part && weatherOf(entry.part)}
+				<p><WeatherLine part={entry.part} locale={language} /></p>
+			{/if}
 			{#if up.going}
 				<p>
 					{up.going.to
@@ -634,6 +640,9 @@
 								{/if}
 								{#if task.note}<p class="small text">{task.note}</p>{/if}
 							{:else if entry.part}
+								{#if weatherOf(entry.part)}<p class="small">
+										<WeatherLine part={entry.part} locale={language} />
+									</p>{/if}
 								{#if entry.part.coming.length > 0 && on === today && !crews.includes(entry.part)}
 									{@const part = entry.part}
 									<!-- Somebody who came early, or a wrong tick from before. -->
@@ -748,6 +757,10 @@
 		{:else}
 			<p>{m.day_no_times()}</p>
 		{/each}
+		<WeatherSource
+			parts={days.flatMap(({ entries }) => entries.flatMap(({ part }) => part ?? []))}
+			locale={language}
+		/>
 		{#if !offline && (changing || days.length === 0)}
 			{#if editing === 'new-time'}
 				<h3>{m.day_time_add()}</h3>

@@ -146,7 +146,7 @@ select public.shared_helper_page(:'token') as payload \gset
 select test.assert(
 	:'payload'::jsonb #> '{invite,parts,1}' = jsonb_build_object(
 		'id', :'out_id', 'kind', 'out', 'name', null, 'day', pg_temp.today() + 5,
-		'starts_at', '09:00', 'ends_at', '12:00', 'town', 'Exempelstad', 'floor', 3, 'lift', false,
+		'starts_at', '09:00', 'ends_at', '12:00', 'forecast', null, 'town', 'Exempelstad', 'floor', 3, 'lift', false,
 		'needed', 4, 'coming', 1, 'who', '[]'::jsonb, 'stays', '[]'::jsonb, 'times_from', null, 'time_unsaid', false,
 		'addresses', '[]'::jsonb, 'addresses_from', null, 'addresses_if_coming', false
 	) and jsonb_array_length(:'payload'::jsonb #> '{invite,parts}') = 3

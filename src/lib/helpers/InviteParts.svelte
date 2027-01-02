@@ -5,6 +5,9 @@
 	import { beforeNavigate } from '$app/navigation';
 	import PartJobs from '#lib/helpers/PartJobs.svelte';
 	import PartForm from '#lib/helpers/PartForm.svelte';
+	import WeatherSource from '#lib/helpers/WeatherSource.svelte';
+	import { weatherOf } from '#lib/forecast.ts';
+	import WeatherLine from '#lib/helpers/WeatherLine.svelte';
 	import {
 		byTime,
 		handsSay,
@@ -33,7 +36,10 @@
 		MovePartPlace
 	} from '#lib/supabase/database.types.ts';
 
-	type Part = MovePartFields & MovePartPlace & Pick<InvitePart, 'from' | 'to'> & { id: string };
+	type Part = MovePartFields &
+		MovePartPlace &
+		Pick<InvitePart, 'from' | 'to'> &
+		Required<Pick<InvitePart, 'forecast'>> & { id: string };
 
 	let {
 		parts,
@@ -221,6 +227,9 @@
 						{#if part.street || part.parking}
 							<p>{[part.street, part.parking].filter(Boolean).join(' · ')}</p>
 						{/if}
+						{#if weatherOf(part)}<p class="small">
+								<WeatherLine {part} {locale} beside={part.kind === 'trip' ? null : part.town} />
+							</p>{/if}
 						<p class="stands">
 							<strong>
 								{partStands(
@@ -273,6 +282,7 @@
 				</li>
 			{/each}
 		</ul>
+		<WeatherSource parts={sorted} {locale} />
 	{/if}
 
 	{#if adding}
